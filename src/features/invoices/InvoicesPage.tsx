@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FileDown, Plus, Receipt } from 'lucide-react';
+import { FileDown, Plus, Receipt, Trash2 } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
@@ -10,7 +10,19 @@ import { downloadInvoicePDF } from '@/services/documents';
 import { toast } from 'sonner';
 
 export function InvoicesPage() {
-  const { session, invoices, deliveries, customers, sites, tenants, businessSettings, generateInvoice } = useAppStore();
+  const { session, invoices, deliveries, customers, sites, tenants, businessSettings, generateInvoice, deleteInvoice } = useAppStore();
+
+  const handleDeleteInvoice = async (inv: Invoice) => {
+    if (!window.confirm(`Delete invoice ${inv.invoice_number}? Linked challans will become unbilled and the ledger entry will be removed.`)) {
+      return;
+    }
+    const res = await deleteInvoice(tenantId, inv.id);
+    if (res.ok) {
+      toast.success(`Deleted invoice ${inv.invoice_number}`);
+    } else {
+      toast.error(res.error ?? 'Could not delete invoice.');
+    }
+  };
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const tenant = tenants.find((t) => t.id === tenantId)!;
   const settings = businessSettings.find((b) => b.tenant_id === tenantId);
@@ -100,17 +112,27 @@ export function InvoicesPage() {
                 { label: 'GST', value: formatINR(gstTotal) },
               ]}
               actions={
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="w-full h-9"
-                  onClick={() => {
-                    const site = sites.find((s) => s.id === inv.site_id);
-                    downloadInvoicePDF({ invoice: inv, tenant, customer: cust, site, settings });
-                  }}
-                >
-                  <FileDown className="w-3.5 h-3.5" /> Download A4 PDF
-                </Button>
+                <div className="grid grid-cols-2 gap-2 w-full">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-9"
+                    onClick={() => {
+                      const site = sites.find((s) => s.id === inv.site_id);
+                      downloadInvoicePDF({ invoice: inv, tenant, customer: cust, site, settings });
+                    }}
+                  >
+                    <FileDown className="w-3.5 h-3.5" /> A4 PDF
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-9 text-[#DC2626] border-red-200 hover:bg-red-50"
+                    onClick={() => void handleDeleteInvoice(inv)}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Delete
+                  </Button>
+                </div>
               }
             />
           );
@@ -157,7 +179,7 @@ export function InvoicesPage() {
                         {inv.status.replace('_', ' ')}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
                       <Button
                         size="sm"
                         variant="outline"
@@ -167,6 +189,15 @@ export function InvoicesPage() {
                         }}
                       >
                         <FileDown className="w-3.5 h-3.5" /> A4 PDF
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={`Delete invoice ${inv.invoice_number}`}
+                        className="text-[#DC2626] border-red-200 hover:bg-red-50"
+                        onClick={() => void handleDeleteInvoice(inv)}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
                       </Button>
                     </td>
                   </tr>

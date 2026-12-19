@@ -1254,6 +1254,68 @@ export async function sbFetchPublicPlans(): Promise<Plan[] | null> {
   }));
 }
 
+export async function sbDeleteOrder(
+  tenantId: string,
+  orderId: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: true };
+  const { data, error } = await supabase.rpc('delete_supplier_order', {
+    p_tenant_id: tenantId,
+    p_order_id: orderId,
+  });
+  if (error) return { ok: false, error: error.message };
+  const res = data as { ok?: boolean; error?: string } | null;
+  if (!res?.ok) return { ok: false, error: res?.error ?? 'Could not delete order.' };
+  return { ok: true };
+}
+
+export async function sbDeleteChallan(
+  tenantId: string,
+  deliveryId: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: true };
+  const { data, error } = await supabase.rpc('delete_supplier_challan', {
+    p_tenant_id: tenantId,
+    p_delivery_id: deliveryId,
+  });
+  if (error) return { ok: false, error: error.message };
+  const res = data as { ok?: boolean; error?: string } | null;
+  if (!res?.ok) return { ok: false, error: res?.error ?? 'Could not delete challan.' };
+  return { ok: true };
+}
+
+export async function sbDeleteInvoice(
+  tenantId: string,
+  invoiceId: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: true };
+  const { data, error } = await supabase.rpc('delete_supplier_invoice', {
+    p_tenant_id: tenantId,
+    p_invoice_id: invoiceId,
+  });
+  if (error) return { ok: false, error: error.message };
+  const res = data as { ok?: boolean; error?: string } | null;
+  if (!res?.ok) return { ok: false, error: res?.error ?? 'Could not delete invoice.' };
+  return { ok: true };
+}
+
+export async function sbDeleteNote(
+  tenantId: string,
+  noteType: 'credit' | 'debit',
+  noteId: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: true };
+  const { data, error } = await supabase.rpc('delete_supplier_note', {
+    p_tenant_id: tenantId,
+    p_note_type: noteType,
+    p_note_id: noteId,
+  });
+  if (error) return { ok: false, error: error.message };
+  const res = data as { ok?: boolean; error?: string } | null;
+  if (!res?.ok) return { ok: false, error: res?.error ?? 'Could not delete note.' };
+  return { ok: true };
+}
+
 export async function sbAdminUpdatePlan(
   planCode: PlanCode,
   patch: Partial<Plan>

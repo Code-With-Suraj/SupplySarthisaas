@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
@@ -7,7 +7,19 @@ import { formatDateIN, formatINR } from '@/utils/formatters';
 import { toast } from 'sonner';
 
 export function NotesPage() {
-  const { session, customers, creditNotes, debitNotes, createCreditNote, createDebitNote } = useAppStore();
+  const { session, customers, creditNotes, debitNotes, createCreditNote, createDebitNote, deleteNote } = useAppStore();
+
+  const handleDeleteNote = async (type: 'credit' | 'debit', id: string, number: string) => {
+    if (!window.confirm(`Delete ${type === 'credit' ? 'Credit Note' : 'Debit Note'} ${number}? Its ledger entry will also be removed.`)) {
+      return;
+    }
+    const res = await deleteNote(tenantId, type, id);
+    if (res.ok) {
+      toast.success(`Deleted ${number}`);
+    } else {
+      toast.error(res.error ?? 'Could not delete note.');
+    }
+  };
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
 
   const tCustomers = customers.filter((c) => c.tenant_id === tenantId);
@@ -61,13 +73,23 @@ export function NotesPage() {
                 title={customers.find((c) => c.id === cn.customer_id)?.business_name ?? 'Customer'}
                 subtitle={`${cn.credit_note_number} • ${formatDateIN(cn.note_date)}`}
                 amount={formatINR(cn.total_amount)}
+                actions={
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full h-9 text-[#DC2626] border-red-200 hover:bg-red-50"
+                    onClick={() => void handleDeleteNote('credit', cn.id, cn.credit_note_number)}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Delete
+                  </Button>
+                }
               />
             ))}
           </div>
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
-                <tr><th className="px-4 py-2.5">CN #</th><th className="px-4 py-2.5">Customer</th><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5 text-right">Amount</th></tr>
+                <tr><th className="px-4 py-2.5">CN #</th><th className="px-4 py-2.5">Customer</th><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5 text-right">Amount</th><th className="px-4 py-2.5 text-right">Action</th></tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
                 {tCredit.map((cn) => (
@@ -76,6 +98,16 @@ export function NotesPage() {
                     <td className="px-4 py-2.5">{customers.find((c) => c.id === cn.customer_id)?.business_name}</td>
                     <td className="px-4 py-2.5">{formatDateIN(cn.note_date)}</td>
                     <td className="px-4 py-2.5 text-right font-bold text-[#16A34A] tabular-nums">{formatINR(cn.total_amount)}</td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        type="button"
+                        aria-label={`Delete credit note ${cn.credit_note_number}`}
+                        onClick={() => void handleDeleteNote('credit', cn.id, cn.credit_note_number)}
+                        className="inline-flex items-center p-1.5 rounded text-[#DC2626] hover:bg-red-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -93,13 +125,23 @@ export function NotesPage() {
                 subtitle={`${dn.debit_note_number} • ${formatDateIN(dn.note_date)}`}
                 amount={formatINR(dn.total_amount)}
                 badge={<Badge variant="warning">Posted</Badge>}
+                actions={
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full h-9 text-[#DC2626] border-red-200 hover:bg-red-50"
+                    onClick={() => void handleDeleteNote('debit', dn.id, dn.debit_note_number)}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Delete
+                  </Button>
+                }
               />
             ))}
           </div>
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
-                <tr><th className="px-4 py-2.5">DN #</th><th className="px-4 py-2.5">Customer</th><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5 text-right">Amount</th></tr>
+                <tr><th className="px-4 py-2.5">DN #</th><th className="px-4 py-2.5">Customer</th><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5 text-right">Amount</th><th className="px-4 py-2.5 text-right">Action</th></tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
                 {tDebit.map((dn) => (
@@ -108,6 +150,16 @@ export function NotesPage() {
                     <td className="px-4 py-2.5">{customers.find((c) => c.id === dn.customer_id)?.business_name}</td>
                     <td className="px-4 py-2.5">{formatDateIN(dn.note_date)}</td>
                     <td className="px-4 py-2.5 text-right font-bold text-[#D97706] tabular-nums">{formatINR(dn.total_amount)} <Badge variant="warning" className="ml-1">Posted</Badge></td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        type="button"
+                        aria-label={`Delete debit note ${dn.debit_note_number}`}
+                        onClick={() => void handleDeleteNote('debit', dn.id, dn.debit_note_number)}
+                        className="inline-flex items-center p-1.5 rounded text-[#DC2626] hover:bg-red-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -54,6 +54,10 @@ import {
   fetchPlatformWorkspaceFromSupabase,
   fetchTenantWorkspaceFromSupabase,
   sbAdminUpdatePlan,
+  sbDeleteChallan,
+  sbDeleteInvoice,
+  sbDeleteNote,
+  sbDeleteOrder,
   sbFetchPublicPlans,
   sbAdminUpdateSubscription,
   sbAcceptInvitation,
@@ -369,6 +373,10 @@ interface AppState {
   adminUpdateSubscription: (tenantId: string, status: Subscription['status'], planCode?: PlanCode, extendDays?: number) => { ok: boolean; error?: string };
   adminUpdatePlan: (planCode: PlanCode, patch: Partial<Plan>) => Promise<{ ok: boolean; error?: string }>;
   fetchPublicPlans: () => Promise<void>;
+  deleteOrder: (tenantId: string, orderId: string) => Promise<{ ok: boolean; error?: string }>;
+  deleteChallan: (tenantId: string, deliveryId: string) => Promise<{ ok: boolean; error?: string }>;
+  deleteInvoice: (tenantId: string, invoiceId: string) => Promise<{ ok: boolean; error?: string }>;
+  deleteNote: (tenantId: string, noteType: 'credit' | 'debit', noteId: string) => Promise<{ ok: boolean; error?: string }>;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: (tenantId?: string) => void;
   pushNotification: (notif: Omit<AppNotification, 'id' | 'created_at' | 'is_read'> & { id?: string }) => void;
@@ -3039,6 +3047,119 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (livePlans && livePlans.length > 0) {
       set({ plans: livePlans });
     }
+  },
+
+  deleteOrder: async (tenantId, orderId) => {
+    const state = get();
+    const order = state.orders.find((o) => o.id === orderId && o.tenant_id === tenantId);
+    if (!order) return { ok: false, error: 'Order not found.' };
+
+    const linkedDelIds = new Set(
+      state.deliveries.filter((d) => d.tenant_id === tenantId && d.order_id === orderId).map((d) => d.id)
+    );
+    const hasInvoice = state.invoices.some(
+      (inv) => inv.tenant_id === tenantId && inv.delivery_ids.some((id) => linkedDelIds.has(id))
+    );
+    if (hasInvoice) {
+      return { ok: false, error: 'Order is linked to an invoice. Delete the invoice first.' };
+    }
+
+    if (state.dataSource === 'supabase') {
+      const res = await sbDeleteOrder(tenantId, orderId);
+      if (!res.ok) return res;
+    }
+
+    set({
+      orders: state.orders.filter((o) => !(o.tenant_id === tenantId && o.id === orderId)),
+      deliveries: state.deliveries.filter((d) => !(d.tenant_id === tenantId && d.order_id === orderId)),
+    });
+    return { ok: true };
+  },
+
+  deleteChallan: async (tenantId, deliveryId) => {
+    const state = get();
+    const del = state.deliveries.find((d) => d.id === deliveryId && d.tenant_id === tenantId);
+    if (!del) return { ok: false, error: 'Challan not found.' };
+
+    const isBilled = state.invoices.some(
+      (inv) => inv.tenant_id === tenantId && inv.delivery_ids.includes(deliveryId)
+    );
+    if (isBilled || del.billing_status === 'billed') {
+      return { ok: false, error: 'Challan is already billed in an invoice. Delete the invoice first.' };
+    }
+
+    if (state.dataSource === 'supabase') {
+      const res = await sbDeleteChallan(tenantId, deliveryId);
+      if (!res.ok) return res;
+    }
+
+    set({
+      deliveries: state.deliveries.filter((d) => !(d.tenant_id === tenantId && d.id === deliveryId)),
+    });
+    return { ok: true };
+  },
+
+  deleteInvoice: async (tenantId, invoiceId) => {
+    const state = get();
+    const inv = state.invoices.find((i) => i.id === invoiceId && i.tenant_id === tenantId);
+    if (!inv) return { ok: false, error: 'Invoice not found.' };
+    if (inv.paid_amount > 0) {
+      return { ok: false, error: 'Cannot delete a paid or partially paid invoice.' };
+    }
+
+    if (state.dataSource === 'supabase') {
+      const res = await sbDeleteInvoice(tenantId, invoiceId);
+      if (!res.ok) return res;
+    }
+
+    const delIds = new Set(inv.delivery_ids);
+    set({
+      invoices: state.invoices.filter((i) => !(i.tenant_id === tenantId && i.id === invoiceId)),
+      ledgerEntries: state.ledgerEntries.filter(
+        (le) => !(le.tenant_id === tenantId && le.doc_type === 'invoice' && le.doc_number === inv.invoice_number)
+      ),
+      deliveries: state.deliveries.map((d) =>
+        d.tenant_id === tenantId && delIds.has(d.id) ? { ...d, billing_status: 'unbilled' } : d
+      ),
+    });
+    return { ok: true };
+  },
+
+  deleteNote: async (tenantId, noteType, noteId) => {
+    const state = get();
+    const docNumber =
+      noteType === 'credit'
+        ? state.creditNotes.find((c) => c.id === noteId && c.tenant_id === tenantId)?.credit_note_number
+        : state.debitNotes.find((d) => d.id === noteId && d.tenant_id === tenantId)?.debit_note_number;
+
+    if (!docNumber) {
+      return { ok: false, error: `${noteType === 'credit' ? 'Credit' : 'Debit'} Note not found.` };
+    }
+
+    if (state.dataSource === 'supabase') {
+      const res = await sbDeleteNote(tenantId, noteType, noteId);
+      if (!res.ok) return res;
+    }
+
+    set({
+      creditNotes:
+        noteType === 'credit'
+          ? state.creditNotes.filter((c) => !(c.tenant_id === tenantId && c.id === noteId))
+          : state.creditNotes,
+      debitNotes:
+        noteType === 'debit'
+          ? state.debitNotes.filter((d) => !(d.tenant_id === tenantId && d.id === noteId))
+          : state.debitNotes,
+      ledgerEntries: state.ledgerEntries.filter(
+        (le) =>
+          !(
+            le.tenant_id === tenantId &&
+            le.doc_number === docNumber &&
+            le.doc_type === (noteType === 'credit' ? 'credit_note' : 'debit_note')
+          )
+      ),
+    });
+    return { ok: true };
   },
 
   adminUpdatePlan: async (planCode, patch) => {

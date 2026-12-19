@@ -47,6 +47,7 @@ export function OrdersPage() {
     sitePrices,
     ledgerEntries,
     updateOrderStatus,
+    deleteOrder,
     applyOrderItemDecision,
     placeOrder,
   } = useAppStore();
@@ -466,6 +467,23 @@ export function OrdersPage() {
                           Cancel
                         </button>
                       )}
+                      <button
+                        type="button"
+                        aria-label={`Delete order ${o.order_number}`}
+                        onClick={async () => {
+                          if (!window.confirm(`Delete order ${o.order_number}?`)) return;
+                          const res = await deleteOrder(tenantId, o.id);
+                          if (res.ok) {
+                            toast.success(`Deleted order ${o.order_number}`);
+                          } else {
+                            toast.error(res.error ?? 'Could not delete order.');
+                          }
+                        }}
+                        className="inline-flex items-center p-1 rounded text-[#DC2626] hover:bg-red-50"
+                        title="Delete order"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </td>
                   </tr>
                 );

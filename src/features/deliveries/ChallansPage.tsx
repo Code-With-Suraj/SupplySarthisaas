@@ -1,12 +1,23 @@
-import { FileDown } from 'lucide-react';
+import { FileDown, Trash2 } from 'lucide-react';
 import { Button, Card } from '@/components/ui/primitives';
 import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { formatDateIN, formatQty } from '@/utils/formatters';
 import { downloadChallanPDF } from '@/services/documents';
+import { toast } from 'sonner';
 
 export function ChallansPage() {
-  const { session, deliveries, orders, customers, sites, tenants } = useAppStore();
+  const { session, deliveries, orders, customers, sites, tenants, deleteChallan } = useAppStore();
+
+  const handleDeleteChallan = async (deliveryId: string, challanNo: string) => {
+    if (!window.confirm(`Delete delivery challan ${challanNo}?`)) return;
+    const res = await deleteChallan(tenantId, deliveryId);
+    if (res.ok) {
+      toast.success(`Deleted challan ${challanNo}`);
+    } else {
+      toast.error(res.error ?? 'Could not delete challan.');
+    }
+  };
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const tenant = tenants.find((t) => t.id === tenantId);
   const challans = deliveries.filter((d) => d.tenant_id === tenantId && d.challan_number);
@@ -52,7 +63,7 @@ export function ChallansPage() {
                   },
                 ]}
                 actions={
-                  <div className="grid grid-cols-2 gap-2 w-full">
+                  <div className="grid grid-cols-3 gap-2 w-full">
                     <Button
                       size="sm"
                       variant="outline"
@@ -75,7 +86,15 @@ export function ChallansPage() {
                         downloadChallanPDF({ delivery: d, tenant, customer: cust, site, order, showRates: true });
                       }}
                     >
-                      <FileDown className="w-3.5 h-3.5" /> With Rates
+                      <FileDown className="w-3.5 h-3.5" /> Rates
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-9 text-xs text-[#DC2626] border-red-200 hover:bg-red-50"
+                      onClick={() => void handleDeleteChallan(d.id, d.challan_number ?? d.id)}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete
                     </Button>
                   </div>
                 }
@@ -158,6 +177,15 @@ export function ChallansPage() {
                           }}
                         >
                           <FileDown className="w-3.5 h-3.5" /> With Rates
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          aria-label={`Delete challan ${d.challan_number ?? d.id}`}
+                          className="text-[#DC2626] border-red-200 hover:bg-red-50"
+                          onClick={() => void handleDeleteChallan(d.id, d.challan_number ?? d.id)}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
                         </Button>
                       </td>
                     </tr>
