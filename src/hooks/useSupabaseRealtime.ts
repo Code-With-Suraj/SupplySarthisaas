@@ -56,7 +56,7 @@ export function useSupabaseRealtime(params: {
         } else if (mode === 'buyer' && buyerOrgId) {
           void syncBuyerFromSupabase(buyerOrgId);
         }
-      }, 350);
+      }, 120);
     };
 
     const allowedTenantSet = new Set(targetTenantIds);
@@ -97,6 +97,9 @@ export function useSupabaseRealtime(params: {
             body: `${orderNo} (${status || 'pending'})`,
             linkPath: mode === 'supplier' ? '/app/orders' : '/buyer/orders',
           });
+          if (mode === 'supplier' && tenantId) {
+            void syncFromSupabase(tenantId);
+          }
         } else if (payload.eventType === 'UPDATE') {
           notify({
             tenantId: resolvedTenantId,
@@ -158,7 +161,17 @@ export function useSupabaseRealtime(params: {
       } else if (table === 'notifications' && payload.eventType === 'INSERT') {
         const title = asStr(row.title);
         const body = asStr(row.body);
+        const notifId = asStr(row.id);
         if (title) {
+          pushNotification({
+            id: notifId || undefined,
+            tenant_id: resolvedTenantId,
+            user_id: asStr(row.user_id, userId),
+            event_type: asStr(row.event_type, 'system'),
+            title,
+            body,
+            link: asStr(row.link, mode === 'supplier' ? '/app/orders' : '/buyer/orders'),
+          });
           toast.info(body ? `${title}: ${body}` : title);
         }
       }
