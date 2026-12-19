@@ -1,14 +1,30 @@
+import { useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { ClipboardList, Home, LogOut, Package, ShoppingCart, User, Building2 } from 'lucide-react';
+import {
+  ArrowRight,
+  Bell,
+  Building2,
+  Check,
+  CheckCheck,
+  ClipboardList,
+  Home,
+  LogOut,
+  Package,
+  ShoppingCart,
+  User,
+} from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
-import { Badge } from '@/components/ui/primitives';
+import { Badge, Button, Modal } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
-import { formatINR } from '@/utils/formatters';
+import { useSupabaseRealtime } from '@/hooks/useSupabaseRealtime';
+import { formatDateTimeIN, formatINR } from '@/utils/formatters';
 import { resolveEffectivePrice } from '@/services/businessRules';
 import { cn } from '@/utils/cn';
 
 export function BuyerLayout() {
   const navigate = useNavigate();
+  const [notifOpen, setNotifOpen] = useState(false);
+
   const {
     session,
     dataSource,
@@ -18,17 +34,36 @@ export function BuyerLayout() {
     products,
     customerPrices,
     sitePrices,
+    notifications,
     carts,
     getCartKey,
     switchBuyerSupplier,
+    markNotificationRead,
+    markAllNotificationsRead,
     logout,
   } = useAppStore();
 
   const buyerOrgId = session?.account.buyerOrgId;
   const connectedRelations = customers.filter((c) => c.buyer_org_id === buyerOrgId);
+  const connectedTenantIds = useMemo(
+    () => Array.from(new Set(connectedRelations.map((r) => r.tenant_id))),
+    [connectedRelations]
+  );
+
+  useSupabaseRealtime({
+    mode: 'buyer',
+    buyerOrgId: buyerOrgId ?? null,
+    connectedTenantIds,
+  });
+
   const activeTenantId = session?.activeBuyerSupplierTenantId ?? connectedRelations[0]?.tenant_id ?? '';
   const activeSupplier = tenants.find((t) => t.id === activeTenantId);
   const activeCustomer = connectedRelations.find((c) => c.tenant_id === activeTenantId);
+
+  const buyerNotifs = notifications.filter(
+    (n) => connectedTenantIds.includes(n.tenant_id ?? '') || n.user_id === session?.user.id
+  );
+  const unreadNotifs = buyerNotifs.filter((n) => !n.is_read).length;
 
   const cartKey = activeCustomer ? getCartKey(activeTenantId, activeCustomer.id) : '';
   const cart = cartKey ? carts[cartKey] : undefined;
@@ -100,9 +135,25 @@ export function BuyerLayout() {
           </nav>
 
           <div className="flex items-center gap-2">
-            <Badge variant={dataSource === 'supabase' ? (syncStatus === 'error' ? 'danger' : 'success') : 'neutral'} className="hidden lg:inline-flex normal-case">
+            <Badge
+              variant={dataSource === 'supabase' ? (syncStatus === 'error' ? 'danger' : 'success') : 'neutral'}
+              className="hidden lg:inline-flex normal-case"
+            >
               {dataSource === 'supabase' ? (syncStatus === 'syncing' ? 'Syncing DB...' : 'Live PostgreSQL') : 'Demo Mode'}
             </Badge>
+            <button
+              type="button"
+              aria-label="Notifications"
+              onClick={() => setNotifOpen(true)}
+              className="relative p-1.5 rounded-lg text-[#475569] hover:bg-[#F1F5F9] border border-[#E2E8F0]"
+            >
+              <Bell className="w-4 h-4" />
+              {unreadNotifs > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center">
+                  {unreadNotifs > 9 ? '9+' : unreadNotifs}
+                </span>
+              )}
+            </button>
             <span className="hidden sm:inline text-xs text-[#64748B]">
               {activeCustomer?.business_name} • {activeSupplier?.city}
             </span>
@@ -123,6 +174,71 @@ export function BuyerLayout() {
       <main className="flex-1 max-w-7xl w-full mx-auto p-4">
         <Outlet />
       </main>
+
+      {/* Buyer Real-time Notifications Modal */}
+      <Modal
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        title={`Notifications${unreadNotifs > 0 ? ` (${unreadNotifs} unread)` : ''}`}
+        maxWidth="max-w-lg"
+      >
+        <div className="space-y-3">
+          {unreadNotifs > 0 && (
+            <div className="flex justify-end">
+              <Button size="sm" variant="outline" onClick={() => markAllNotificationsRead()}>
+                <CheckCheck className="w-3.5 h-3.5" /> Mark All Read
+              </Button>
+            </div>
+          )}
+          {buyerNotifs.length === 0 ? (
+            <div className="p-6 text-center text-xs text-[#64748B]">
+              No notifications yet. Order, dispatch, challan &amp; invoice updates will appear here in real time.
+            </div>
+          ) : (
+            <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-lg overflow-hidden">
+              {buyerNotifs.slice(0, 30).map((n) => (
+                <div
+                  key={n.id}
+                  className={`p-3 flex items-start justify-between gap-2 text-xs ${
+                    !n.is_read ? 'bg-emerald-50/40' : 'bg-white'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#0F172A]">{n.title}</p>
+                    <p className="text-[#475569] mt-0.5">{n.body}</p>
+                    <p className="text-[10px] text-[#94A3B8] mt-1">{formatDateTimeIN(n.created_at)}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {n.link && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!n.is_read) markNotificationRead(n.id);
+                          setNotifOpen(false);
+                          navigate(n.link!);
+                        }}
+                        className="inline-flex items-center gap-0.5 px-2 py-1 rounded border border-[#E2E8F0] text-[11px] font-medium hover:bg-[#F1F5F9]"
+                      >
+                        Open <ArrowRight className="w-3 h-3" />
+                      </button>
+                    )}
+                    {!n.is_read && (
+                      <button
+                        type="button"
+                        aria-label="Mark read"
+                        onClick={() => markNotificationRead(n.id)}
+                        className="p-1 rounded border border-[#E2E8F0] text-[#15803D] hover:bg-emerald-50"
+                      >
+                        <Check className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Modal>
 
       {/* Sticky Mobile Cart Bar */}
       {cartCount > 0 && (

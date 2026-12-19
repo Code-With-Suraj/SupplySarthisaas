@@ -986,9 +986,31 @@ export async function sbApproveComplaint(tenantId: string, issueId: string, appr
   });
 }
 
+export async function sbUpdateTenantProfile(tenantId: string, patch: Partial<Tenant>) {
+  if (!supabase) return { error: undefined as string | undefined };
+  const payload: Record<string, unknown> = {};
+  if (patch.name !== undefined) payload.name = patch.name;
+  if (patch.business_type !== undefined) payload.business_type = patch.business_type;
+  if (patch.owner_name !== undefined) payload.owner_name = patch.owner_name;
+  if (patch.gst_registered !== undefined) payload.gst_registered = patch.gst_registered;
+  if (patch.gstin !== undefined) payload.gstin = patch.gstin || null;
+  if (patch.pan !== undefined) payload.pan = patch.pan || null;
+  if (patch.address !== undefined) payload.address = patch.address;
+  if (patch.state !== undefined) payload.state = patch.state;
+  if (patch.state_code !== undefined) payload.state_code = patch.state_code;
+  if (patch.city !== undefined) payload.city = patch.city;
+  if (patch.pin_code !== undefined) payload.pin_code = patch.pin_code;
+  if (patch.email !== undefined) payload.email = patch.email;
+  if (patch.mobile !== undefined) payload.mobile = patch.mobile;
+  if (Object.keys(payload).length === 0) return { error: undefined as string | undefined };
+  const { error } = await supabase.from('tenants').update(payload).eq('id', tenantId);
+  return { error: error?.message };
+}
+
 export async function sbUpdateBusinessSettings(tenantId: string, patch: Partial<BusinessSettings>) {
-  if (!supabase) return;
-  await supabase.from('business_settings').update(patch).eq('tenant_id', tenantId);
+  if (!supabase) return { error: undefined as string | undefined };
+  const { error } = await supabase.from('business_settings').update(patch).eq('tenant_id', tenantId);
+  return { error: error?.message };
 }
 
 export async function sbMarkNotificationRead(id: string) {

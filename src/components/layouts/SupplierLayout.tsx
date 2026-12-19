@@ -33,6 +33,7 @@ import {
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Badge } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
+import { useSupabaseRealtime } from '@/hooks/useSupabaseRealtime';
 import { cn } from '@/utils/cn';
 
 interface NavItem {
@@ -112,6 +113,11 @@ export function SupplierLayout() {
   const activeTenant = tenants.find((t) => t.id === session?.activeTenantId) ?? tenants[0];
   const activeSub = subscriptions.find((s) => s.tenant_id === activeTenant?.id);
   const unreadCount = notifications.filter((n) => n.tenant_id === activeTenant?.id && !n.is_read).length;
+
+  useSupabaseRealtime({
+    mode: 'supplier',
+    tenantId: activeTenant?.id ?? null,
+  });
 
   const userTenants = tenants.filter((t) =>
     session?.account.tenantMemberships?.some((m) => m.tenant_id === t.id)

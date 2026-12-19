@@ -60,6 +60,7 @@ import {
   sbSubmitComplaint,
   sbToggleProductArchive,
   sbUpdateBusinessSettings,
+  sbUpdateTenantProfile,
   sbApplyOrderItemDecision,
   sbUpdateDeliveredRate,
   sbUpdateOrderStatus,
@@ -263,12 +264,15 @@ interface AppState {
 
   // Settings, Staff, Subscriptions & Super Admin
   updateBusinessSettings: (tenantId: string, patch: Partial<BusinessSettings>) => void;
+  updateTenantProfile: (tenantId: string, patch: Partial<Tenant>) => void;
   updateStaffRole: (tenantId: string, memberId: string, role: TenantRole) => { ok: boolean; error?: string };
   inviteStaff: (tenantId: string, email: string, role: TenantRole, mobile?: string) => Promise<{ ok: boolean; token?: string; error?: string }>;
   activateSubscriptionTest: (tenantId: string, planCode: PlanCode, cycle: 'monthly' | 'yearly', eventId: string) => { ok: boolean; alreadyProcessed?: boolean };
   adminUpdateSubscription: (tenantId: string, status: Subscription['status'], planCode?: PlanCode, extendDays?: number) => { ok: boolean; error?: string };
   adminUpdatePlan: (planCode: PlanCode, patch: Partial<Plan>) => void;
   markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: (tenantId?: string) => void;
+  pushNotification: (notif: Omit<AppNotification, 'id' | 'created_at' | 'is_read'> & { id?: string }) => void;
 }
 
 const seed = createSeedState();
@@ -2005,6 +2009,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  updateTenantProfile: (tenantId, patch) => {
+    set({
+      tenants: get().tenants.map((t) => (t.id === tenantId ? { ...t, ...patch } : t)),
+    });
+    if (get().dataSource === 'supabase') {
+      void sbUpdateTenantProfile(tenantId, patch).then(() => get().syncFromSupabase(tenantId));
+    }
+  },
+
   updateStaffRole: (tenantId, memberId, role) => {
     if (!get().hasPermission('manage_staff')) {
       return { ok: false, error: 'Access denied: insufficient permissions to manage staff.' };
@@ -2141,8 +2154,45 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       notifications: get().notifications.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
     });
-    if (get().dataSource === 'supabase') {
+    if (get().dataSource === 'supabase' && !id.startsWith('rt-')) {
       void sbMarkNotificationRead(id);
     }
+  },
+
+  markAllNotificationsRead: (tenantId) => {
+    const uid = get().session?.user.id;
+    const unreadIds: string[] = [];
+    set({
+      notifications: get().notifications.map((n) => {
+        const matches = tenantId ? n.tenant_id === tenantId || n.user_id === uid : true;
+        if (matches && !n.is_read) {
+          if (!n.id.startsWith('rt-')) unreadIds.push(n.id);
+          return { ...n, is_read: true };
+        }
+        return n;
+      }),
+    });
+    if (get().dataSource === 'supabase') {
+      unreadIds.forEach((id) => {
+        void sbMarkNotificationRead(id);
+      });
+    }
+  },
+
+  pushNotification: (notif) => {
+    const entry: AppNotification = {
+      id: notif.id ?? `rt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      tenant_id: notif.tenant_id,
+      user_id: notif.user_id,
+      event_type: notif.event_type,
+      title: notif.title,
+      body: notif.body,
+      link: notif.link,
+      is_read: false,
+      created_at: new Date().toISOString(),
+    };
+    set((prev) => ({
+      notifications: [entry, ...prev.notifications].slice(0, 100),
+    }));
   },
 }));
