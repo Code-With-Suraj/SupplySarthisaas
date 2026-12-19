@@ -77,6 +77,7 @@ Deno.serve(async (req) => {
         billing_cycle,
         amount,
         currency: 'INR',
+        gateway_provider: 'razorpay',
         razorpay_order_id: razorpayOrderId,
         status: 'created',
         created_by: user.id,

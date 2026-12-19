@@ -1,14 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, CreditCard, Loader2, ShieldAlert } from 'lucide-react';
 import { BRAND } from '@/config/brand';
 import { getSubjectEmailUrl, getUpgradeAssistanceUrl } from '@/utils/contactLinks';
 import { Badge, Button, Card } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
-import {
-  startCashfreeSubscriptionCheckout,
-  verifyCashfreeSubscriptionPayment,
-} from '@/services/cashfree';
+import { startRazorpaySubscriptionCheckout } from '@/services/razorpay';
 import { PlanCode } from '@/types/database';
 import { formatDateIN, formatINR } from '@/utils/formatters';
 import { toast } from 'sonner';
@@ -17,6 +14,7 @@ export function SubscriptionPage() {
   const {
     session,
     dataSource,
+    tenants,
     plans,
     subscriptions,
     customers,
@@ -27,43 +25,9 @@ export function SubscriptionPage() {
     hydrateSupabaseSession,
   } = useAppStore();
 
-  const [searchParams, setSearchParams] = useSearchParams();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const [yearly, setYearly] = useState(false);
   const [busyPlan, setBusyPlan] = useState<PlanCode | null>(null);
-  const [verifying, setVerifying] = useState(false);
-
-  // Handle Cashfree return URL redirect verification
-  useEffect(() => {
-    const cfOrderId = searchParams.get('cf_order_id');
-    if (!cfOrderId || dataSource !== 'supabase') return;
-
-    let active = true;
-    setVerifying(true);
-    verifyCashfreeSubscriptionPayment(cfOrderId)
-      .then(async (res) => {
-        if (!active) return;
-        if (res.ok && (res.status === 'verified_and_activated' || res.status === 'already_activated')) {
-          toast.success('Payment verified! Your subscription is now active.');
-          await hydrateSupabaseSession();
-        } else if (res.ok && res.status === 'pending') {
-          toast.info('Payment is still being processed by Cashfree. Please refresh in a moment.');
-        } else {
-          toast.error(res.error ?? 'Could not verify Cashfree payment.');
-        }
-      })
-      .finally(() => {
-        if (!active) return;
-        setVerifying(false);
-        const next = new URLSearchParams(searchParams);
-        next.delete('cf_order_id');
-        setSearchParams(next, { replace: true });
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [dataSource, hydrateSupabaseSession, searchParams, setSearchParams]);
 
   if (!hasPermission('manage_subscription')) {
     return (
@@ -77,6 +41,7 @@ export function SubscriptionPage() {
     );
   }
 
+  const tenant = tenants.find((t) => t.id === tenantId);
   const sub = subscriptions.find((s) => s.tenant_id === tenantId);
   const currentPlan = plans.find((p) => p.code === sub?.plan_code);
   const custCount = customers.filter((c) => c.tenant_id === tenantId).length;
@@ -85,11 +50,11 @@ export function SubscriptionPage() {
 
   const isLiveSupabase = dataSource === 'supabase';
 
-  const handleCheckout = async (planCode: PlanCode) => {
+  const handleCheckout = async (planCode: PlanCode, planName: string) => {
     const cycle: 'monthly' | 'yearly' = yearly ? 'yearly' : 'monthly';
 
     if (!isLiveSupabase) {
-      const eventId = `cf_evt_test_${tenantId}_${planCode}_${yearly ? 'yr' : 'mo'}_${Date.now()}`;
+      const eventId = `rzp_evt_test_${tenantId}_${planCode}_${yearly ? 'yr' : 'mo'}_${Date.now()}`;
       const res = activateSubscriptionTest(tenantId, planCode, cycle, eventId);
       if (res.ok) {
         toast.success(`Demo/Test mode: activated ${planCode.toUpperCase()} (${cycle}) plan.`);
@@ -99,36 +64,28 @@ export function SubscriptionPage() {
 
     setBusyPlan(planCode);
     try {
-      const checkout = await startCashfreeSubscriptionCheckout({
+      const result = await startRazorpaySubscriptionCheckout({
         tenantId,
         planCode,
+        planName,
         billingCycle: cycle,
+        prefill: {
+          name: session?.user.full_name || tenant?.owner_name,
+          email: session?.user.email || tenant?.email,
+          contact: tenant?.mobile,
+        },
       });
 
-      if (!checkout.ok) {
-        toast.error(checkout.error ?? 'Cashfree checkout could not be started.');
-        return;
-      }
-
-      if (checkout.cfOrderId) {
-        setVerifying(true);
-        const verification = await verifyCashfreeSubscriptionPayment(checkout.cfOrderId);
-        if (
-          verification.ok &&
-          (verification.status === 'verified_and_activated' ||
-            verification.status === 'already_activated')
-        ) {
-          toast.success(`Payment verified via Cashfree! ${planCode.toUpperCase()} plan activated.`);
-          await hydrateSupabaseSession();
-        } else if (verification.ok && verification.status === 'pending') {
-          toast.info('Payment pending confirmation. Subscription will auto-activate via webhook.');
-        } else {
-          toast.error(verification.error ?? 'Payment verification failed.');
-        }
+      if (result.ok) {
+        toast.success(`Payment verified via Razorpay! ${planName} plan activated.`);
+        await hydrateSupabaseSession();
+      } else if (result.status === 'dismissed') {
+        toast.info('Payment checkout closed.');
+      } else {
+        toast.error(result.error ?? 'Razorpay checkout could not be completed.');
       }
     } finally {
       setBusyPlan(null);
-      setVerifying(false);
     }
   };
 
@@ -138,7 +95,7 @@ export function SubscriptionPage() {
         <div>
           <h1 className="text-xl font-bold text-[#0F172A]">Subscription &amp; Usage</h1>
           <p className="text-xs text-[#64748B]">
-            Manage your SupplySarthi SaaS plan and secure Cashfree billing
+            Manage your SupplySarthi SaaS plan and secure Razorpay billing
           </p>
         </div>
         <div className="inline-flex bg-white border border-[#E2E8F0] p-1 rounded-lg">
@@ -156,13 +113,6 @@ export function SubscriptionPage() {
           </button>
         </div>
       </div>
-
-      {verifying && (
-        <Card className="p-4 flex items-center gap-2.5 text-xs font-medium text-[#14532D] bg-[#F0FDF4] border-[#BBF7D0]">
-          <Loader2 className="w-4 h-4 animate-spin text-[#15803D]" />
-          Verifying payment status with Cashfree...
-        </Card>
-      )}
 
       {sub && currentPlan && (
         <Card className="p-5 space-y-4">
@@ -214,7 +164,7 @@ export function SubscriptionPage() {
 
       <div className="grid md:grid-cols-3 gap-5">
         {plans
-          .filter((p) => p.code !== 'trial')
+          .filter((p) => p.code !== 'trial' && p.is_active)
           .map((plan) => {
             const isCurrent = sub?.plan_code === plan.code;
             const isBusy = busyPlan === plan.code;
@@ -259,20 +209,20 @@ export function SubscriptionPage() {
                 </ul>
                 <Button
                   variant={isCurrent ? 'outline' : 'primary'}
-                  disabled={isBusy || verifying}
-                  onClick={() => void handleCheckout(plan.code)}
+                  disabled={isBusy}
+                  onClick={() => void handleCheckout(plan.code, plan.name)}
                 >
                   {isBusy ? (
                     <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Opening Cashfree...
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" /> Opening Razorpay...
                     </>
                   ) : (
                     <>
                       <CreditCard className="w-3.5 h-3.5" />
                       {isLiveSupabase
                         ? isCurrent
-                          ? 'Renew with Cashfree'
-                          : 'Pay with Cashfree'
+                          ? 'Renew with Razorpay'
+                          : 'Pay with Razorpay'
                         : isCurrent
                         ? 'Renew (Demo Mode)'
                         : 'Select & Pay (Demo Mode)'}

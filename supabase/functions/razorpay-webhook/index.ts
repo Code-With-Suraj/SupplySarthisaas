@@ -37,15 +37,70 @@ Deno.serve(async (req) => {
     }
 
     const paymentEntity = payload.payload?.payment?.entity;
+    const rzpOrderId = paymentEntity?.order_id as string | undefined;
+    const rzpPaymentId = paymentEntity?.id as string | undefined;
+
     await admin.from('payment_events').upsert({
       event_id: eventId,
       event_type: payload.event,
-      razorpay_order_id: paymentEntity?.order_id,
-      razorpay_payment_id: paymentEntity?.id,
+      gateway_provider: 'razorpay',
+      razorpay_order_id: rzpOrderId,
+      razorpay_payment_id: rzpPaymentId,
       payload,
-      processed: true,
-      processed_at: new Date().toISOString(),
+      processed: false,
     }, { onConflict: 'event_id' });
+
+    if (payload.event === 'payment.captured' && rzpOrderId) {
+      const { data: orderRow } = await admin
+        .from('subscription_payment_orders')
+        .select('*')
+        .eq('razorpay_order_id', rzpOrderId)
+        .maybeSingle();
+
+      if (orderRow && orderRow.status !== 'paid') {
+        await admin
+          .from('subscription_payment_orders')
+          .update({ status: 'paid', updated_at: new Date().toISOString() })
+          .eq('id', orderRow.id);
+
+        await admin.from('subscription_payments').upsert(
+          {
+            tenant_id: orderRow.tenant_id,
+            payment_order_id: orderRow.id,
+            gateway_provider: 'razorpay',
+            razorpay_payment_id: rzpPaymentId ?? `rzp_${rzpOrderId}`,
+            razorpay_order_id: rzpOrderId,
+            amount: orderRow.amount,
+            currency: orderRow.currency,
+            status: 'captured',
+            receipt_number: `SUB-${Date.now()}`,
+            metadata: { source: 'webhook', event: payload.event },
+          },
+          { onConflict: 'razorpay_payment_id' }
+        );
+
+        const periodStart = new Date();
+        const periodEnd = new Date(periodStart);
+        periodEnd.setDate(periodEnd.getDate() + (orderRow.billing_cycle === 'yearly' ? 365 : 30));
+
+        await admin
+          .from('subscriptions')
+          .update({
+            plan_id: orderRow.plan_id,
+            billing_cycle: orderRow.billing_cycle,
+            status: 'active',
+            current_period_start: periodStart.toISOString(),
+            current_period_end: periodEnd.toISOString(),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('tenant_id', orderRow.tenant_id);
+      }
+    }
+
+    await admin
+      .from('payment_events')
+      .update({ processed: true, processed_at: new Date().toISOString() })
+      .eq('event_id', eventId);
 
     return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
   } catch (err) {

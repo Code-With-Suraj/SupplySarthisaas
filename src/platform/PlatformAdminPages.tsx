@@ -401,7 +401,7 @@ export function PlatformPlansPage() {
         <h1 className="text-xl font-bold text-[#0F172A]">Subscription Plans &amp; Limits</h1>
         <p className="text-xs text-[#64748B]">
           Changes saved here automatically update the Landing Page, Pricing Page, Plan Finder,
-          Supplier Portal, and Cashfree checkout pricing.
+          Supplier Portal, and Razorpay checkout pricing.
         </p>
       </div>
       <div className="grid xl:grid-cols-2 gap-4">

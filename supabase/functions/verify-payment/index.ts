@@ -51,6 +51,7 @@ Deno.serve(async (req) => {
       {
         tenant_id: orderRow.tenant_id,
         payment_order_id: orderRow.id,
+        gateway_provider: 'razorpay',
         razorpay_payment_id,
         razorpay_order_id,
         amount: orderRow.amount,
