@@ -49,7 +49,7 @@ function drawPageFooters(doc: jsPDF, centerNote: string) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.5);
     doc.setTextColor(...INK_MUTED);
-    doc.text('Computer-Generated Document  |  SupplySarthi', MARGIN_X, 291);
+    doc.text('Computer-Generated Document  |  SupplySarthi (supplysarthi.in)', MARGIN_X, 291);
     doc.text(centerNote, PAGE_W / 2, 291, { align: 'center' });
     doc.text(`Page ${i} of ${pageCount}`, PAGE_W - MARGIN_X, 291, { align: 'right' });
   }
@@ -543,7 +543,7 @@ export function downloadInvoicePDF(params: {
     y = 12;
   }
 
-  // Left block: Amount in words + Tax Slab table (if Tax Invoice) + Bank Details + Remarks
+  // Left block: Amount in words + Bank Details + Remarks
   let ly = y;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(6.3);
@@ -555,61 +555,6 @@ export function downloadInvoicePDF(params: {
   const wordsLines = doc.splitTextToSize(amountToWordsINR(invoice.grand_total), leftW) as string[];
   doc.text(wordsLines, MARGIN_X, ly + 6.1);
   ly += 6.1 + wordsLines.length * 3 + 1.5;
-
-  if (isTaxInvoice) {
-    const slabMap = new Map<number, { taxable: number; cgst: number; sgst: number; igst: number }>();
-    for (const it of invoice.items) {
-      if (it.gst_rate_pct <= 0) continue;
-      const cur = slabMap.get(it.gst_rate_pct) ?? { taxable: 0, cgst: 0, sgst: 0, igst: 0 };
-      cur.taxable += it.taxable_amount;
-      cur.cgst += it.cgst_amount;
-      cur.sgst += it.sgst_amount;
-      cur.igst += it.igst_amount;
-      slabMap.set(it.gst_rate_pct, cur);
-    }
-    if (slabMap.size > 0) {
-      const slabHead = invoice.is_inter_state
-        ? [['GST %', 'Taxable Value', 'IGST', 'Total Tax']]
-        : [['GST %', 'Taxable Value', 'CGST', 'SGST']];
-      const slabBody = Array.from(slabMap.entries())
-        .sort((a, b) => a[0] - b[0])
-        .map(([rate, vals]) =>
-          invoice.is_inter_state
-            ? [`${rate}%`, formatINR(vals.taxable, false), formatINR(vals.igst, false), formatINR(vals.igst, false)]
-            : [`${rate}%`, formatINR(vals.taxable, false), formatINR(vals.cgst, false), formatINR(vals.sgst, false)]
-        );
-      autoTable(doc, {
-        startY: ly,
-        margin: { left: MARGIN_X, right: PAGE_W - (MARGIN_X + leftW) },
-        tableWidth: leftW,
-        head: slabHead,
-        body: slabBody,
-        theme: 'grid',
-        styles: {
-          fontSize: 6.3,
-          cellPadding: { top: 0.9, right: 1.4, bottom: 0.9, left: 1.4 },
-          textColor: INK_DARK,
-          lineColor: BORDER_LIGHT,
-          lineWidth: 0.16,
-        },
-        headStyles: {
-          fillColor: HEAD_BG,
-          textColor: INK_BLACK,
-          fontStyle: 'bold',
-          fontSize: 6.2,
-          lineColor: BORDER_DARK,
-          lineWidth: 0.2,
-        },
-        columnStyles: {
-          0: { halign: 'center', cellWidth: 14 },
-          1: { halign: 'right' },
-          2: { halign: 'right' },
-          3: { halign: 'right' },
-        },
-      });
-      ly = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 2.5;
-    }
-  }
 
   if (settings?.bank_name) {
     doc.setFont('helvetica', 'bold');
@@ -651,6 +596,7 @@ export function downloadInvoicePDF(params: {
       rows.push(['CGST', formatINR(invoice.cgst_amount, false)]);
       rows.push(['SGST', formatINR(invoice.sgst_amount, false)]);
     }
+    rows.push(['Total GST Tax', formatINR(totalTax, false)]);
   }
   if (invoice.round_off !== 0) {
     rows.push(['Round Off', formatINR(invoice.round_off, false)]);
@@ -687,8 +633,140 @@ export function downloadInvoicePDF(params: {
     doc.text(val, summaryX + summaryW - 2.2, ry, { align: 'right' });
   });
 
+  // Full-width Accounting-Standard HSN/SAC Tax Summary Table (Tax Invoice only)
+  let afterTotalsY = Math.max(ly, y + boxH) + 3;
+  if (isTaxInvoice) {
+    const hsnMap = new Map<
+      string,
+      { hsn: string; rate: number; taxable: number; cgst: number; sgst: number; igst: number }
+    >();
+    for (const it of invoice.items) {
+      const hsn = (it.hsn_sac_code ?? '').trim() || '—';
+      const rate = Number(it.gst_rate_pct) || 0;
+      const key = `${hsn}__${rate}`;
+      const cur = hsnMap.get(key) ?? { hsn, rate, taxable: 0, cgst: 0, sgst: 0, igst: 0 };
+      cur.taxable += it.taxable_amount;
+      cur.cgst += it.cgst_amount;
+      cur.sgst += it.sgst_amount;
+      cur.igst += it.igst_amount;
+      hsnMap.set(key, cur);
+    }
+
+    const hsnRows = Array.from(hsnMap.values()).sort((a, b) =>
+      a.hsn === b.hsn ? a.rate - b.rate : a.hsn.localeCompare(b.hsn)
+    );
+
+    if (hsnRows.length > 0) {
+      if (afterTotalsY + 22 > 282) {
+        doc.addPage();
+        afterTotalsY = 12;
+      }
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.4);
+      doc.setTextColor(...INK_BLACK);
+      doc.text('TAX SUMMARY (HSN/SAC WISE)', MARGIN_X, afterTotalsY + 2.6);
+
+      const totTaxable = hsnRows.reduce((s, r) => s + r.taxable, 0);
+      const totCgst = hsnRows.reduce((s, r) => s + r.cgst, 0);
+      const totSgst = hsnRows.reduce((s, r) => s + r.sgst, 0);
+      const totIgst = hsnRows.reduce((s, r) => s + r.igst, 0);
+      const totTax = totCgst + totSgst + totIgst;
+
+      const taxHead = invoice.is_inter_state
+        ? [['HSN / SAC', 'Taxable Value', 'IGST Rate', 'IGST Amount', 'Total Tax Amount']]
+        : [['HSN / SAC', 'Taxable Value', 'CGST Rate', 'CGST Amount', 'SGST Rate', 'SGST Amount', 'Total Tax Amount']];
+
+      const taxBody = hsnRows.map((r) => {
+        const lineTax = r.cgst + r.sgst + r.igst;
+        if (invoice.is_inter_state) {
+          return [
+            r.hsn,
+            formatINR(r.taxable, false),
+            `${r.rate}%`,
+            formatINR(r.igst, false),
+            formatINR(lineTax, false),
+          ];
+        }
+        const halfRate = r.rate / 2;
+        return [
+          r.hsn,
+          formatINR(r.taxable, false),
+          `${halfRate}%`,
+          formatINR(r.cgst, false),
+          `${halfRate}%`,
+          formatINR(r.sgst, false),
+          formatINR(lineTax, false),
+        ];
+      });
+
+      const taxFoot = invoice.is_inter_state
+        ? [['TOTAL', formatINR(totTaxable, false), '', formatINR(totIgst, false), formatINR(totTax, false)]]
+        : [['TOTAL', formatINR(totTaxable, false), '', formatINR(totCgst, false), '', formatINR(totSgst, false), formatINR(totTax, false)]];
+
+      autoTable(doc, {
+        startY: afterTotalsY + 3.8,
+        margin: { left: MARGIN_X, right: MARGIN_X, bottom: 14 },
+        head: taxHead,
+        body: taxBody,
+        foot: taxFoot,
+        theme: 'grid',
+        styles: {
+          fontSize: 6.5,
+          cellPadding: { top: 1, right: 1.5, bottom: 1, left: 1.5 },
+          textColor: INK_DARK,
+          lineColor: BORDER_LIGHT,
+          lineWidth: 0.16,
+          valign: 'middle',
+        },
+        headStyles: {
+          fillColor: HEAD_BG,
+          textColor: INK_BLACK,
+          fontStyle: 'bold',
+          fontSize: 6.4,
+          lineColor: BORDER_DARK,
+          lineWidth: 0.22,
+        },
+        footStyles: {
+          fillColor: FOOT_BG,
+          textColor: INK_BLACK,
+          fontStyle: 'bold',
+          fontSize: 6.5,
+          lineColor: BORDER_DARK,
+          lineWidth: 0.22,
+        },
+        columnStyles: invoice.is_inter_state
+          ? {
+              0: { halign: 'center', cellWidth: 32 },
+              1: { halign: 'right' },
+              2: { halign: 'center', cellWidth: 26 },
+              3: { halign: 'right', cellWidth: 36 },
+              4: { halign: 'right', cellWidth: 36, fontStyle: 'bold' },
+            }
+          : {
+              0: { halign: 'center', cellWidth: 24 },
+              1: { halign: 'right' },
+              2: { halign: 'center', cellWidth: 18 },
+              3: { halign: 'right', cellWidth: 26 },
+              4: { halign: 'center', cellWidth: 18 },
+              5: { halign: 'right', cellWidth: 26 },
+              6: { halign: 'right', cellWidth: 28, fontStyle: 'bold' },
+            },
+      });
+
+      afterTotalsY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 2.5;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.5);
+      doc.setTextColor(...INK_DARK);
+      doc.text(`Tax Amount (in words): ${amountToWordsINR(totTax)}`, MARGIN_X, afterTotalsY + 2, {
+        maxWidth: CONTENT_W,
+      });
+      afterTotalsY += 5.5;
+    }
+  }
+
   // Declaration + Digital Authorized Signatory
-  let sigY = Math.max(ly, y + boxH) + 5;
+  let sigY = afterTotalsY + 2;
   if (sigY + 23 > 286) {
     doc.addPage();
     sigY = 14;

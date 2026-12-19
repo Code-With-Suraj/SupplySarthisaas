@@ -1,7 +1,27 @@
 User-agent: *
 Allow: /
+Allow: /about
+Allow: /contact
+Allow: /features
+Allow: /how-it-works
+Allow: /solutions
+Allow: /pricing
+Allow: /book-demo
+Allow: /faq
+Allow: /support
+Allow: /help-center
 Allow: /resources
-Allow: /legal/
+Allow: /privacy-policy
+Allow: /terms-and-conditions
+Allow: /refund-policy
+Allow: /service-delivery
+Allow: /cookie-policy
+Allow: /security
+Allow: /data-deletion
+Allow: /account-deletion
+Allow: /disclaimer
+Allow: /acceptable-use
+Allow: /grievance
 Allow: /llms.txt
 
 # Protect private multi-tenant SaaS portals & auth callbacks
