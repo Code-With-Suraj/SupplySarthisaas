@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'prompt',
+      registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'supplysarthi-logo.png', 'icons/icon-192.svg', 'icons/icon-512.svg'],
       manifest: {
         name: 'SupplySarthi',
@@ -48,8 +48,8 @@ export default defineConfig({
         navigateFallback: null,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
-        // Never auto-skipWaiting so active transactions are never interrupted; MobileUpdatePrompt triggers SKIP_WAITING safely
-        skipWaiting: false,
+        // Automatically activate updated service workers so mobile browsers never get stuck on stale CSS/JS hashes
+        skipWaiting: true,
         // Never cache private Supabase API / accounting data or return HTML for missing asset chunks
         navigateFallbackDenylist: [
           /^\/rest\/v1/,
