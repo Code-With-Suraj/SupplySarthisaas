@@ -1,6 +1,6 @@
 # SupplySarthi 2.0
 
-> B2B Supply, Distribution, Customer Ordering, Procurement, Delivery, GST Billing and Receivables Management Software for Indian suppliers and distributors — built by Suraj Automation.
+> B2B Supply, Distribution, Customer Ordering, Procurement, Delivery, GST Billing and Receivables Management Software for Indian suppliers and distributors — A Product of Suraj Automation.
 
 ## Verified Product Capabilities
 
@@ -25,17 +25,31 @@
 ## Public Pages
 
 - [Home](https://supplysarthi.in/)
+- [About Us](https://supplysarthi.in/about)
+- [Contact Us](https://supplysarthi.in/contact)
+- [Features](https://supplysarthi.in/features)
+- [How It Works](https://supplysarthi.in/how-it-works)
+- [Solutions](https://supplysarthi.in/solutions)
+- [Pricing](https://supplysarthi.in/pricing)
+- [Book a Demo](https://supplysarthi.in/book-demo)
+- [Help Centre](https://supplysarthi.in/help-center)
+- [Support](https://supplysarthi.in/support)
+- [FAQs](https://supplysarthi.in/faq)
 - [Resources](https://supplysarthi.in/resources)
-- [Replace WhatsApp B2B Orders](https://supplysarthi.in/resources/replace-whatsapp-b2b-orders)
-- [Multi-Site B2B Pricing Engine](https://supplysarthi.in/resources/multi-site-b2b-pricing-engine)
-- [Monthly Consolidated GST Invoicing](https://supplysarthi.in/resources/monthly-consolidated-gst-invoicing)
-- [B2B Credit Limit & Ageing India](https://supplysarthi.in/resources/b2b-credit-limit-and-ageing-india)
-- [Privacy Policy](https://supplysarthi.in/legal/privacy)
-- [Terms & Conditions](https://supplysarthi.in/legal/terms)
-- [Refund Policy](https://supplysarthi.in/legal/refund)
+- [Privacy Policy](https://supplysarthi.in/privacy-policy)
+- [Terms & Conditions](https://supplysarthi.in/terms-and-conditions)
+- [Refund & Cancellation Policy](https://supplysarthi.in/refund-policy)
+- [Digital Service Delivery Policy](https://supplysarthi.in/service-delivery)
+- [Cookie & Storage Policy](https://supplysarthi.in/cookie-policy)
+- [Security](https://supplysarthi.in/security)
+- [Data Deletion](https://supplysarthi.in/data-deletion)
+- [Account Deletion](https://supplysarthi.in/account-deletion)
+- [Disclaimer](https://supplysarthi.in/disclaimer)
+- [Acceptable Use Policy](https://supplysarthi.in/acceptable-use)
+- [Grievance Redressal](https://supplysarthi.in/grievance)
 
-## Contact
+## Official Platform Contact
 
-- **Vendor**: Suraj Automation
-- **WhatsApp / Phone**: +91 88516 66208 (Mon–Sat, 9:00 AM–6:00 PM IST)
+- **Brand**: Suraj Automation (A Product of Suraj Automation)
+- **WhatsApp / Phone**: +91 93553 37839
 - **Email**: suraj.gasdeveloper@gmail.com

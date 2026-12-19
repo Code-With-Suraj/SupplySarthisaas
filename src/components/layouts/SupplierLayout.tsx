@@ -15,6 +15,7 @@ import {
   Home,
   IndianRupee,
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   MapPin,
   Menu,
@@ -119,6 +120,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { to: '/app/staff', label: 'Staff Management', icon: ShieldCheck, perm: 'manage_staff', desc: 'Roles & team access' },
       { to: '/app/subscription', label: 'Subscription', icon: CreditCard, perm: 'manage_subscription', desc: 'Plan, limits & billing' },
       { to: '/app/settings', label: 'Business Settings', icon: Settings, perm: 'manage_settings', desc: 'Company, GST & bank info' },
+      { to: '/support', label: 'Help & Support', icon: LifeBuoy, desc: 'Contact platform support' },
     ],
   },
 ];

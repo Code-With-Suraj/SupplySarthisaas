@@ -364,6 +364,16 @@ export function LoginPage() {
             </div>
           </Card>
         )}
+
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[#64748B]">
+          <Link to="/support" className="hover:text-[#15803D] hover:underline">Need Help?</Link>
+          <span>&middot;</span>
+          <Link to="/help-center" className="hover:text-[#15803D] hover:underline">Help Centre</Link>
+          <span>&middot;</span>
+          <Link to="/privacy-policy" className="hover:text-[#15803D] hover:underline">Privacy Policy</Link>
+          <span>&middot;</span>
+          <Link to="/terms-and-conditions" className="hover:text-[#15803D] hover:underline">Terms</Link>
+        </div>
       </div>
 
       <Modal open={forgotOpen} onClose={() => setForgotOpen(false)} title="Reset Password">

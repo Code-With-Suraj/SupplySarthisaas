@@ -1,12 +1,14 @@
+import { BRAND } from '@/config/brand';
+
 export const CONTACT_INFO = {
-  vendor: 'Suraj Automation',
-  product: 'SupplySarthi',
-  version: '2.0',
-  whatsappNumber: '918851666208',
-  phoneDisplay: '+91 88516 66208',
-  email: 'suraj.gasdeveloper@gmail.com',
-  hours: 'Mon – Sat, 9:00 AM – 6:00 PM IST',
-  siteUrl: 'https://supplysarthi.in',
+  vendor: BRAND.companyName,
+  product: BRAND.productName,
+  version: BRAND.productVersion,
+  whatsappNumber: BRAND.contact.whatsappNumber,
+  phoneDisplay: BRAND.contact.phoneDisplay,
+  email: BRAND.contact.email,
+  hours: '',
+  siteUrl: BRAND.siteUrl,
 };
 
 export const CREDIBILITY_ITEMS = [
@@ -313,7 +315,7 @@ export const LANDING_FAQS: Array<{ question: string; answer: string }> = [
   {
     question: 'What customer support is available?',
     answer:
-      'You can reach the SupplySarthi team via WhatsApp (+91 88516 66208) or email (suraj.gasdeveloper@gmail.com) during business hours (Mon–Sat, 9:00 AM–6:00 PM IST).',
+      `You can reach the ${BRAND.productName} team via WhatsApp or phone (${BRAND.contact.phoneDisplay}) or email (${BRAND.contact.email}).`,
   },
 ];
 

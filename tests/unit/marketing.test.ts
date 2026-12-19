@@ -113,7 +113,7 @@ describe('SupplySarthi Marketing — Calculations & Validation', () => {
     expect(isValidIndianMobile('98111')).toBe(false);
 
     const url = buildDemoWhatsAppUrl({
-      whatsappNumber: '918851666208',
+      whatsappNumber: '919355337839',
       name: 'Rajesh Gupta',
       businessName: 'Fresh Supply Traders',
       industry: 'Vegetable & Fruit Suppliers',
@@ -122,7 +122,7 @@ describe('SupplySarthi Marketing — Calculations & Validation', () => {
       preferredTime: '11:00 AM - 12:00 PM IST',
       interestedPlan: 'Growth (Yearly)',
     });
-    expect(url.startsWith('https://wa.me/918851666208?text=')).toBe(true);
+    expect(url.startsWith('https://wa.me/919355337839?text=')).toBe(true);
     expect(decodeURIComponent(url)).toContain('Fresh Supply Traders');
     expect(decodeURIComponent(url)).toContain('Growth (Yearly)');
   });

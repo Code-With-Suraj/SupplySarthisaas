@@ -9,6 +9,28 @@ import { useAppStore } from '@/services/engine';
 import { LandingPage } from '@/marketing/LandingPage';
 import { LegalPage } from '@/marketing/LegalPage';
 import { ResourcesPage } from '@/marketing/ResourcesPage';
+import { AboutPage } from '@/pages/company/AboutPage';
+import { ContactPage } from '@/pages/company/ContactPage';
+import { FeaturesPage } from '@/pages/product/FeaturesPage';
+import { HowItWorksPage } from '@/pages/product/HowItWorksPage';
+import { SolutionsPage } from '@/pages/product/SolutionsPage';
+import { PricingPage as PublicPricingPage } from '@/pages/product/PricingPage';
+import { BookDemoPage } from '@/pages/product/BookDemoPage';
+import { SupportPage } from '@/pages/support/SupportPage';
+import { HelpCenterPage } from '@/pages/support/HelpCenterPage';
+import { FAQPage } from '@/pages/support/FAQPage';
+import { SecurityPage } from '@/pages/support/SecurityPage';
+import { PrivacyPolicyPage } from '@/pages/legal/PrivacyPolicyPage';
+import { TermsPage } from '@/pages/legal/TermsPage';
+import { RefundPolicyPage } from '@/pages/legal/RefundPolicyPage';
+import { ServiceDeliveryPage } from '@/pages/legal/ServiceDeliveryPage';
+import { CookiePolicyPage } from '@/pages/legal/CookiePolicyPage';
+import { DisclaimerPage } from '@/pages/legal/DisclaimerPage';
+import { AcceptableUsePage } from '@/pages/legal/AcceptableUsePage';
+import { DataDeletionPage } from '@/pages/legal/DataDeletionPage';
+import { AccountDeletionPage } from '@/pages/legal/AccountDeletionPage';
+import { GrievancePage } from '@/pages/legal/GrievancePage';
+import { NotFoundPage } from '@/pages/NotFoundPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { OnboardingPage } from '@/features/onboarding/OnboardingPage';
 
@@ -126,6 +148,27 @@ export function App() {
         <Routes>
           {/* Public Marketing & Auth */}
           <Route path="/" element={<LandingPage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+          <Route path="/features" element={<FeaturesPage />} />
+          <Route path="/how-it-works" element={<HowItWorksPage />} />
+          <Route path="/solutions" element={<SolutionsPage />} />
+          <Route path="/pricing" element={<PublicPricingPage />} />
+          <Route path="/book-demo" element={<BookDemoPage />} />
+          <Route path="/faq" element={<FAQPage />} />
+          <Route path="/support" element={<SupportPage />} />
+          <Route path="/help-center" element={<HelpCenterPage />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+          <Route path="/terms-and-conditions" element={<TermsPage />} />
+          <Route path="/refund-policy" element={<RefundPolicyPage />} />
+          <Route path="/service-delivery" element={<ServiceDeliveryPage />} />
+          <Route path="/cookie-policy" element={<CookiePolicyPage />} />
+          <Route path="/security" element={<SecurityPage />} />
+          <Route path="/data-deletion" element={<DataDeletionPage />} />
+          <Route path="/account-deletion" element={<AccountDeletionPage />} />
+          <Route path="/disclaimer" element={<DisclaimerPage />} />
+          <Route path="/acceptable-use" element={<AcceptableUsePage />} />
+          <Route path="/grievance" element={<GrievancePage />} />
           <Route path="/resources" element={<ResourcesPage />} />
           <Route path="/resources/:slug" element={<ResourcesPage />} />
           <Route path="/legal/:doc" element={<LegalPage />} />
@@ -199,7 +242,7 @@ export function App() {
             <Route path="audit" element={<PlatformAuditPage />} />
           </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </BrowserRouter>
       <Toaster position="top-right" richColors />

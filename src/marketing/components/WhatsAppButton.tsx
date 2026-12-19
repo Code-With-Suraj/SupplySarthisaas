@@ -1,12 +1,9 @@
 import { MessageCircle } from 'lucide-react';
-import { CONTACT_INFO } from '../data/marketingContent';
+import { getBusinessEnquiryUrl } from '@/utils/contactLinks';
 import { trackMarketingEvent } from '../utils/marketingAnalytics';
 
 export function WhatsAppButton() {
-  const message = encodeURIComponent(
-    'Hello SupplySarthi Team, I would like to understand how SupplySarthi can help my supply business.'
-  );
-  const href = `https://wa.me/${CONTACT_INFO.whatsappNumber}?text=${message}`;
+  const href = getBusinessEnquiryUrl();
 
   return (
     <a

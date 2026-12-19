@@ -1,5 +1,8 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, CreditCard, ShieldAlert } from 'lucide-react';
+import { BRAND } from '@/config/brand';
+import { getSubjectEmailUrl, getUpgradeAssistanceUrl } from '@/utils/contactLinks';
 import { Badge, Button, Card } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
 import { PlanCode } from '@/types/database';
@@ -130,6 +133,34 @@ export function SubscriptionPage() {
           </Card>
         ))}
       </div>
+
+      <Card className="p-5 flex flex-wrap items-center justify-between gap-4 bg-[#F0FDF4] border-[#BBF7D0]">
+        <div className="text-xs space-y-1">
+          <p className="text-sm font-bold text-[#052E16]">Need help with upgrades or renewals?</p>
+          <p className="text-[#14532D]">
+            Contact {BRAND.productName} Support ({BRAND.contact.phoneDisplay} &middot; {BRAND.contact.email}).{' '}
+            <Link to="/refund-policy" className="underline font-medium">Refund Policy</Link>{' '}
+            &middot;{' '}
+            <Link to="/terms-and-conditions" className="underline font-medium">Terms</Link>
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={getUpgradeAssistanceUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-lg bg-[#15803D] px-4 py-2 text-xs font-semibold text-white hover:bg-[#14532D]"
+          >
+            WhatsApp Support
+          </a>
+          <a
+            href={getSubjectEmailUrl('subscription')}
+            className="rounded-lg border border-[#BBF7D0] bg-white px-4 py-2 text-xs font-semibold text-[#14532D] hover:bg-[#DCFCE7]"
+          >
+            Email Billing Help
+          </a>
+        </div>
+      </Card>
     </div>
   );
 }

@@ -22,6 +22,8 @@ import {
   ShoppingCart,
   Truck,
 } from 'lucide-react';
+import { BRAND } from '@/config/brand';
+import { getSupportRequestUrl, getSubjectEmailUrl } from '@/utils/contactLinks';
 import { Badge, Button, Card, Input, Label, Modal, Select, StatCard } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
 import {
@@ -1449,6 +1451,51 @@ export function BuyerAccountPage() {
           ))}
         </div>
       </Card>
+
+      {/* Clearly Separated: Supplier Contact vs Platform Support */}
+      <div className="grid sm:grid-cols-2 gap-4">
+        <Card className="p-5 space-y-2 text-xs">
+          <h3 className="text-sm font-bold text-[#0F172A]">Contact Your Supplier</h3>
+          <p className="text-[#64748B]">
+            For orders, product availability, deliveries, rates, or invoices, contact{' '}
+            <strong className="text-[#0F172A]">{activeSupplier.name}</strong> directly.
+          </p>
+          {activeSupplier.mobile && (
+            <p className="font-semibold text-[#0F172A]">Phone: {activeSupplier.mobile}</p>
+          )}
+          {activeSupplier.email && (
+            <p className="text-[#475569] break-all">Email: {activeSupplier.email}</p>
+          )}
+        </Card>
+
+        <Card className="p-5 space-y-2 text-xs bg-[#F0FDF4] border-[#BBF7D0]">
+          <h3 className="text-sm font-bold text-[#052E16]">Contact {BRAND.productName} Support</h3>
+          <p className="text-[#14532D]">
+            For technical help with the software platform ({BRAND.brandAttribution}):
+          </p>
+          <p className="font-semibold text-[#052E16]">WhatsApp / Phone: {BRAND.contact.phoneDisplay}</p>
+          <p className="text-[#14532D] break-all">Email: {BRAND.contact.email}</p>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <a
+              href={getSupportRequestUrl('Buyer Portal')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-md bg-[#15803D] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#14532D]"
+            >
+              WhatsApp Support
+            </a>
+            <a
+              href={getSubjectEmailUrl('technical')}
+              className="rounded-md border border-[#BBF7D0] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#14532D] hover:bg-[#DCFCE7]"
+            >
+              Email Support
+            </a>
+            <Link to="/help-center" className="py-1.5 text-[11px] font-semibold text-[#15803D] hover:underline">
+              Help Centre
+            </Link>
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

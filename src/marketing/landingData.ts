@@ -22,9 +22,11 @@ export interface FaqItem {
   answer: string;
 }
 
-export const WHATSAPP_NUMBER = '918851666208';
-export const SUPPORT_EMAIL = 'suraj.gasdeveloper@gmail.com';
-export const SUPPORT_PHONE_DISPLAY = '+91 88516 66208';
+import { BRAND } from '@/config/brand';
+
+export const WHATSAPP_NUMBER = BRAND.contact.whatsappNumber;
+export const SUPPORT_EMAIL = BRAND.contact.email;
+export const SUPPORT_PHONE_DISPLAY = BRAND.contact.phoneDisplay;
 
 export const INDUSTRY_CHIPS = [
   'Vegetable & Fruit Suppliers',
