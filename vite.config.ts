@@ -35,7 +35,10 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        // Never precache index.html so browsers always fetch the latest hashed JS/CSS manifest after deploys
+        globPatterns: ['**/*.{js,css,svg,png,ico,woff2}'],
+        globIgnores: ['**/index.html', 'index.html'],
+        navigateFallback: null,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
