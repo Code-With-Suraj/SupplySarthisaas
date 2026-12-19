@@ -242,6 +242,8 @@ export interface OrderItem {
   line_taxable: number;
   line_tax: number;
   line_total: number;
+  approval_status?: 'pending' | 'approved' | 'rejected';
+  rejection_reason?: string;
 }
 
 export interface Order {

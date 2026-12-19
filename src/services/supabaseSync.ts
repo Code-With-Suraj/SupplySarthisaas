@@ -867,6 +867,35 @@ export async function sbUpdateOrderStatus(tenantId: string, orderId: string, sta
     .eq('id', orderId);
 }
 
+export async function sbApplyOrderItemDecision(params: {
+  tenantId: string;
+  orderId: string;
+  status: OrderStatus;
+  subtotalAmount: number;
+  discountAmount: number;
+  taxableAmount: number;
+  taxAmount: number;
+  totalAmount: number;
+  reservedCreditAmount: number;
+  rejectionReason?: string;
+}) {
+  if (!supabase) return;
+  await supabase
+    .from('orders')
+    .update({
+      status: params.status,
+      subtotal_amount: params.subtotalAmount,
+      discount_amount: params.discountAmount,
+      taxable_amount: params.taxableAmount,
+      tax_amount: params.taxAmount,
+      total_amount: params.totalAmount,
+      reserved_credit_amount: params.reservedCreditAmount,
+      rejection_reason: params.rejectionReason ?? null,
+    })
+    .eq('tenant_id', params.tenantId)
+    .eq('id', params.orderId);
+}
+
 export async function sbRecordDelivery(params: {
   tenantId: string; orderId: string; items: { order_item_id: string; delivered_qty: number }[];
   deliveryDate: string; receiverName?: string; remarks?: string; generateChallan?: boolean; challanShowRates?: boolean; idempotencyKey?: string;

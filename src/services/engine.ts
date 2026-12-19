@@ -60,6 +60,7 @@ import {
   sbSubmitComplaint,
   sbToggleProductArchive,
   sbUpdateBusinessSettings,
+  sbApplyOrderItemDecision,
   sbUpdateDeliveredRate,
   sbUpdateOrderStatus,
   sbUpdateStaffRole,
@@ -195,6 +196,12 @@ interface AppState {
     creditOverrideReason?: string;
   }) => { ok: boolean; order?: Order; error?: string };
   updateOrderStatus: (tenantId: string, orderId: string, status: OrderStatus, reason?: string) => { ok: boolean; error?: string };
+  applyOrderItemDecision: (params: {
+    tenantId: string;
+    orderId: string;
+    itemDecisions: Record<string, { status: 'approved' | 'rejected'; reason?: string }>;
+    overallReason?: string;
+  }) => { ok: boolean; status?: OrderStatus; approvedCount?: number; rejectedCount?: number; error?: string };
 
   // Deliveries & Delivered Pricing
   recordDelivery: (params: {
@@ -1290,6 +1297,82 @@ export const useAppStore = create<AppState>((set, get) => ({
       void sbUpdateOrderStatus(tenantId, orderId, status, reason).then(() => get().syncFromSupabase(tenantId));
     }
     return { ok: true };
+  },
+
+  applyOrderItemDecision: ({ tenantId, orderId, itemDecisions, overallReason }) => {
+    const state = get();
+    const order = state.orders.find((o) => o.tenant_id === tenantId && o.id === orderId);
+    if (!order) return { ok: false, error: 'Order not found.' };
+
+    const updatedItems = order.items.map((it) => {
+      const dec = itemDecisions[it.id];
+      if (!dec) return it;
+      return {
+        ...it,
+        approval_status: dec.status,
+        rejection_reason: dec.status === 'rejected' ? dec.reason?.trim() || 'Rejected by supplier' : undefined,
+      };
+    });
+
+    const approvedItems = updatedItems.filter((it) => it.approval_status !== 'rejected');
+    const rejectedItems = updatedItems.filter((it) => it.approval_status === 'rejected');
+
+    const nextStatus: OrderStatus = approvedItems.length === 0 ? 'rejected' : 'accepted';
+    const nextSubtotal = round2(approvedItems.reduce((s, it) => s + it.line_subtotal, 0));
+    const nextDiscount = round2(approvedItems.reduce((s, it) => s + it.line_discount, 0));
+    const nextTaxable = round2(approvedItems.reduce((s, it) => s + it.line_taxable, 0));
+    const nextTax = round2(approvedItems.reduce((s, it) => s + it.line_tax, 0));
+    const nextTotal = round2(approvedItems.reduce((s, it) => s + it.line_total, 0));
+    const nextReservedCredit = nextStatus === 'rejected' ? 0 : nextTotal;
+
+    const rejectedSummary =
+      rejectedItems.length > 0
+        ? `Rejected items: ${rejectedItems
+            .map((it) => `${it.product_name_snapshot} (${it.ordered_qty} ${it.unit_code})${it.rejection_reason ? ` - ${it.rejection_reason}` : ''}`)
+            .join('; ')}`
+        : undefined;
+    const finalReason = [overallReason?.trim(), rejectedSummary].filter(Boolean).join(' | ') || undefined;
+
+    set({
+      orders: state.orders.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status: nextStatus,
+              items: updatedItems,
+              subtotal_amount: nextStatus === 'rejected' ? o.subtotal_amount : nextSubtotal,
+              discount_amount: nextStatus === 'rejected' ? o.discount_amount : nextDiscount,
+              taxable_amount: nextStatus === 'rejected' ? o.taxable_amount : nextTaxable,
+              tax_amount: nextStatus === 'rejected' ? o.tax_amount : nextTax,
+              total_amount: nextStatus === 'rejected' ? o.total_amount : nextTotal,
+              reserved_credit_amount: nextReservedCredit,
+              rejection_reason: finalReason ?? o.rejection_reason,
+            }
+          : o
+      ),
+    });
+
+    if (state.dataSource === 'supabase') {
+      void sbApplyOrderItemDecision({
+        tenantId,
+        orderId,
+        status: nextStatus,
+        subtotalAmount: nextStatus === 'rejected' ? order.subtotal_amount : nextSubtotal,
+        discountAmount: nextStatus === 'rejected' ? order.discount_amount : nextDiscount,
+        taxableAmount: nextStatus === 'rejected' ? order.taxable_amount : nextTaxable,
+        taxAmount: nextStatus === 'rejected' ? order.tax_amount : nextTax,
+        totalAmount: nextStatus === 'rejected' ? order.total_amount : nextTotal,
+        reservedCreditAmount: nextReservedCredit,
+        rejectionReason: finalReason,
+      }).then(() => get().syncFromSupabase(tenantId));
+    }
+
+    return {
+      ok: true,
+      status: nextStatus,
+      approvedCount: approvedItems.length,
+      rejectedCount: rejectedItems.length,
+    };
   },
 
   recordDelivery: (params) => {
