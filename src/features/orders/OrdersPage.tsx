@@ -20,11 +20,19 @@ import {
   resolveEffectiveDiscountPct,
   resolveEffectivePrice,
 } from '@/services/businessRules';
-import { Order, OrderStatus } from '@/types/database';
+import { Order, OrderStatus, Product } from '@/types/database';
 import { formatDateIN, formatINR, formatQty } from '@/utils/formatters';
 import { toast } from 'sonner';
 
 type ItemDecisionState = Record<string, { status: 'approved' | 'rejected'; reason: string }>;
+
+interface QuickOrderLine {
+  prod: Product;
+  quantity: number;
+  rate: number;
+  source: 'site' | 'customer' | 'default';
+  lineTotal: number;
+}
 
 export function OrdersPage() {
   const {
@@ -179,34 +187,33 @@ export function OrdersPage() {
     let discount = 0;
     let tax = 0;
     let total = 0;
+    const lines: QuickOrderLine[] = [];
 
-    const lines = Object.entries(cartQtyMap)
-      .filter(([, qty]) => qty > 0)
-      .map(([productId, qty]) => {
-        const prod = tProducts.find((p) => p.id === productId);
-        if (!prod || !selectedCustomer) return null;
-        const { rate, source } = resolveEffectivePrice({
-          product: prod,
-          customerId: selectedCustomer.id,
-          siteId: newSiteId || undefined,
-          customerPrices,
-          sitePrices,
-        });
-        const calc = calculateGSTLine({
-          quantity: qty,
-          rate,
-          discountPct: effectiveDiscount.discountPct,
-          gstRatePct: prod.gst_rate_pct,
-          isInterState,
-          gstRegistered: activeTenant?.gst_registered ?? true,
-        });
-        subtotal += calc.grossAmount;
-        discount += calc.discountAmount;
-        tax += calc.taxAmount;
-        total += calc.lineTotal;
-        return { prod, quantity: qty, rate, source, lineTotal: calc.lineTotal };
-      })
-      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+    for (const [productId, qty] of Object.entries(cartQtyMap)) {
+      if (qty <= 0) continue;
+      const prod = tProducts.find((p) => p.id === productId);
+      if (!prod || !selectedCustomer) continue;
+      const { rate, source } = resolveEffectivePrice({
+        product: prod,
+        customerId: selectedCustomer.id,
+        siteId: newSiteId || undefined,
+        customerPrices,
+        sitePrices,
+      });
+      const calc = calculateGSTLine({
+        quantity: qty,
+        rate,
+        discountPct: effectiveDiscount.discountPct,
+        gstRatePct: prod.gst_rate_pct,
+        isInterState,
+        gstRegistered: activeTenant?.gst_registered ?? true,
+      });
+      subtotal += calc.grossAmount;
+      discount += calc.discountAmount;
+      tax += calc.taxAmount;
+      total += calc.lineTotal;
+      lines.push({ prod, quantity: qty, rate, source, lineTotal: calc.lineTotal });
+    }
 
     return { lines, subtotal, discount, tax, total };
   }, [
