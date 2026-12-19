@@ -1,14 +1,15 @@
+import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
-import path from 'path';
 
 export default defineConfig({
+  base: '/',
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'icons/icon-192.svg', 'icons/icon-512.svg'],
+      includeAssets: ['favicon.svg', 'supplysarthi-logo.png', 'icons/icon-192.svg', 'icons/icon-512.svg'],
       manifest: {
         name: 'SupplySarthi — B2B Distribution & Ordering',
         short_name: 'SupplySarthi',
@@ -35,15 +36,25 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
-        // Never cache private Supabase API / accounting data in shared SW caches
-        navigateFallbackDenylist: [/^\/rest\/v1/, /^\/auth\/v1/, /^\/functions\/v1/],
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
+        // Never cache private Supabase API / accounting data or return HTML for missing asset chunks
+        navigateFallbackDenylist: [
+          /^\/rest\/v1/,
+          /^\/auth\/v1/,
+          /^\/functions\/v1/,
+          /^\/assets\//,
+          /^\/sw\.js$/,
+          /\.[^/?]+$/,
+        ],
         runtimeCaching: [],
       },
     }),
   ],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
   build: {
@@ -60,4 +71,3 @@ export default defineConfig({
     },
   },
 });
-
