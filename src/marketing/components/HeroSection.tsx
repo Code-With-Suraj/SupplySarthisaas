@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, PlayCircle } from 'lucide-react';
 import { useAppStore } from '@/services/engine';
 import { formatINR } from '@/utils/formatters';
@@ -9,10 +10,10 @@ interface HeroSectionProps {
 }
 
 const HIGHLIGHTS = [
-  'Customer Ordering Portal',
-  'Site-Wise Pricing',
-  'Consolidated GST Billing',
-  'Outstanding Tracking',
+  'Built for Indian B2B suppliers',
+  'Customer ordering portal',
+  'Customer & site-wise pricing',
+  'Monthly consolidated billing',
 ];
 
 export function HeroSection({ onOpenDemo }: HeroSectionProps) {
@@ -23,7 +24,7 @@ export function HeroSection({ onOpenDemo }: HeroSectionProps) {
   const startingPrice = starterPlan?.monthly_price ?? 499;
 
   function scrollToSandbox() {
-    trackMarketingEvent('interactive_demo_open', { location: 'hero' });
+    trackMarketingEvent('interactive_demo_start', { location: 'hero' });
     const el = document.getElementById('sandbox');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
   }
@@ -41,34 +42,42 @@ export function HeroSection({ onOpenDemo }: HeroSectionProps) {
               Built for Indian B2B Suppliers &amp; Distributors
             </p>
 
-            <h1 className="font-display text-[clamp(2.25rem,4.6vw,3.75rem)] font-bold tracking-[-0.03em] leading-[1.08] text-[#0F172A]">
-              From Customer Orders to Payments.{' '}
-              <span className="text-[#15803D]">All in One Place.</span>
+            <h1 className="font-display text-[clamp(2rem,3.9vw,3.15rem)] font-bold tracking-[-0.03em] leading-[1.1] text-[#0F172A]">
+              B2B Order Management &amp; GST Billing Software{' '}
+              <span className="text-[#15803D]">for Suppliers and Distributors</span>
             </h1>
 
             <p className="text-base sm:text-lg leading-relaxed text-[#475569]">
-              Manage customer orders, site-wise pricing, daily deliveries, GST invoices and
-              outstanding payments without juggling WhatsApp chats and Excel sheets.
+              Manage customer orders, site-wise rates, daily deliveries, delivery challans,
+              consolidated GST invoices and outstanding payments in one place.
             </p>
 
             <div id="hero-cta-group" className="flex flex-wrap items-center gap-3 pt-1">
+              <Link
+                to="/onboarding"
+                id="hero-trial-btn"
+                onClick={() => trackMarketingEvent('hero_trial_click')}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#15803D] px-6 py-3 text-[15px] font-semibold text-white shadow-sm hover:bg-[#14532D] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2"
+              >
+                Start {trialDays}-Day Free Trial
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
               <button
                 type="button"
                 id="hero-book-demo-btn"
                 onClick={() => {
-                  trackMarketingEvent('hero_demo_click');
+                  trackMarketingEvent('demo_booking_click', { location: 'hero' });
                   onOpenDemo();
                 }}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#15803D] px-6 py-3 text-[15px] font-semibold text-white shadow-sm hover:bg-[#14532D] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2"
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#15803D] bg-white px-5 py-3 text-[15px] font-semibold text-[#15803D] hover:bg-[#F0FDF4] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D]"
               >
                 Book a Free Demo
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 id="hero-try-sandbox-shortcut"
                 onClick={scrollToSandbox}
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-5 py-3 text-[15px] font-semibold text-[#0F172A] hover:border-[#15803D] hover:text-[#15803D] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D]"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#475569] hover:text-[#15803D] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] rounded-md px-1 py-1"
               >
                 <PlayCircle className="h-4 w-4" aria-hidden="true" />
                 Explore Interactive Demo
@@ -76,7 +85,7 @@ export function HeroSection({ onOpenDemo }: HeroSectionProps) {
             </div>
 
             <p className="text-sm font-medium text-[#64748B]">
-              {trialDays}-Day Free Trial &bull; Plans from {formatINR(startingPrice)}/month
+              {trialDays}-Day Free Trial &bull; Plans from {formatINR(startingPrice)}/month &bull; Tally-compatible XML export (Growth+)
             </p>
 
             <ul className="grid grid-cols-2 gap-x-4 gap-y-2.5 pt-2 border-t border-[#E2E8F0]">
