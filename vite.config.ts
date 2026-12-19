@@ -9,6 +9,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Replace any stale Workbox SW on existing mobile browsers & installed PWAs so they never serve broken/stale CSS
+      selfDestroying: true,
       includeAssets: ['favicon.svg', 'supplysarthi-logo.png', 'icons/icon-192.svg', 'icons/icon-512.svg'],
       manifest: {
         name: 'SupplySarthi',
