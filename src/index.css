@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  --ss-css-v: 2;
   --ss-primary: #15803d;
   --ss-primary-dark: #14532d;
   --ss-primary-deep: #052e16;
