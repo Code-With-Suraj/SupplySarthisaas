@@ -8,29 +8,36 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['favicon.svg', 'supplysarthi-logo.png', 'icons/icon-192.svg', 'icons/icon-512.svg'],
       manifest: {
-        name: 'SupplySarthi — B2B Distribution & Ordering',
+        name: 'SupplySarthi',
         short_name: 'SupplySarthi',
         description: 'Smart Orders. Better Distribution. Faster Collections.',
         theme_color: '#15803D',
-        background_color: '#F8FAFC',
+        background_color: '#FFFFFF',
         display: 'standalone',
-        orientation: 'portrait-primary',
-        start_url: '/',
+        orientation: 'any',
+        start_url: '/auth/callback',
+        scope: '/',
         icons: [
           {
             src: '/icons/icon-192.svg',
             sizes: '192x192',
             type: 'image/svg+xml',
-            purpose: 'any maskable',
+            purpose: 'any',
           },
           {
             src: '/icons/icon-512.svg',
             sizes: '512x512',
             type: 'image/svg+xml',
-            purpose: 'any maskable',
+            purpose: 'any',
+          },
+          {
+            src: '/icons/icon-512.svg',
+            sizes: '512x512',
+            type: 'image/svg+xml',
+            purpose: 'maskable',
           },
         ],
       },
@@ -41,7 +48,8 @@ export default defineConfig({
         navigateFallback: null,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
-        skipWaiting: true,
+        // Never auto-skipWaiting so active transactions are never interrupted; MobileUpdatePrompt triggers SKIP_WAITING safely
+        skipWaiting: false,
         // Never cache private Supabase API / accounting data or return HTML for missing asset chunks
         navigateFallbackDenylist: [
           /^\/rest\/v1/,

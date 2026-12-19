@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, FileDown, Share2 } from 'lucide-react';
 import { Button, Card, Label, Select } from '@/components/ui/primitives';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { computeLedgerWithRunningBalance } from '@/services/businessRules';
 import { formatDateIN, formatINR } from '@/utils/formatters';
@@ -77,7 +78,28 @@ export function LedgerPage() {
         </div>
       </Card>
 
-      <Card className="overflow-hidden">
+      {/* Mobile Ledger Timeline Cards */}
+      <div className="md:hidden space-y-2.5">
+        {entries.map((e) => (
+          <MobileDataCard
+            key={e.id}
+            title={e.particulars}
+            subtitle={`${e.doc_number} • ${formatDateIN(e.entry_date)}`}
+            amount={formatINR(e.running_balance)}
+            amountLabel="Balance"
+            fields={[
+              { label: 'Debit (Dr)', value: e.debit > 0 ? formatINR(e.debit) : '—' },
+              {
+                label: 'Credit (Cr)',
+                value: e.credit > 0 ? <span className="text-[#16A34A] font-semibold">{formatINR(e.credit)}</span> : '—',
+              },
+            ]}
+          />
+        ))}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">

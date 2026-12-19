@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, MessageSquareWarning, X } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal } from '@/components/ui/primitives';
+import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { Issue } from '@/types/database';
 import { formatDateIN, formatINR, formatQty } from '@/utils/formatters';
@@ -49,7 +50,36 @@ export function ComplaintsPage() {
         <p className="text-xs text-[#64748B]">Review evidence, approve eligible quantities, and issue atomic credit notes</p>
       </div>
 
-      <Card className="overflow-hidden">
+      {/* Mobile Complaint Cards */}
+      <div className="md:hidden space-y-3">
+        {tIssues.map((iss) => {
+          const cust = customers.find((c) => c.id === iss.customer_id);
+          return (
+            <MobileDataCard
+              key={iss.id}
+              title={cust?.business_name ?? 'Customer'}
+              subtitle={`${iss.issue_number} • ${iss.order_number}`}
+              badge={<MobileStatusBadge status={iss.status} />}
+              amount={formatINR(iss.approved_credit_amount)}
+              amountLabel="Credit"
+              fields={[
+                { label: 'Category', value: iss.category.replace('_', ' ') },
+                { label: 'Date', value: formatDateIN(iss.created_at) },
+              ]}
+              actions={
+                ['open', 'under_review', 'information_required'].includes(iss.status) ? (
+                  <Button size="sm" className="w-full h-9" onClick={() => openReview(iss)}>
+                    <MessageSquareWarning className="w-3.5 h-3.5" /> Review Complaint
+                  </Button>
+                ) : undefined
+              }
+            />
+          );
+        })}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">

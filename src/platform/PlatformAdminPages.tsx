@@ -1,5 +1,6 @@
 import { Activity, Building2, CreditCard, Users } from 'lucide-react';
 import { Badge, Button, Card, StatCard } from '@/components/ui/primitives';
+import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { PlanCode, Subscription } from '@/types/database';
 import { formatDateIN, formatDateTimeIN, formatINR } from '@/utils/formatters';
@@ -49,7 +50,55 @@ export function PlatformTenantsPage() {
         <p className="text-xs text-[#64748B]">Activate, suspend, extend trials, or change plans with audit logging</p>
       </div>
 
-      <Card className="overflow-hidden">
+      {/* Mobile Tenant Cards */}
+      <div className="md:hidden space-y-3">
+        {tenants.map((t) => {
+          const sub = subscriptions.find((s) => s.tenant_id === t.id);
+          const plan = plans.find((p) => p.code === sub?.plan_code);
+          return (
+            <MobileDataCard
+              key={t.id}
+              title={t.name}
+              subtitle={`${t.owner_name} • ${t.city}`}
+              badge={<MobileStatusBadge status={sub?.status ?? 'trial'} />}
+              fields={[
+                { label: 'Plan', value: plan?.name ?? sub?.plan_code ?? '—' },
+                { label: 'Period End', value: formatDateIN(sub?.current_period_end) },
+              ]}
+              actions={
+                <div className="grid grid-cols-2 gap-2 w-full">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-9 text-xs"
+                    onClick={() => {
+                      adminUpdateSubscription(t.id, sub?.status ?? 'trial', undefined, 7);
+                      toast.success(`Extended trial/period by 7 days for ${t.name}`);
+                    }}
+                  >
+                    +7d Trial
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-9 text-xs"
+                    onClick={() => {
+                      const nextStatus: Subscription['status'] = sub?.status === 'suspended' ? 'active' : 'suspended';
+                      adminUpdateSubscription(t.id, nextStatus);
+                      toast.info(`${t.name} marked ${nextStatus}`);
+                    }}
+                  >
+                    {sub?.status === 'suspended' ? 'Activate' : 'Suspend'}
+                  </Button>
+                </div>
+              }
+            />
+          );
+        })}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
@@ -181,7 +230,20 @@ export function PlatformAuditPage() {
         <h1 className="text-xl font-bold text-[#0F172A]">Platform Audit Logs</h1>
         <p className="text-xs text-[#64748B]">Immutable security and privileged operation trail</p>
       </div>
-      <Card className="overflow-hidden">
+      {/* Mobile Audit Cards */}
+      <div className="md:hidden space-y-2.5">
+        {auditLogs.map((a) => (
+          <MobileDataCard
+            key={a.id}
+            title={a.action}
+            subtitle={`${a.actor_name} • ${formatDateTimeIN(a.created_at)}`}
+            fields={[{ label: 'Entity', value: a.entity_type }]}
+          />
+        ))}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
         <table className="w-full text-left text-xs">
           <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
             <tr><th className="px-4 py-3">Timestamp</th><th className="px-4 py-3">Actor</th><th className="px-4 py-3">Action</th><th className="px-4 py-3">Entity</th></tr>

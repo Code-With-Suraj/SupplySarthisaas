@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { FileDown, Truck } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal } from '@/components/ui/primitives';
+import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { Order } from '@/types/database';
 import { formatDateIN, formatINR, formatQty } from '@/utils/formatters';
@@ -66,8 +67,28 @@ export function DeliveriesPage() {
       </div>
 
       <Card className="overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#E2E8F0] font-semibold text-sm">Orders Pending Delivery ({pendingOrders.length})</div>
-        <div className="overflow-x-auto">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-[#E2E8F0] font-semibold text-sm">Orders Pending Delivery ({pendingOrders.length})</div>
+        <div className="md:hidden divide-y divide-[#E2E8F0]">
+          {pendingOrders.slice(0, 20).map((o) => {
+            const cust = customers.find((c) => c.id === o.customer_id);
+            const site = sites.find((s) => s.id === o.site_id);
+            return (
+              <div key={o.id} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#0F172A] truncate">{cust?.business_name}</p>
+                    <p className="text-xs text-[#64748B] truncate">{o.order_number} • {site?.site_name} • {formatDateIN(o.delivery_date)}</p>
+                  </div>
+                  <MobileStatusBadge status={o.status} />
+                </div>
+                <Button size="sm" className="w-full h-10" onClick={() => openDeliverModal(o)}>
+                  <Truck className="w-3.5 h-3.5" /> Record Delivery
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
               <tr>
@@ -102,8 +123,36 @@ export function DeliveriesPage() {
       </Card>
 
       <Card className="overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#E2E8F0] font-semibold text-sm">Recent Deliveries ({tDeliveries.length})</div>
-        <div className="overflow-x-auto">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-[#E2E8F0] font-semibold text-sm">Recent Deliveries ({tDeliveries.length})</div>
+        <div className="md:hidden p-3 space-y-3 bg-[#F8FAFC]">
+          {tDeliveries.slice(0, 25).map((d) => {
+            const cust = customers.find((c) => c.id === d.customer_id)!;
+            const site = sites.find((s) => s.id === d.site_id);
+            return (
+              <MobileDataCard
+                key={d.id}
+                title={cust?.business_name ?? 'Customer'}
+                subtitle={`${d.challan_number ?? 'No Challan'} • ${formatDateIN(d.delivery_date)}`}
+                badge={<MobileStatusBadge status={d.billing_status} />}
+                fields={[
+                  { label: 'Order Ref', value: d.order_number },
+                  { label: 'Site', value: site?.site_name ?? '—' },
+                ]}
+                actions={
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full h-9"
+                    onClick={() => downloadChallanPDF({ delivery: d, tenant, customer: cust, site, showRates: Boolean(d.challan_show_rates) })}
+                  >
+                    <FileDown className="w-3.5 h-3.5" /> Download Challan PDF
+                  </Button>
+                }
+              />
+            );
+          })}
+        </div>
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
               <tr>

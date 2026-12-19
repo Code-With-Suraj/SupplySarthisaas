@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -11,6 +11,8 @@ import {
   FileCheck,
   FileSpreadsheet,
   FileText,
+  Grid,
+  Home,
   IndianRupee,
   LayoutDashboard,
   LogOut,
@@ -34,6 +36,14 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Badge } from '@/components/ui/primitives';
+import {
+  MobileBottomNavigation,
+  MobileFloatingAction,
+  MobileInstallBanner,
+  MobileMoreMenu,
+  type MoreMenuGroup,
+  type QuickActionItem,
+} from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { useSupabaseRealtime } from '@/hooks/useSupabaseRealtime';
 import { getPlanFeatures } from '@/utils/planFeatures';
@@ -45,69 +55,70 @@ interface NavItem {
   icon: LucideIcon;
   end?: boolean;
   perm?: string;
+  desc?: string;
 }
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'OVERVIEW',
-    items: [{ to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true }],
+    items: [{ to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true, desc: 'Daily overview & KPIs' }],
   },
   {
     label: 'OPERATIONS',
     items: [
-      { to: '/app/orders', label: 'Orders', icon: ClipboardList },
-      { to: '/app/demand', label: 'Demand Planning', icon: BarChart3 },
-      { to: '/app/deliveries', label: 'Deliveries', icon: Truck },
-      { to: '/app/challans', label: 'Delivery Challans', icon: FileCheck },
-      { to: '/app/delivered-pricing', label: 'Delivered Pricing', icon: Tags },
+      { to: '/app/orders', label: 'Orders', icon: ClipboardList, desc: 'Customer orders & entry' },
+      { to: '/app/demand', label: 'Demand Planning', icon: BarChart3, desc: 'Consolidated procurement' },
+      { to: '/app/deliveries', label: 'Deliveries', icon: Truck, desc: 'Dispatch & delivery tracking' },
+      { to: '/app/challans', label: 'Delivery Challans', icon: FileCheck, desc: 'Challans & billing status' },
+      { to: '/app/delivered-pricing', label: 'Delivered Pricing', icon: Tags, desc: 'Revise rates before billing' },
     ],
   },
   {
     label: 'PROCUREMENT & STOCK',
     items: [
-      { to: '/app/purchases', label: 'Purchases & Vendors', icon: ShoppingBag },
-      { to: '/app/inventory', label: 'Inventory & Stock', icon: Boxes },
+      { to: '/app/purchases', label: 'Purchases & Vendors', icon: ShoppingBag, desc: 'POs, GRN & vendor ledger' },
+      { to: '/app/inventory', label: 'Inventory & Stock', icon: Boxes, desc: 'Stock movements & levels' },
     ],
   },
   {
     label: 'MASTERS',
     items: [
-      { to: '/app/products', label: 'Products', icon: Package },
-      { to: '/app/customers', label: 'Customers', icon: Users },
-      { to: '/app/sites', label: 'Customer Sites', icon: MapPin },
-      { to: '/app/pricing', label: 'Pricing & Discounts', icon: IndianRupee },
+      { to: '/app/products', label: 'Products', icon: Package, desc: 'Catalogue, units & HSN' },
+      { to: '/app/customers', label: 'Customers', icon: Users, desc: 'Accounts & credit limits' },
+      { to: '/app/sites', label: 'Customer Sites', icon: MapPin, desc: 'Delivery locations' },
+      { to: '/app/pricing', label: 'Pricing & Discounts', icon: IndianRupee, desc: 'Customer & site-wise rates' },
     ],
   },
   {
     label: 'ACCOUNTING',
     items: [
-      { to: '/app/invoices', label: 'Invoices', icon: Receipt },
-      { to: '/app/payments', label: 'Payments', icon: Wallet },
-      { to: '/app/ledger', label: 'Customer Ledger', icon: FileText },
-      { to: '/app/outstanding', label: 'Outstanding', icon: CreditCard },
-      { to: '/app/notes', label: 'Credit / Debit Notes', icon: FileSpreadsheet },
+      { to: '/app/invoices', label: 'Invoices', icon: Receipt, desc: 'Daily & monthly GST invoices' },
+      { to: '/app/payments', label: 'Payments', icon: Wallet, desc: 'Collections & FIFO allocation' },
+      { to: '/app/ledger', label: 'Customer Ledger', icon: FileText, desc: 'Running debit/credit history' },
+      { to: '/app/outstanding', label: 'Outstanding', icon: CreditCard, desc: 'Receivables & ageing buckets' },
+      { to: '/app/notes', label: 'Credit / Debit Notes', icon: FileSpreadsheet, desc: 'GST adjustments & returns' },
     ],
   },
   {
     label: 'CUSTOMER SERVICE',
     items: [
-      { to: '/app/complaints', label: 'Complaints', icon: MessageSquareWarning },
-      { to: '/app/notifications', label: 'Notifications', icon: Bell },
+      { to: '/app/complaints', label: 'Complaints', icon: MessageSquareWarning, desc: 'Issue tracking & resolution' },
+      { to: '/app/notifications', label: 'Notifications', icon: Bell, desc: 'Order & payment alerts' },
     ],
   },
   {
     label: 'ANALYTICS',
     items: [
-      { to: '/app/reports', label: 'Reports', icon: BarChart3 },
-      { to: '/app/tally', label: 'Tally XML Export', icon: FileSpreadsheet },
+      { to: '/app/reports', label: 'Reports', icon: BarChart3, desc: 'Sales, GST & ageing reports' },
+      { to: '/app/tally', label: 'Tally XML Export', icon: FileSpreadsheet, desc: 'Export vouchers to Tally' },
     ],
   },
   {
     label: 'ADMINISTRATION',
     items: [
-      { to: '/app/staff', label: 'Staff Management', icon: ShieldCheck, perm: 'manage_staff' },
-      { to: '/app/subscription', label: 'Subscription', icon: CreditCard, perm: 'manage_subscription' },
-      { to: '/app/settings', label: 'Business Settings', icon: Settings, perm: 'manage_settings' },
+      { to: '/app/staff', label: 'Staff Management', icon: ShieldCheck, perm: 'manage_staff', desc: 'Roles & team access' },
+      { to: '/app/subscription', label: 'Subscription', icon: CreditCard, perm: 'manage_subscription', desc: 'Plan, limits & billing' },
+      { to: '/app/settings', label: 'Business Settings', icon: Settings, perm: 'manage_settings', desc: 'Company, GST & bank info' },
     ],
   },
 ];
@@ -115,6 +126,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 export function SupplierLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [globalQuery, setGlobalQuery] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
@@ -141,6 +153,35 @@ export function SupplierLayout() {
     navigate('/login');
   };
 
+  const moreMenuGroups = useMemo<MoreMenuGroup[]>(() => {
+    return NAV_GROUPS.map((group) => ({
+      label: group.label,
+      items: group.items
+        .filter((it) => !it.perm || hasPermission(it.perm))
+        .map((it) => ({
+          to: it.to,
+          label: it.label,
+          description: it.desc,
+          icon: it.icon,
+          badge: it.to === '/app/inventory' && !planFeatures.inventoryControl ? 'PRO' : undefined,
+        })),
+    })).filter((g) => g.items.length > 0);
+  }, [hasPermission, planFeatures.inventoryControl]);
+
+  const quickActions = useMemo<QuickActionItem[]>(
+    () => [
+      { label: 'New Order', description: 'Create customer order', icon: ClipboardList, to: '/app/orders?new=1' },
+      { label: 'Deliveries', description: 'Record dispatch & qty', icon: Truck, to: '/app/deliveries' },
+      { label: 'Receive Payment', description: 'Record collection', icon: Wallet, to: '/app/payments' },
+      { label: 'New Invoice', description: 'Daily / monthly GST', icon: Receipt, to: '/app/invoices' },
+      { label: 'Purchases', description: 'POs & vendor bills', icon: ShoppingBag, to: '/app/purchases' },
+      { label: 'Add Customer', description: 'Manage buyer accounts', icon: Users, to: '/app/customers' },
+      { label: 'Add Product', description: 'Catalogue & pricing', icon: Package, to: '/app/products' },
+      { label: 'Demand Sheet', description: 'Procurement totals', icon: BarChart3, to: '/app/demand' },
+    ],
+    []
+  );
+
   const sidebarContent = (
     <div className="flex flex-col h-full bg-white border-r border-[#E2E8F0]">
       <div className="h-14 px-4 flex items-center justify-between border-b border-[#E2E8F0]">
@@ -154,7 +195,7 @@ export function SupplierLayout() {
         >
           {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
         </button>
-        <button onClick={() => setMobileOpen(false)} className="lg:hidden p-1 text-[#64748B]">
+        <button onClick={() => setMobileOpen(false)} aria-label="Close menu" className="lg:hidden p-1.5 text-[#64748B]">
           <X className="w-5 h-5" />
         </button>
       </div>
@@ -216,121 +257,188 @@ export function SupplierLayout() {
     </div>
   );
 
+  // Show FAB on primary supplier screens where quick creation helps
+  const hideFab = ['/app/settings', '/app/subscription', '/app/staff', '/app/tally', '/app/notifications'].some((p) =>
+    location.pathname.startsWith(p)
+  );
+
   return (
-    <div className="min-h-screen flex bg-[#F8FAFC]">
+    <div className="min-h-dvh flex bg-[#F8FAFC]">
       {/* Desktop Sidebar */}
       <aside className={cn('hidden lg:block shrink-0 transition-all duration-200', collapsed ? 'w-16' : 'w-60')}>
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Drawer (kept for accessibility and full-tree navigation) */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-64 h-full">{sidebarContent}</div>
+          <div className="w-72 max-w-[85vw] h-full">{sidebarContent}</div>
           <div className="flex-1 bg-slate-900/40" onClick={() => setMobileOpen(false)} />
         </div>
       )}
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-14 bg-white border-b border-[#E2E8F0] px-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <button onClick={() => setMobileOpen(true)} aria-label="Open menu" className="lg:hidden p-1.5 rounded-md border border-[#E2E8F0]">
-              <Menu className="w-4 h-4" />
-            </button>
-            <div className="hidden sm:flex items-center gap-2 text-xs text-[#64748B]">
-              <Building2 className="w-3.5 h-3.5 text-[#15803D]" />
-              {userTenants.length > 1 ? (
-                <select
-                  aria-label="Business Switcher"
-                  value={activeTenant?.id}
-                  onChange={(e) => switchPortal('supplier', e.target.value)}
-                  className="font-semibold text-[#0F172A] bg-transparent border border-[#E2E8F0] rounded-md px-2 py-1 text-xs"
-                >
-                  {userTenants.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span className="font-semibold text-[#0F172A]">{activeTenant?.name}</span>
-              )}
-              <span>/</span>
-              <span className="capitalize font-medium text-[#0F172A]">{crumb.replace('-', ' ')}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <div className="hidden md:flex items-center relative">
-              <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-2.5" />
-              <input
-                value={globalQuery}
-                onChange={(e) => setGlobalQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && globalQuery.trim()) {
-                    navigate(`/app/orders?q=${encodeURIComponent(globalQuery.trim())}`);
-                  }
-                }}
-                placeholder="Search orders, customers..."
-                className="h-8 pl-8 pr-3 w-52 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#15803D]"
-              />
-            </div>
-
-            <Link
-              to="/app/orders?new=1"
-              className="hidden sm:inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-[#15803D] text-white text-xs font-medium hover:bg-[#14532D]"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              New Order
-            </Link>
-
-            {activeSub && (
-              <Link to="/app/subscription" className="hidden xl:inline-flex">
-                <Badge variant={activeSub.status === 'active' ? 'success' : activeSub.status === 'trial' ? 'info' : 'danger'}>
-                  {activeSub.plan_code} ({activeSub.status})
-                </Badge>
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] pt-safe">
+          <div className="h-14 px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <button
+                onClick={() => setMobileOpen(true)}
+                aria-label="Open menu"
+                className="lg:hidden touch-target -ml-1 inline-flex items-center justify-center rounded-xl text-[#334155] hover:bg-[#F1F5F9]"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <Link to="/app" className="sm:hidden shrink-0">
+                <BrandLogo size={26} showText={false} />
               </Link>
-            )}
-
-            <Badge
-              variant={dataSource === 'supabase' ? (syncStatus === 'error' ? 'danger' : 'success') : 'neutral'}
-              className="hidden lg:inline-flex normal-case"
-            >
-              {dataSource === 'supabase'
-                ? syncStatus === 'syncing'
-                  ? 'Syncing DB...'
-                  : syncStatus === 'error'
-                  ? 'DB Sync Error'
-                  : 'Live PostgreSQL'
-                : 'Demo Mode'}
-            </Badge>
-
-            <Link to="/app/notifications" className="relative p-1.5 rounded-lg hover:bg-[#F1F5F9] text-[#475569]">
-              <Bell className="w-4 h-4" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#DC2626] text-white text-[10px] flex items-center justify-center">
-                  {unreadCount}
-                </span>
-              )}
-            </Link>
-
-            <div className="flex items-center gap-2 pl-2 border-l border-[#E2E8F0]">
-              <div className="w-7 h-7 rounded-full bg-[#15803D] text-white text-xs font-semibold flex items-center justify-center">
-                {session?.user.full_name.charAt(0) ?? 'U'}
+              <div className="sm:hidden min-w-0">
+                <p className="text-xs font-bold text-[#0F172A] truncate leading-tight">{activeTenant?.name}</p>
+                <p className="text-[10px] text-[#64748B] capitalize truncate leading-tight">{crumb.replace('-', ' ')}</p>
               </div>
-              <div className="hidden md:block text-left leading-tight">
-                <p className="text-xs font-semibold text-[#0F172A] max-w-[110px] truncate">{session?.user.full_name}</p>
-                <p className="text-[10px] text-[#64748B]">{session?.account.roleLabel}</p>
+              <div className="hidden sm:flex items-center gap-2 text-xs text-[#64748B]">
+                <Building2 className="w-3.5 h-3.5 text-[#15803D]" />
+                {userTenants.length > 1 ? (
+                  <select
+                    aria-label="Business Switcher"
+                    value={activeTenant?.id}
+                    onChange={(e) => switchPortal('supplier', e.target.value)}
+                    className="font-semibold text-[#0F172A] bg-transparent border border-[#E2E8F0] rounded-md px-2 py-1 text-xs"
+                  >
+                    {userTenants.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="font-semibold text-[#0F172A]">{activeTenant?.name}</span>
+                )}
+                <span>/</span>
+                <span className="capitalize font-medium text-[#0F172A]">{crumb.replace('-', ' ')}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+              <div className="hidden md:flex items-center relative">
+                <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-2.5" />
+                <input
+                  value={globalQuery}
+                  onChange={(e) => setGlobalQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && globalQuery.trim()) {
+                      navigate(`/app/orders?q=${encodeURIComponent(globalQuery.trim())}`);
+                    }
+                  }}
+                  placeholder="Search orders, customers..."
+                  className="h-8 pl-8 pr-3 w-52 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#15803D]"
+                />
+              </div>
+
+              <Link
+                to="/app/orders?new=1"
+                className="hidden sm:inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-[#15803D] text-white text-xs font-medium hover:bg-[#14532D]"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                New Order
+              </Link>
+
+              {activeSub && (
+                <Link to="/app/subscription" className="hidden xl:inline-flex">
+                  <Badge variant={activeSub.status === 'active' ? 'success' : activeSub.status === 'trial' ? 'info' : 'danger'}>
+                    {activeSub.plan_code} ({activeSub.status})
+                  </Badge>
+                </Link>
+              )}
+
+              <Badge
+                variant={dataSource === 'supabase' ? (syncStatus === 'error' ? 'danger' : 'success') : 'neutral'}
+                className="hidden lg:inline-flex normal-case"
+              >
+                {dataSource === 'supabase'
+                  ? syncStatus === 'syncing'
+                    ? 'Syncing DB...'
+                    : syncStatus === 'error'
+                    ? 'DB Sync Error'
+                    : 'Live PostgreSQL'
+                  : 'Demo Mode'}
+              </Badge>
+
+              <Link
+                to="/app/notifications"
+                aria-label="Notifications"
+                className="relative touch-target sm:min-w-0 sm:min-h-0 inline-flex items-center justify-center p-1.5 rounded-xl hover:bg-[#F1F5F9] text-[#475569]"
+              >
+                <Bell className="w-5 h-5 sm:w-4 sm:h-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-1 right-1 sm:-top-0.5 sm:-right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </Link>
+
+              <div className="flex items-center gap-2 sm:pl-2 sm:border-l sm:border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => setMoreOpen(true)}
+                  aria-label="Open profile and modules"
+                  className="w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-[#15803D] text-white text-xs font-semibold flex items-center justify-center"
+                >
+                  {session?.user.full_name.charAt(0) ?? 'U'}
+                </button>
+                <div className="hidden md:block text-left leading-tight">
+                  <p className="text-xs font-semibold text-[#0F172A] max-w-[110px] truncate">{session?.user.full_name}</p>
+                  <p className="text-[10px] text-[#64748B]">{session?.account.roleLabel}</p>
+                </div>
               </div>
             </div>
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-6 max-w-[1600px] w-full mx-auto">
+        <main className="flex-1 p-3.5 sm:p-4 lg:p-6 pb-mobile-nav lg:pb-6 max-w-[1600px] w-full mx-auto">
+          <div className="lg:hidden">
+            <MobileInstallBanner />
+          </div>
           <Outlet />
         </main>
       </div>
+
+      {/* Contextual Mobile Floating Action Button */}
+      {!hideFab && (
+        <div className="lg:hidden">
+          <MobileFloatingAction
+            actions={quickActions}
+            label="Quick create"
+            directAction={
+              location.pathname === '/app/orders' ? () => navigate('/app/orders?new=1') : undefined
+            }
+          />
+        </div>
+      )}
+
+      {/* Dedicated Mobile Bottom Navigation */}
+      <div className="lg:hidden">
+        <MobileBottomNavigation
+          items={[
+            { to: '/app', label: 'Home', icon: Home, end: true },
+            { to: '/app/orders', label: 'Orders', icon: ClipboardList },
+            { to: '/app/deliveries', label: 'Deliveries', icon: Truck },
+            { to: '/app/payments', label: 'Payments', icon: Wallet },
+            { label: 'More', icon: Grid, onClick: () => setMoreOpen(true), active: moreOpen },
+          ]}
+        />
+      </div>
+
+      {/* Searchable Grouped More Modules Sheet */}
+      <MobileMoreMenu
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        groups={moreMenuGroups}
+        userName={session?.user.full_name}
+        roleLabel={session?.account.roleLabel}
+        businessName={activeTenant?.name}
+        onLogout={handleLogout}
+      />
     </div>
   );
 }

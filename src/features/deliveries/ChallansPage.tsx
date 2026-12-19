@@ -1,5 +1,6 @@
 import { FileDown } from 'lucide-react';
 import { Button, Card } from '@/components/ui/primitives';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { formatDateIN, formatQty } from '@/utils/formatters';
 import { downloadChallanPDF } from '@/services/documents';
@@ -18,7 +19,74 @@ export function ChallansPage() {
           Compact A4 Delivery Challans with Order Qty &amp; Delivered Qty (with or without rates)
         </p>
       </div>
-      <Card className="overflow-hidden">
+      {/* Mobile Challan Cards */}
+      <div className="md:hidden space-y-3">
+        {challans.length === 0 ? (
+          <Card className="p-6 text-center text-xs text-[#64748B]">No delivery challans generated yet.</Card>
+        ) : (
+          challans.slice(0, 40).map((d) => {
+            const cust = customers.find((c) => c.id === d.customer_id);
+            const site = sites.find((s) => s.id === d.site_id);
+            const order = orders.find((o) => o.id === d.order_id);
+            const orderQty = order
+              ? order.items.reduce((s, it) => s + it.ordered_qty, 0)
+              : d.items.reduce((s, it) => s + it.delivered_qty, 0);
+            const deliveredQty = d.items.reduce((s, it) => s + it.delivered_qty, 0);
+            const isShort = deliveredQty < orderQty;
+            return (
+              <MobileDataCard
+                key={d.id}
+                title={d.challan_number}
+                subtitle={`${cust?.business_name ?? '—'}${site?.site_name ? ` • ${site.site_name}` : ''}`}
+                fields={[
+                  { label: 'Date', value: formatDateIN(d.delivery_date) },
+                  { label: 'Order #', value: d.order_number },
+                  { label: 'Order Qty', value: formatQty(orderQty) },
+                  {
+                    label: 'Delivered Qty',
+                    value: (
+                      <span className={isShort ? 'text-[#D97706] font-semibold' : 'text-[#15803D] font-semibold'}>
+                        {formatQty(deliveredQty)}
+                      </span>
+                    ),
+                  },
+                ]}
+                actions={
+                  <div className="grid grid-cols-2 gap-2 w-full">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-9 text-xs"
+                      disabled={!tenant || !cust}
+                      onClick={() => {
+                        if (!tenant || !cust) return;
+                        downloadChallanPDF({ delivery: d, tenant, customer: cust, site, order, showRates: false });
+                      }}
+                    >
+                      <FileDown className="w-3.5 h-3.5" /> No Rates
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-9 text-xs"
+                      disabled={!tenant || !cust}
+                      onClick={() => {
+                        if (!tenant || !cust) return;
+                        downloadChallanPDF({ delivery: d, tenant, customer: cust, site, order, showRates: true });
+                      }}
+                    >
+                      <FileDown className="w-3.5 h-3.5" /> With Rates
+                    </Button>
+                  </div>
+                }
+              />
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">

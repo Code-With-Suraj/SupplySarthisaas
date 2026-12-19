@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FileDown, Plus, Receipt } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { Invoice } from '@/types/database';
 import { formatDateIN, formatINR } from '@/utils/formatters';
@@ -80,7 +81,36 @@ export function InvoicesPage() {
         </Button>
       </div>
 
-      <Card className="overflow-hidden">
+      {/* Mobile Invoice Cards */}
+      <div className="md:hidden space-y-3">
+        {tInvoices.slice(0, 50).map((inv) => {
+          const cust = customers.find((c) => c.id === inv.customer_id)!;
+          const gstTotal = inv.cgst_amount + inv.sgst_amount + inv.igst_amount;
+          return (
+            <MobileDataCard
+              key={inv.id}
+              title={cust?.business_name ?? 'Customer'}
+              subtitle={`${inv.invoice_number} • ${formatDateIN(inv.invoice_date)}`}
+              badge={<MobileStatusBadge status={inv.status} />}
+              amount={formatINR(inv.grand_total)}
+              fields={[
+                { label: 'Due Date', value: formatDateIN(inv.due_date) },
+                { label: 'Outstanding', value: <span className="text-[#D97706] font-semibold">{formatINR(inv.outstanding_amount)}</span> },
+                { label: 'Taxable', value: formatINR(inv.taxable_amount) },
+                { label: 'GST', value: formatINR(gstTotal) },
+              ]}
+              actions={
+                <Button size="sm" variant="outline" className="w-full h-9" onClick={() => downloadInvoicePDF({ invoice: inv, tenant, customer: cust, settings })}>
+                  <FileDown className="w-3.5 h-3.5" /> Download A4 PDF
+                </Button>
+              }
+            />
+          );
+        })}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">

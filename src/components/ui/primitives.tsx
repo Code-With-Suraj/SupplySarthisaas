@@ -166,17 +166,52 @@ export function Modal({
   children: React.ReactNode;
   maxWidth?: string;
 }) {
+  React.useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-[1px]">
-      <div className={cn('bg-white rounded-xl border border-[#E2E8F0] shadow-xl w-full max-h-[90vh] flex flex-col', maxWidth)}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0]">
-          <h3 className="text-base font-semibold text-[#0F172A]">{title}</h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-lg leading-none px-2">
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/50 backdrop-blur-[1px] animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className={cn(
+          'bg-white rounded-t-2xl sm:rounded-xl border border-[#E2E8F0] shadow-xl w-full max-h-[92dvh] sm:max-h-[90vh] flex flex-col animate-sheet-up sm:animate-none',
+          maxWidth
+        )}
+      >
+        <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0" aria-hidden="true">
+          <span className="w-10 h-1 rounded-full bg-slate-300" />
+        </div>
+        <div className="flex items-center justify-between px-4 sm:px-5 pt-2 pb-3 sm:py-4 border-b border-[#E2E8F0] shrink-0">
+          <h3 className="text-base font-semibold text-[#0F172A] truncate pr-2">{title}</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="touch-target inline-flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 text-xl leading-none -mr-2"
+          >
             ×
           </button>
         </div>
-        <div className="p-5 overflow-y-auto">{children}</div>
+        <div className="p-4 sm:p-5 overflow-y-auto overscroll-contain pb-safe">{children}</div>
       </div>
     </div>
   );

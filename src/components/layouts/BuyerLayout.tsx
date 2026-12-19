@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Badge, Button, Modal } from '@/components/ui/primitives';
+import { MobileBottomNavigation, MobileInstallBanner } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { useSupabaseRealtime } from '@/hooks/useSupabaseRealtime';
 import { formatDateTimeIN, formatINR } from '@/utils/formatters';
@@ -171,7 +172,10 @@ export function BuyerLayout() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-3.5 sm:p-4 pb-mobile-nav md:pb-6">
+        <div className="md:hidden">
+          <MobileInstallBanner />
+        </div>
         <Outlet />
       </main>
 
@@ -242,45 +246,32 @@ export function BuyerLayout() {
 
       {/* Sticky Mobile Cart Bar */}
       {cartCount > 0 && (
-        <div className="fixed bottom-16 md:bottom-4 left-4 right-4 md:left-auto md:right-6 md:w-80 z-30">
+        <div className="fixed bottom-mobile-nav md:bottom-4 left-3.5 right-3.5 md:left-auto md:right-6 md:w-80 z-30">
           <Link
             to="/buyer/cart"
-            className="flex items-center justify-between bg-[#15803D] text-white px-4 py-3 rounded-xl shadow-lg hover:bg-[#14532D]"
+            className="flex items-center justify-between bg-[#15803D] text-white px-4 py-3 rounded-2xl shadow-lg hover:bg-[#14532D] touch-press"
           >
             <div>
               <p className="text-xs font-medium opacity-90">{cartCount} items in cart</p>
               <p className="text-sm font-bold tabular-nums">{formatINR(cartAmount)}</p>
             </div>
-            <span className="text-xs font-semibold bg-white/20 px-3 py-1.5 rounded-lg">View Cart →</span>
+            <span className="text-xs font-semibold bg-white/20 px-3 py-1.5 rounded-xl">View Cart →</span>
           </Link>
         </div>
       )}
 
       {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[#E2E8F0] grid grid-cols-5 h-14">
-        {[
-          { to: '/buyer', label: 'Home', icon: Home, end: true },
-          { to: '/buyer/products', label: 'Products', icon: Package },
-          { to: '/buyer/cart', label: `Cart${cartCount ? ` (${cartCount})` : ''}`, icon: ShoppingCart },
-          { to: '/buyer/orders', label: 'Orders', icon: ClipboardList },
-          { to: '/buyer/account', label: 'Account', icon: User },
-        ].map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                cn('flex flex-col items-center justify-center text-[10px] font-medium gap-0.5', isActive ? 'text-[#15803D]' : 'text-[#64748B]')
-              }
-            >
-              <Icon className="w-4 h-4" />
-              <span>{item.label}</span>
-            </NavLink>
-          );
-        })}
-      </nav>
+      <div className="md:hidden">
+        <MobileBottomNavigation
+          items={[
+            { to: '/buyer', label: 'Home', icon: Home, end: true },
+            { to: '/buyer/products', label: 'Products', icon: Package },
+            { to: '/buyer/cart', label: 'Cart', icon: ShoppingCart, badge: cartCount },
+            { to: '/buyer/orders', label: 'Orders', icon: ClipboardList },
+            { to: '/buyer/account', label: 'Account', icon: User },
+          ]}
+        />
+      </div>
     </div>
   );
 }

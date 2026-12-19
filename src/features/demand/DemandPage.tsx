@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, Printer, Share2 } from 'lucide-react';
 import { Button, Card, Input, Label, Select } from '@/components/ui/primitives';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { aggregateDemandSummary } from '@/services/businessRules';
 import { formatQty } from '@/utils/formatters';
@@ -89,7 +90,26 @@ export function DemandPage() {
         </div>
       </Card>
 
-      <Card className="overflow-hidden">
+      {/* Mobile Procurement Cards */}
+      <div className="md:hidden space-y-3">
+        {demandRows.map((r) => (
+          <MobileDataCard
+            key={r.product_id}
+            title={r.product_name}
+            subtitle={`${r.product_code} • ${r.customer_count} cust / ${r.order_count} ord`}
+            amount={`${formatQty(r.pending_qty)} ${r.unit_code}`}
+            amountLabel="To Procure"
+            fields={[
+              { label: 'Total Ordered', value: `${formatQty(r.total_ordered_qty)} ${r.unit_code}` },
+              { label: 'Accepted', value: `${formatQty(r.accepted_qty)} ${r.unit_code}` },
+              { label: 'Delivered', value: `${formatQty(r.delivered_qty)} ${r.unit_code}` },
+            ]}
+          />
+        ))}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">

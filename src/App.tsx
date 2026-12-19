@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
-import { WifiOff } from 'lucide-react';
+import { MobileOfflineBanner, MobileUpdatePrompt } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 
 // Public & Auth
@@ -112,32 +112,16 @@ function AuthCallbackPage() {
 }
 
 export function App() {
-  const [offline, setOffline] = useState(!navigator.onLine);
   const hydrateSupabaseSession = useAppStore((s) => s.hydrateSupabaseSession);
 
   useEffect(() => {
     void hydrateSupabaseSession();
   }, [hydrateSupabaseSession]);
 
-  useEffect(() => {
-    const onOffline = () => setOffline(true);
-    const onOnline = () => setOffline(false);
-    window.addEventListener('offline', onOffline);
-    window.addEventListener('online', onOnline);
-    return () => {
-      window.removeEventListener('offline', onOffline);
-      window.removeEventListener('online', onOnline);
-    };
-  }, []);
-
   return (
     <QueryClientProvider client={queryClient}>
-      {offline && (
-        <div className="bg-[#D97706] text-white text-xs font-medium py-1.5 px-4 flex items-center justify-center gap-2">
-          <WifiOff className="w-3.5 h-3.5" />
-          You are offline. Cart drafts are preserved locally; orders & invoices require reconnection.
-        </div>
-      )}
+      <MobileOfflineBanner />
+      <MobileUpdatePrompt />
       <BrowserRouter>
         <Routes>
           {/* Public Marketing & Auth */}

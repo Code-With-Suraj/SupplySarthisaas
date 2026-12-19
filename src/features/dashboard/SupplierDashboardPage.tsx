@@ -148,24 +148,36 @@ export function SupplierDashboardPage() {
         <StatCard label="Open Complaints" value={openComplaints} tone={openComplaints > 0 ? 'danger' : 'default'} icon={<MessageSquareWarning className="w-4 h-4" />} />
       </div>
 
-      {/* Quick Actions */}
-      <Card className="p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-[#64748B] mr-2">Quick Actions:</span>
+      {/* Quick Actions — Touch-friendly Grid on Mobile, Compact Strip on Desktop */}
+      <Card className="p-3.5 sm:p-4">
+        <div className="flex items-center justify-between mb-2.5 sm:hidden">
+          <span className="text-xs font-semibold text-[#0F172A]">Quick Actions</span>
+        </div>
+        <div className="grid grid-cols-4 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <span className="hidden sm:inline text-xs font-semibold text-[#64748B] mr-1">Quick Actions:</span>
           {[
-            { to: '/app/orders?new=1', label: 'New Order' },
-            { to: '/app/customers?new=1', label: 'Add Customer' },
-            { to: '/app/products?new=1', label: 'Add Product' },
-            { to: '/app/pricing', label: 'Update Rates' },
-            { to: '/app/demand', label: 'Procurement Demand' },
-            { to: '/app/deliveries', label: 'Record Delivery' },
-            { to: '/app/invoices', label: 'Generate Invoice' },
-            { to: '/app/payments', label: 'Record Payment' },
-          ].map((qa) => (
-            <Link key={qa.to} to={qa.to} className="px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-medium text-[#0F172A] hover:border-[#15803D] hover:text-[#15803D]">
-              {qa.label}
-            </Link>
-          ))}
+            { to: '/app/orders?new=1', label: 'New Order', short: 'Order', icon: ClipboardList },
+            { to: '/app/deliveries', label: 'Record Delivery', short: 'Deliver', icon: Truck },
+            { to: '/app/invoices', label: 'Generate Invoice', short: 'Invoice', icon: Receipt },
+            { to: '/app/payments', label: 'Record Payment', short: 'Payment', icon: Wallet },
+            { to: '/app/customers?new=1', label: 'Add Customer', short: 'Customer', icon: Users },
+            { to: '/app/products?new=1', label: 'Add Product', short: 'Product', icon: Plus },
+            { to: '/app/pricing', label: 'Update Rates', short: 'Rates', icon: IndianRupee },
+            { to: '/app/demand', label: 'Procurement Demand', short: 'Demand', icon: BarChart3 },
+          ].map((qa) => {
+            const Icon = qa.icon;
+            return (
+              <Link
+                key={qa.to}
+                to={qa.to}
+                className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2.5 sm:py-1.5 rounded-xl sm:rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] sm:text-xs font-medium text-[#0F172A] hover:border-[#15803D] hover:text-[#15803D] touch-press text-center"
+              >
+                <Icon className="w-4 h-4 sm:hidden text-[#15803D]" />
+                <span className="sm:hidden leading-tight">{qa.short}</span>
+                <span className="hidden sm:inline">{qa.label}</span>
+              </Link>
+            );
+          })}
         </div>
       </Card>
 

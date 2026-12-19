@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { FileDown, Plus, RotateCcw } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { Payment } from '@/types/database';
 import { formatDateIN, formatINR } from '@/utils/formatters';
@@ -56,7 +57,48 @@ export function PaymentsPage() {
         </Button>
       </div>
 
-      <Card className="overflow-hidden">
+      {/* Mobile Data Cards */}
+      <div className="md:hidden space-y-3">
+        {tPayments.slice(0, 40).map((p) => {
+          const cust = customers.find((c) => c.id === p.customer_id)!;
+          return (
+            <MobileDataCard
+              key={p.id}
+              title={cust?.business_name ?? 'Customer'}
+              subtitle={`${p.receipt_number} • ${formatDateIN(p.payment_date)}`}
+              badge={<MobileStatusBadge status={p.status} />}
+              amount={formatINR(p.amount)}
+              fields={[
+                { label: 'Mode', value: p.payment_mode.replace('_', ' ').toUpperCase() },
+                { label: 'Reference', value: p.reference_number || '—' },
+              ]}
+              actions={
+                <>
+                  <Button size="sm" variant="outline" className="flex-1 h-9" onClick={() => downloadPaymentReceiptPDF({ payment: p, tenant, customer: cust })}>
+                    <FileDown className="w-3.5 h-3.5" /> Receipt PDF
+                  </Button>
+                  {p.status === 'posted' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-9 text-[#DC2626] border-red-200 hover:bg-red-50"
+                      onClick={() => {
+                        const r = reversePayment(tenantId, p.id, 'Cheque / UTR bounced');
+                        if (r.ok) toast.info(`Payment ${p.receipt_number} reversed on ledger`);
+                      }}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" /> Reverse
+                    </Button>
+                  )}
+                </>
+              }
+            />
+          );
+        })}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">

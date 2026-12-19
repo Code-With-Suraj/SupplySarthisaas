@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Share2 } from 'lucide-react';
 import { Button, Card, StatCard } from '@/components/ui/primitives';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { computeAgeingBuckets } from '@/services/businessRules';
 import { formatINR } from '@/utils/formatters';
@@ -40,7 +41,41 @@ export function OutstandingPage() {
         <StatCard label="Above 90 Days" value={formatINR(summary.above90)} tone="danger" />
       </div>
 
-      <Card className="overflow-hidden">
+      {/* Mobile Data Cards */}
+      <div className="md:hidden space-y-3">
+        {customerRows.map((r) => (
+          <MobileDataCard
+            key={r.customer.id}
+            title={r.customer.business_name}
+            amount={formatINR(r.totalOutstanding)}
+            amountLabel="Total Due"
+            fields={[
+              { label: 'Not Due / Today', value: formatINR(r.notDue + r.dueToday) },
+              { label: '1–30 Days', value: formatINR(r.days1to30) },
+              { label: '31–60 Days', value: formatINR(r.days31to60) },
+              {
+                label: '61–90+ Days',
+                value: <span className="text-[#DC2626] font-semibold">{formatINR(r.days61to90 + r.above90)}</span>,
+              },
+            ]}
+            actions={
+              <a
+                className="w-full"
+                href={`https://wa.me/${r.customer.mobile}?text=${encodeURIComponent(`Payment Reminder from ${tenant.name}: Total outstanding is ${formatINR(r.totalOutstanding)}. Please arrange payment at your earliest convenience.`)}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Button size="sm" variant="outline" className="w-full h-10">
+                  <Share2 className="w-3.5 h-3.5" /> Send WhatsApp Reminder
+                </Button>
+              </a>
+            }
+          />
+        ))}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">

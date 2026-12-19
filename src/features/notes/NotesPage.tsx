@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { formatDateIN, formatINR } from '@/utils/formatters';
 import { toast } from 'sonner';
@@ -52,41 +53,66 @@ export function NotesPage() {
 
       <div className="grid lg:grid-cols-2 gap-5">
         <Card className="overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[#E2E8F0] font-semibold text-sm">Credit Notes ({tCredit.length})</div>
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
-              <tr><th className="px-4 py-2.5">CN #</th><th className="px-4 py-2.5">Customer</th><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5 text-right">Amount</th></tr>
-            </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
-              {tCredit.map((cn) => (
-                <tr key={cn.id}>
-                  <td className="px-4 py-2.5 font-mono">{cn.credit_note_number}</td>
-                  <td className="px-4 py-2.5">{customers.find((c) => c.id === cn.customer_id)?.business_name}</td>
-                  <td className="px-4 py-2.5">{formatDateIN(cn.note_date)}</td>
-                  <td className="px-4 py-2.5 text-right font-bold text-[#16A34A] tabular-nums">{formatINR(cn.total_amount)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="px-4 sm:px-5 py-3.5 border-b border-[#E2E8F0] font-semibold text-sm">Credit Notes ({tCredit.length})</div>
+          <div className="md:hidden p-3 space-y-2.5 bg-[#F8FAFC]">
+            {tCredit.map((cn) => (
+              <MobileDataCard
+                key={cn.id}
+                title={customers.find((c) => c.id === cn.customer_id)?.business_name ?? 'Customer'}
+                subtitle={`${cn.credit_note_number} • ${formatDateIN(cn.note_date)}`}
+                amount={formatINR(cn.total_amount)}
+              />
+            ))}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+                <tr><th className="px-4 py-2.5">CN #</th><th className="px-4 py-2.5">Customer</th><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5 text-right">Amount</th></tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {tCredit.map((cn) => (
+                  <tr key={cn.id}>
+                    <td className="px-4 py-2.5 font-mono">{cn.credit_note_number}</td>
+                    <td className="px-4 py-2.5">{customers.find((c) => c.id === cn.customer_id)?.business_name}</td>
+                    <td className="px-4 py-2.5">{formatDateIN(cn.note_date)}</td>
+                    <td className="px-4 py-2.5 text-right font-bold text-[#16A34A] tabular-nums">{formatINR(cn.total_amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Card>
 
         <Card className="overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[#E2E8F0] font-semibold text-sm">Debit Notes ({tDebit.length})</div>
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
-              <tr><th className="px-4 py-2.5">DN #</th><th className="px-4 py-2.5">Customer</th><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5 text-right">Amount</th></tr>
-            </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
-              {tDebit.map((dn) => (
-                <tr key={dn.id}>
-                  <td className="px-4 py-2.5 font-mono">{dn.debit_note_number}</td>
-                  <td className="px-4 py-2.5">{customers.find((c) => c.id === dn.customer_id)?.business_name}</td>
-                  <td className="px-4 py-2.5">{formatDateIN(dn.note_date)}</td>
-                  <td className="px-4 py-2.5 text-right font-bold text-[#D97706] tabular-nums">{formatINR(dn.total_amount)} <Badge variant="warning" className="ml-1">Posted</Badge></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="px-4 sm:px-5 py-3.5 border-b border-[#E2E8F0] font-semibold text-sm">Debit Notes ({tDebit.length})</div>
+          <div className="md:hidden p-3 space-y-2.5 bg-[#F8FAFC]">
+            {tDebit.map((dn) => (
+              <MobileDataCard
+                key={dn.id}
+                title={customers.find((c) => c.id === dn.customer_id)?.business_name ?? 'Customer'}
+                subtitle={`${dn.debit_note_number} • ${formatDateIN(dn.note_date)}`}
+                amount={formatINR(dn.total_amount)}
+                badge={<Badge variant="warning">Posted</Badge>}
+              />
+            ))}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+                <tr><th className="px-4 py-2.5">DN #</th><th className="px-4 py-2.5">Customer</th><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5 text-right">Amount</th></tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {tDebit.map((dn) => (
+                  <tr key={dn.id}>
+                    <td className="px-4 py-2.5 font-mono">{dn.debit_note_number}</td>
+                    <td className="px-4 py-2.5">{customers.find((c) => c.id === dn.customer_id)?.business_name}</td>
+                    <td className="px-4 py-2.5">{formatDateIN(dn.note_date)}</td>
+                    <td className="px-4 py-2.5 text-right font-bold text-[#D97706] tabular-nums">{formatINR(dn.total_amount)} <Badge variant="warning" className="ml-1">Posted</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Card>
       </div>
 
