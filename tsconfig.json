@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "baseUrl": ".",
+    "typeRoots": ["./node_modules/@types", "C:/Users/PC/supplysarthi_deps/node_modules/@types"],
+    "paths": {
+      "@/*": ["./src/*"],
+      "react": ["./node_modules/@types/react", "C:/Users/PC/supplysarthi_deps/node_modules/@types/react"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime", "C:/Users/PC/supplysarthi_deps/node_modules/@types/react/jsx-runtime"],
+      "react-dom": ["./node_modules/@types/react-dom", "C:/Users/PC/supplysarthi_deps/node_modules/@types/react-dom"],
+      "react-dom/client": ["./node_modules/@types/react-dom/client", "C:/Users/PC/supplysarthi_deps/node_modules/@types/react-dom/client"],
+      "vite/client": ["./node_modules/vite/client", "C:/Users/PC/supplysarthi_deps/node_modules/vite/client"],
+      "*": ["./node_modules/*", "C:/Users/PC/supplysarthi_deps/node_modules/*"]
+    }
+  },
+  "include": ["src", "tests"]
+}

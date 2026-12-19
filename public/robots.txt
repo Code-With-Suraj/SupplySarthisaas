@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Allow: /resources
+Allow: /legal/
+
+# Protect private multi-tenant SaaS portals & auth callbacks
+Disallow: /app
+Disallow: /buyer
+Disallow: /platform
+Disallow: /auth
+
+Sitemap: https://supplysarthi.in/sitemap.xml
+

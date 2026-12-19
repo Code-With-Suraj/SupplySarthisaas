@@ -1,0 +1,278 @@
+import { CustomerPrice, Invoice, LedgerEntry, Order, Product, SitePrice } from '@/types/database';
+import { round2 } from '@/utils/formatters';
+
+/**
+ * 3-Level Dynamic Pricing Engine
+ * Priority 1: Site-Specific Price
+ * Priority 2: Customer-Specific Price
+ * Priority 3: Default Product Price
+ */
+export function resolveEffectivePrice(params: {
+  product: Product;
+  customerId?: string;
+  siteId?: string;
+  customerPrices: CustomerPrice[];
+  sitePrices: SitePrice[];
+  asOfDate?: string;
+}): { rate: number; source: 'site' | 'customer' | 'default' } {
+  const today = params.asOfDate ?? new Date().toISOString().slice(0, 10);
+
+  if (params.siteId) {
+    const sitePrice = params.sitePrices.find(
+      (sp) =>
+        sp.site_id === params.siteId &&
+        sp.product_id === params.product.id &&
+        sp.is_active &&
+        sp.effective_from <= today &&
+        (!sp.effective_to || sp.effective_to >= today)
+    );
+    if (sitePrice) return { rate: sitePrice.rate, source: 'site' };
+  }
+
+  if (params.customerId) {
+    const custPrice = params.customerPrices.find(
+      (cp) =>
+        cp.customer_id === params.customerId &&
+        cp.product_id === params.product.id &&
+        cp.is_active &&
+        cp.effective_from <= today &&
+        (!cp.effective_to || cp.effective_to >= today)
+    );
+    if (custPrice) return { rate: custPrice.rate, source: 'customer' };
+  }
+
+  return { rate: params.product.default_selling_price, source: 'default' };
+}
+
+/**
+ * Discount Priority: Site-specific discount overrides customer discount (non-stacking by default).
+ */
+export function resolveEffectiveDiscountPct(params: {
+  customerDiscountPct: number;
+  siteDiscountPct?: number | null;
+}): { discountPct: number; source: 'site' | 'customer' | 'none' } {
+  if (params.siteDiscountPct !== null && params.siteDiscountPct !== undefined) {
+    return { discountPct: params.siteDiscountPct, source: 'site' };
+  }
+  if (params.customerDiscountPct > 0) {
+    return { discountPct: params.customerDiscountPct, source: 'customer' };
+  }
+  return { discountPct: 0, source: 'none' };
+}
+
+/**
+ * Calculate line & GST amounts (Intra-state CGST+SGST vs Inter-state IGST)
+ */
+export function calculateGSTLine(params: {
+  quantity: number;
+  rate: number;
+  discountPct: number;
+  gstRatePct: number;
+  isInterState: boolean;
+  gstRegistered: boolean;
+  taxInclusive?: boolean;
+}) {
+  const gross = round2(params.quantity * params.rate);
+  const discount = round2(gross * (params.discountPct / 100));
+  const afterDiscount = round2(gross - discount);
+
+  if (!params.gstRegistered || params.gstRatePct <= 0) {
+    return {
+      grossAmount: gross,
+      discountAmount: discount,
+      taxableAmount: afterDiscount,
+      cgstAmount: 0,
+      sgstAmount: 0,
+      igstAmount: 0,
+      taxAmount: 0,
+      lineTotal: afterDiscount,
+    };
+  }
+
+  let taxable = afterDiscount;
+  let tax = 0;
+
+  if (params.taxInclusive) {
+    taxable = round2(afterDiscount / (1 + params.gstRatePct / 100));
+    tax = round2(afterDiscount - taxable);
+  } else {
+    tax = round2(taxable * (params.gstRatePct / 100));
+  }
+
+  const cgst = params.isInterState ? 0 : round2(tax / 2);
+  const sgst = params.isInterState ? 0 : round2(tax - cgst);
+  const igst = params.isInterState ? tax : 0;
+
+  return {
+    grossAmount: gross,
+    discountAmount: discount,
+    taxableAmount: taxable,
+    cgstAmount: cgst,
+    sgstAmount: sgst,
+    igstAmount: igst,
+    taxAmount: tax,
+    lineTotal: round2(taxable + tax),
+  };
+}
+
+/**
+ * Available Credit = Credit Limit - Outstanding Receivables - Reserved Credit (unbilled open orders)
+ */
+export function calculateCreditSummary(params: {
+  creditLimit: number;
+  creditLimitEnabled: boolean;
+  ledgerEntries: LedgerEntry[];
+  orders: Order[];
+  customerId: string;
+}) {
+  const outstanding = round2(
+    params.ledgerEntries
+      .filter((e) => e.customer_id === params.customerId)
+      .reduce((acc, e) => acc + e.debit - e.credit, 0)
+  );
+
+  const reserved = round2(
+    params.orders
+      .filter(
+        (o) =>
+          o.customer_id === params.customerId &&
+          ['pending', 'accepted', 'processing', 'partially_delivered', 'delivered'].includes(o.status) &&
+          o.billing_status !== 'billed'
+      )
+      .reduce((acc, o) => acc + o.reserved_credit_amount, 0)
+  );
+
+  const available = params.creditLimitEnabled
+    ? round2(Math.max(0, params.creditLimit - outstanding - reserved))
+    : 999999999.99;
+
+  return {
+    creditLimit: params.creditLimit,
+    creditLimitEnabled: params.creditLimitEnabled,
+    outstanding,
+    reserved,
+    available,
+  };
+}
+
+/**
+ * Consolidate Demand Planning across active (non-cancelled, non-rejected) orders
+ */
+export interface DemandRow {
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  unit_code: string;
+  total_ordered_qty: number;
+  accepted_qty: number;
+  delivered_qty: number;
+  pending_qty: number;
+  customer_count: number;
+  order_count: number;
+}
+
+export function aggregateDemandSummary(orders: Order[], products: Product[]): DemandRow[] {
+  const activeOrders = orders.filter((o) => !['cancelled', 'rejected', 'draft'].includes(o.status));
+  const map = new Map<string, {
+    product_id: string;
+    total_ordered_qty: number;
+    accepted_qty: number;
+    delivered_qty: number;
+    customers: Set<string>;
+    orders: Set<string>;
+  }>();
+
+  for (const order of activeOrders) {
+    for (const item of order.items) {
+      const entry = map.get(item.product_id) ?? {
+        product_id: item.product_id,
+        total_ordered_qty: 0,
+        accepted_qty: 0,
+        delivered_qty: 0,
+        customers: new Set<string>(),
+        orders: new Set<string>(),
+      };
+      entry.total_ordered_qty += item.ordered_qty;
+      if (['accepted', 'processing', 'partially_delivered', 'delivered'].includes(order.status)) {
+        entry.accepted_qty += item.ordered_qty;
+      }
+      entry.delivered_qty += item.delivered_qty;
+      entry.customers.add(order.customer_id);
+      entry.orders.add(order.id);
+      map.set(item.product_id, entry);
+    }
+  }
+
+  return Array.from(map.values()).map((row) => {
+    const prod = products.find((p) => p.id === row.product_id);
+    return {
+      product_id: row.product_id,
+      product_code: prod?.product_code ?? '—',
+      product_name: prod?.name ?? 'Unknown Product',
+      unit_code: prod?.unit_code ?? 'KG',
+      total_ordered_qty: round2(row.total_ordered_qty),
+      accepted_qty: round2(row.accepted_qty),
+      delivered_qty: round2(row.delivered_qty),
+      pending_qty: round2(Math.max(0, row.total_ordered_qty - row.delivered_qty)),
+      customer_count: row.customers.size,
+      order_count: row.orders.size,
+    };
+  });
+}
+
+/**
+ * Customer Ledger Running Balance
+ * Closing = Opening + Debit - Credit
+ */
+export function computeLedgerWithRunningBalance(entries: LedgerEntry[]) {
+  let running = 0;
+  return entries.map((e) => {
+    running = round2(running + e.debit - e.credit);
+    return { ...e, running_balance: running };
+  });
+}
+
+/**
+ * Invoice Ageing Buckets from due_date and outstanding_amount
+ */
+export interface AgeingBuckets {
+  notDue: number;
+  dueToday: number;
+  days1to30: number;
+  days31to60: number;
+  days61to90: number;
+  above90: number;
+  totalOutstanding: number;
+}
+
+export function computeAgeingBuckets(invoices: Invoice[], asOfDate: string = new Date().toISOString().slice(0, 10)): AgeingBuckets {
+  const buckets: AgeingBuckets = {
+    notDue: 0,
+    dueToday: 0,
+    days1to30: 0,
+    days31to60: 0,
+    days61to90: 0,
+    above90: 0,
+    totalOutstanding: 0,
+  };
+
+  const asOfMs = new Date(asOfDate).getTime();
+
+  for (const inv of invoices) {
+    if (inv.status === 'reversed' || inv.outstanding_amount <= 0) continue;
+    const dueMs = new Date(inv.due_date).getTime();
+    const diffDays = Math.floor((asOfMs - dueMs) / (1000 * 60 * 60 * 24));
+    const amt = inv.outstanding_amount;
+    buckets.totalOutstanding = round2(buckets.totalOutstanding + amt);
+
+    if (diffDays < 0) buckets.notDue = round2(buckets.notDue + amt);
+    else if (diffDays === 0) buckets.dueToday = round2(buckets.dueToday + amt);
+    else if (diffDays <= 30) buckets.days1to30 = round2(buckets.days1to30 + amt);
+    else if (diffDays <= 60) buckets.days31to60 = round2(buckets.days31to60 + amt);
+    else if (diffDays <= 90) buckets.days61to90 = round2(buckets.days61to90 + amt);
+    else buckets.above90 = round2(buckets.above90 + amt);
+  }
+
+  return buckets;
+}
+

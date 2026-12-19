@@ -1,0 +1,143 @@
+import React, { useMemo, useState } from 'react';
+import { FileDown, Plus, RotateCcw } from 'lucide-react';
+import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { useAppStore } from '@/services/engine';
+import { Payment } from '@/types/database';
+import { formatDateIN, formatINR } from '@/utils/formatters';
+import { downloadPaymentReceiptPDF } from '@/services/documents';
+import { toast } from 'sonner';
+
+export function PaymentsPage() {
+  const { session, payments, customers, tenants, recordPayment, reversePayment } = useAppStore();
+  const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
+  const tenant = tenants.find((t) => t.id === tenantId)!;
+
+  const [open, setOpen] = useState(false);
+  const tCustomers = customers.filter((c) => c.tenant_id === tenantId);
+  const [custId, setCustId] = useState(tCustomers[0]?.id ?? '');
+  const [amount, setAmount] = useState('');
+  const [mode, setMode] = useState<Payment['payment_mode']>('upi');
+  const [refNo, setRefNo] = useState('');
+  const [remarks, setRemarks] = useState('');
+
+  const tPayments = useMemo(() => payments.filter((p) => p.tenant_id === tenantId), [payments, tenantId]);
+
+  const handleRecord = (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = recordPayment({
+      tenantId,
+      customerId: custId,
+      amount: Number(amount),
+      paymentMode: mode,
+      paymentDate: new Date().toISOString().slice(0, 10),
+      referenceNumber: refNo || undefined,
+      remarks: remarks || undefined,
+      idempotencyKey: `pay_${Date.now()}`,
+    });
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(`Payment ${res.payment?.receipt_number} recorded (FIFO allocated)`);
+    setAmount('');
+    setRefNo('');
+    setOpen(false);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-[#0F172A]">Payment Management</h1>
+          <p className="text-xs text-[#64748B]">Record receipts, auto-settle oldest invoices, and handle reversals</p>
+        </div>
+        <Button size="sm" onClick={() => setOpen(true)}>
+          <Plus className="w-3.5 h-3.5" /> Record Payment
+        </Button>
+      </div>
+
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Receipt #</th>
+                <th className="px-4 py-3 font-semibold">Date</th>
+                <th className="px-4 py-3 font-semibold">Customer</th>
+                <th className="px-4 py-3 font-semibold">Mode / Ref</th>
+                <th className="px-4 py-3 font-semibold text-right">Amount</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0]">
+              {tPayments.slice(0, 40).map((p) => {
+                const cust = customers.find((c) => c.id === p.customer_id)!;
+                return (
+                  <tr key={p.id} className="hover:bg-[#F8FAFC]">
+                    <td className="px-4 py-3 font-mono font-medium">{p.receipt_number}</td>
+                    <td className="px-4 py-3">{formatDateIN(p.payment_date)}</td>
+                    <td className="px-4 py-3 font-medium">{cust?.business_name}</td>
+                    <td className="px-4 py-3 uppercase">{p.payment_mode} <span className="text-[#64748B]">{p.reference_number}</span></td>
+                    <td className="px-4 py-3 text-right font-bold tabular-nums text-[#15803D]">{formatINR(p.amount)}</td>
+                    <td className="px-4 py-3"><Badge variant={p.status === 'posted' ? 'success' : 'danger'}>{p.status}</Badge></td>
+                    <td className="px-4 py-3 text-right space-x-2">
+                      <Button size="sm" variant="outline" onClick={() => downloadPaymentReceiptPDF({ payment: p, tenant, customer: cust })}>
+                        <FileDown className="w-3.5 h-3.5" /> Receipt
+                      </Button>
+                      {p.status === 'posted' && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            const r = reversePayment(tenantId, p.id, 'Cheque / UTR bounced');
+                            if (r.ok) toast.info(`Payment ${p.receipt_number} reversed on ledger`);
+                          }}
+                        >
+                          <RotateCcw className="w-3.5 h-3.5 text-[#DC2626]" />
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Modal open={open} onClose={() => setOpen(false)} title="Record Customer Payment">
+        <form onSubmit={handleRecord} className="space-y-3">
+          <div>
+            <Label>Customer</Label>
+            <Select value={custId} onChange={(e) => setCustId(e.target.value)}>
+              {tCustomers.map((c) => <option key={c.id} value={c.id}>{c.business_name}</option>)}
+            </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>Amount (₹)</Label><Input type="number" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
+            <div>
+              <Label>Payment Mode</Label>
+              <Select value={mode} onChange={(e) => setMode(e.target.value as Payment['payment_mode'])}>
+                <option value="upi">UPI</option>
+                <option value="neft">NEFT</option>
+                <option value="rtgs">RTGS</option>
+                <option value="imps">IMPS</option>
+                <option value="bank_transfer">Bank Transfer</option>
+                <option value="cash">Cash</option>
+                <option value="cheque">Cheque</option>
+              </Select>
+            </div>
+          </div>
+          <div><Label>Reference / UTR Number</Label><Input value={refNo} onChange={(e) => setRefNo(e.target.value)} placeholder="UTR123456789" /></div>
+          <div><Label>Remarks</Label><Input value={remarks} onChange={(e) => setRemarks(e.target.value)} /></div>
+          <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button type="submit">Post Payment</Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+

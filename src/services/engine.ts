@@ -1,0 +1,2065 @@
+import { create } from 'zustand';
+import {
+  AppNotification,
+  AuditLog,
+  BusinessSettings,
+  Category,
+  CreditNote,
+  CustomerPrice,
+  CustomerSite,
+  DebitNote,
+  Delivery,
+  DeliveryItem,
+  Invitation,
+  Invoice,
+  Issue,
+  LedgerEntry,
+  Order,
+  OrderStatus,
+  Payment,
+  Plan,
+  PlanCode,
+  Product,
+  SitePrice,
+  Subscription,
+  SupplierCustomer,
+  Tenant,
+  TenantMember,
+  TenantRole,
+  UserProfile,
+} from '@/types/database';
+import {
+  calculateCreditSummary,
+  calculateGSTLine,
+  resolveEffectiveDiscountPct,
+  resolveEffectivePrice,
+} from '@/services/businessRules';
+import { supabase } from '@/lib/supabase';
+import {
+  fetchBuyerWorkspaceFromSupabase,
+  fetchPlatformWorkspaceFromSupabase,
+  fetchTenantWorkspaceFromSupabase,
+  sbAdminUpdatePlan,
+  sbAdminUpdateSubscription,
+  sbAcceptInvitation,
+  sbApproveComplaint,
+  sbCreateCategory,
+  sbCreateCreditNote,
+  sbCreateCustomer,
+  sbCreateCustomerInvitation,
+  sbCreateDebitNote,
+  sbCreateSite,
+  sbCreateStaffInvitation,
+  sbGenerateInvoice,
+  sbMarkNotificationRead,
+  sbPlaceOrder,
+  sbRecordDelivery,
+  sbRecordPayment,
+  sbRejectComplaint,
+  sbReversePayment,
+  sbSubmitComplaint,
+  sbToggleProductArchive,
+  sbUpdateBusinessSettings,
+  sbUpdateDeliveredRate,
+  sbUpdateOrderStatus,
+  sbUpdateStaffRole,
+  sbUpsertCustomerPrice,
+  sbUpsertProduct,
+  sbUpsertSitePrice,
+} from '@/services/supabaseSync';
+import { createSeedState, DEV_ACCOUNTS, DevAccount } from '@/services/seedData';
+import { getFinancialYearCode, round2 } from '@/utils/formatters';
+
+export interface CartItemDraft {
+  product_id: string;
+  quantity: number;
+}
+
+export interface SupplierCart {
+  tenant_id: string;
+  customer_id: string;
+  site_id: string;
+  delivery_date: string;
+  delivery_instructions: string;
+  remarks: string;
+  items: CartItemDraft[];
+}
+
+export interface AuthSession {
+  user: UserProfile;
+  account: DevAccount;
+  activePortal: 'platform' | 'supplier' | 'buyer';
+  activeTenantId: string | null;
+  activeBuyerSupplierTenantId: string | null;
+}
+
+interface AppState {
+  session: AuthSession | null;
+  dataSource: 'local' | 'supabase';
+  syncStatus: 'idle' | 'syncing' | 'synced' | 'error';
+  lastSyncError: string | null;
+  syncFromSupabase: (tenantId?: string) => Promise<void>;
+  syncPlatformFromSupabase: () => Promise<void>;
+  syncBuyerFromSupabase: (buyerOrgId?: string) => Promise<void>;
+  profiles: UserProfile[];
+  tenants: Tenant[];
+  tenantMembers: TenantMember[];
+  businessSettings: BusinessSettings[];
+  plans: Plan[];
+  subscriptions: Subscription[];
+  categories: Category[];
+  products: Product[];
+  customers: SupplierCustomer[];
+  sites: CustomerSite[];
+  customerPrices: CustomerPrice[];
+  sitePrices: SitePrice[];
+  orders: Order[];
+  deliveries: Delivery[];
+  invoices: Invoice[];
+  payments: Payment[];
+  ledgerEntries: LedgerEntry[];
+  creditNotes: CreditNote[];
+  debitNotes: DebitNote[];
+  issues: Issue[];
+  invitations: Invitation[];
+  notifications: AppNotification[];
+  auditLogs: AuditLog[];
+  carts: Record<string, SupplierCart>;
+  processedPaymentEvents: string[];
+  docCounters: Record<string, number>;
+
+  // Auth & Workspace
+  login: (email: string, password: string) => { ok: boolean; error?: string };
+  loginWithSupabasePassword: (email: string, password: string) => Promise<{ ok: boolean; portal?: 'platform' | 'supplier' | 'buyer' | 'onboarding'; error?: string }>;
+  loginWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  hydrateSupabaseSession: () => Promise<{ portal: 'platform' | 'supplier' | 'buyer' | 'onboarding' } | null>;
+  logout: () => void;
+  switchPortal: (portal: 'platform' | 'supplier' | 'buyer', tenantId?: string) => void;
+  switchBuyerSupplier: (tenantId: string) => void;
+  hasPermission: (perm: string) => boolean;
+
+  // Onboarding
+  onboardSupplier: (input: {
+    fullName: string;
+    mobile: string;
+    email: string;
+    password: string;
+    businessName: string;
+    businessType: string;
+    ownerName: string;
+    gstRegistered: boolean;
+    gstin: string;
+    pan?: string;
+    address: string;
+    state: string;
+    stateCode: string;
+    city: string;
+    pinCode: string;
+    invoicePrefix: string;
+    orderPrefix: string;
+    challanPrefix: string;
+    receiptPrefix: string;
+    startingNumber: number;
+  }) => { ok: boolean; tenantId?: string; error?: string };
+
+  // Cart (scoped per user + supplier + customer)
+  getCartKey: (tenantId: string, customerId: string) => string;
+  setCartItems: (tenantId: string, customerId: string, siteId: string, items: CartItemDraft[]) => void;
+  updateCartItem: (tenantId: string, customerId: string, siteId: string, productId: string, quantity: number) => void;
+  updateCartMeta: (tenantId: string, customerId: string, patch: Partial<SupplierCart>) => void;
+  clearCart: (tenantId: string, customerId: string) => void;
+
+  // Masters
+  createCategory: (tenantId: string, name: string, description?: string) => Promise<{ ok: boolean; category?: Category; error?: string }>;
+  upsertProduct: (tenantId: string, prod: Omit<Product, 'id' | 'tenant_id' | 'updated_at'> & { id?: string }) => Product;
+  toggleProductArchive: (tenantId: string, productId: string, archive: boolean) => void;
+  createCustomer: (tenantId: string, cust: Omit<SupplierCustomer, 'id' | 'tenant_id' | 'created_at'>) => { ok: boolean; customer?: SupplierCustomer; error?: string };
+  createSite: (tenantId: string, site: Omit<CustomerSite, 'id' | 'tenant_id'>) => CustomerSite;
+  upsertCustomerPrice: (tenantId: string, customerId: string, productId: string, rate: number) => void;
+  upsertSitePrice: (tenantId: string, customerId: string, siteId: string, productId: string, rate: number) => void;
+  createInvitation: (tenantId: string, customerId: string, email?: string, mobile?: string) => Invitation;
+  acceptInvitation: (token: string, buyerOrgId: string) => { ok: boolean; error?: string };
+  acceptInvitationRemote: (token: string) => Promise<{ ok: boolean; type?: 'staff' | 'customer'; error?: string }>;
+
+  // Orders & Credit
+  placeOrder: (params: {
+    tenantId: string;
+    customerId: string;
+    siteId: string;
+    deliveryDate: string;
+    items: { product_id: string; quantity: number }[];
+    remarks?: string;
+    source?: Order['source'];
+    idempotencyKey?: string;
+    creditOverride?: boolean;
+    creditOverrideReason?: string;
+  }) => { ok: boolean; order?: Order; error?: string };
+  updateOrderStatus: (tenantId: string, orderId: string, status: OrderStatus, reason?: string) => { ok: boolean; error?: string };
+
+  // Deliveries & Delivered Pricing
+  recordDelivery: (params: {
+    tenantId: string;
+    orderId: string;
+    items: { order_item_id: string; delivered_qty: number }[];
+    deliveryDate: string;
+    receiverName?: string;
+    remarks?: string;
+    generateChallan?: boolean;
+    challanShowRates?: boolean;
+    idempotencyKey?: string;
+  }) => { ok: boolean; delivery?: Delivery; error?: string };
+  updateDeliveredRate: (tenantId: string, deliveryId: string, deliveryItemId: string, newRate: number, reason: string) => { ok: boolean; error?: string };
+
+  // Invoicing & Payments
+  generateInvoice: (params: {
+    tenantId: string;
+    customerId: string;
+    deliveryIds: string[];
+    billingMode: Invoice['billing_mode'];
+    invoiceDate: string;
+    siteId?: string;
+    remarks?: string;
+  }) => { ok: boolean; invoice?: Invoice; error?: string };
+  recordPayment: (params: {
+    tenantId: string;
+    customerId: string;
+    amount: number;
+    paymentMode: Payment['payment_mode'];
+    paymentDate: string;
+    referenceNumber?: string;
+    bankName?: string;
+    remarks?: string;
+    allocations?: { invoice_id: string; amount: number }[];
+    idempotencyKey?: string;
+  }) => { ok: boolean; payment?: Payment; error?: string };
+  reversePayment: (tenantId: string, paymentId: string, reason: string) => { ok: boolean; error?: string };
+
+  // Notes & Complaints
+  createCreditNote: (tenantId: string, customerId: string, amount: number, reason: string, remarks?: string) => CreditNote;
+  createDebitNote: (tenantId: string, customerId: string, amount: number, reason: string, remarks?: string) => DebitNote;
+  submitComplaint: (params: {
+    tenantId: string;
+    customerId: string;
+    orderId: string;
+    category: Issue['category'];
+    description: string;
+    items: { product_id: string; claimed_qty: number; unit_rate: number; gst_rate_pct: number }[];
+    evidenceUrls?: string[];
+  }) => { ok: boolean; issue?: Issue; error?: string };
+  approveComplaint: (params: {
+    tenantId: string;
+    issueId: string;
+    approvedItems: { item_id: string; approved_qty: number }[];
+    remarks?: string;
+  }) => { ok: boolean; creditNote?: CreditNote; error?: string };
+  rejectComplaint: (tenantId: string, issueId: string, remarks: string) => void;
+
+  // Settings, Staff, Subscriptions & Super Admin
+  updateBusinessSettings: (tenantId: string, patch: Partial<BusinessSettings>) => void;
+  updateStaffRole: (tenantId: string, memberId: string, role: TenantRole) => { ok: boolean; error?: string };
+  inviteStaff: (tenantId: string, email: string, role: TenantRole, mobile?: string) => Promise<{ ok: boolean; token?: string; error?: string }>;
+  activateSubscriptionTest: (tenantId: string, planCode: PlanCode, cycle: 'monthly' | 'yearly', eventId: string) => { ok: boolean; alreadyProcessed?: boolean };
+  adminUpdateSubscription: (tenantId: string, status: Subscription['status'], planCode?: PlanCode, extendDays?: number) => { ok: boolean; error?: string };
+  adminUpdatePlan: (planCode: PlanCode, patch: Partial<Plan>) => void;
+  markNotificationRead: (id: string) => void;
+}
+
+const seed = createSeedState();
+
+function nextNumber(counters: Record<string, number>, prefix: string, fy = getFinancialYearCode()): { num: string; nextCounters: Record<string, number> } {
+  const key = `${prefix}-${fy}`;
+  const next = (counters[key] ?? 250) + 1;
+  return {
+    num: `${prefix}-${fy}-${String(next).padStart(6, '0')}`,
+    nextCounters: { ...counters, [key]: next },
+  };
+}
+
+const SESSION_STORAGE_KEY = 'ss_auth_session';
+
+function loadPersistedSession(): AuthSession | null {
+  try {
+    const raw = typeof window !== 'undefined' ? window.sessionStorage.getItem(SESSION_STORAGE_KEY) : null;
+    return raw ? (JSON.parse(raw) as AuthSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePersistedSession(s: AuthSession | null) {
+  try {
+    if (typeof window === 'undefined') return;
+    if (s) window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(s));
+    else window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export const useAppStore = create<AppState>((set, get) => ({
+  session: loadPersistedSession(),
+  dataSource: 'local',
+  syncStatus: 'idle',
+  lastSyncError: null,
+  syncFromSupabase: async (tenantId) => {
+    const tid = tenantId ?? get().session?.activeTenantId;
+    if (!supabase || !tid) return;
+    set({ syncStatus: 'syncing', lastSyncError: null });
+    try {
+      const snap = await fetchTenantWorkspaceFromSupabase(tid);
+      set({
+        ...snap,
+        dataSource: 'supabase',
+        syncStatus: 'synced',
+        lastSyncError: null,
+      });
+    } catch (err) {
+      set({ syncStatus: 'error', lastSyncError: (err as Error).message });
+    }
+  },
+  syncPlatformFromSupabase: async () => {
+    if (!supabase) return;
+    set({ syncStatus: 'syncing', lastSyncError: null });
+    try {
+      const snap = await fetchPlatformWorkspaceFromSupabase();
+      set({
+        ...snap,
+        dataSource: 'supabase',
+        syncStatus: 'synced',
+        lastSyncError: null,
+      });
+    } catch (err) {
+      set({ syncStatus: 'error', lastSyncError: (err as Error).message });
+    }
+  },
+  syncBuyerFromSupabase: async (buyerOrgId) => {
+    const bid = buyerOrgId ?? get().session?.account.buyerOrgId;
+    if (!supabase || !bid) return;
+    set({ syncStatus: 'syncing', lastSyncError: null });
+    try {
+      const snap = await fetchBuyerWorkspaceFromSupabase(bid);
+      set((prev) => ({
+        ...snap,
+        activeBuyerSupplierTenantId: prev.session?.activeBuyerSupplierTenantId ?? snap.customers[0]?.tenant_id ?? null,
+        session: prev.session
+          ? {
+              ...prev.session,
+              activeBuyerSupplierTenantId: prev.session.activeBuyerSupplierTenantId ?? snap.customers[0]?.tenant_id ?? null,
+            }
+          : null,
+        dataSource: 'supabase',
+        syncStatus: 'synced',
+        lastSyncError: null,
+      }));
+    } catch (err) {
+      set({ syncStatus: 'error', lastSyncError: (err as Error).message });
+    }
+  },
+  profiles: seed.profiles,
+  tenants: seed.tenants,
+  tenantMembers: seed.tenantMembers,
+  businessSettings: seed.businessSettings,
+  plans: seed.plans,
+  subscriptions: seed.subscriptions,
+  categories: seed.categories,
+  products: seed.products,
+  customers: seed.customers,
+  sites: seed.sites,
+  customerPrices: seed.customerPrices,
+  sitePrices: seed.sitePrices,
+  orders: seed.orders,
+  deliveries: seed.deliveries,
+  invoices: seed.invoices,
+  payments: seed.payments,
+  ledgerEntries: seed.ledgerEntries,
+  creditNotes: seed.creditNotes,
+  debitNotes: seed.debitNotes,
+  issues: seed.issues,
+  invitations: [],
+  notifications: [
+    {
+      id: 'notif-1',
+      tenant_id: 'ten-fresh-basket',
+      user_id: 'usr-sup1-owner',
+      event_type: 'new_order',
+      title: 'New Order Received',
+      body: 'ABC Corporate Catering placed an order for Noida Sector 62.',
+      link: '/app/orders',
+      is_read: false,
+      created_at: new Date().toISOString(),
+    },
+  ],
+  auditLogs: seed.auditLogs,
+  carts: {},
+  processedPaymentEvents: [],
+  docCounters: {},
+
+  login: (email, password) => {
+    const cleanEmail = email.trim().toLowerCase();
+    const account = DEV_ACCOUNTS.find((a) => a.email.toLowerCase() === cleanEmail && a.password === password);
+    if (!account) {
+      // Also check dynamically onboarded profiles
+      const dynProfile = get().profiles.find((p) => p.email.toLowerCase() === cleanEmail);
+      if (dynProfile && password.length >= 6) {
+        const mem = get().tenantMembers.find((m) => m.user_id === dynProfile.id);
+        const dynAcc: DevAccount = {
+          id: dynProfile.id,
+          email: dynProfile.email,
+          password,
+          full_name: dynProfile.full_name,
+          mobile: dynProfile.mobile,
+          roleLabel: mem ? `Supplier (${mem.role_code})` : 'Supplier Owner',
+          portal: 'supplier',
+          tenantMemberships: mem ? [{ tenant_id: mem.tenant_id, role_code: mem.role_code }] : [],
+        };
+        const nextSession: AuthSession = {
+          user: dynProfile,
+          account: dynAcc,
+          activePortal: 'supplier',
+          activeTenantId: mem?.tenant_id ?? null,
+          activeBuyerSupplierTenantId: null,
+        };
+        savePersistedSession(nextSession);
+        set({ session: nextSession });
+        return { ok: true };
+      }
+      return { ok: false, error: 'Invalid email or password.' };
+    }
+
+    const profile = get().profiles.find((p) => p.id === account.id)!;
+    if (profile.is_suspended) {
+      return { ok: false, error: 'Your account is suspended. Contact administrator.' };
+    }
+
+    const firstTenant = account.tenantMemberships?.[0]?.tenant_id ?? null;
+    const buyerFirstSupplier =
+      account.portal === 'buyer'
+        ? get().customers.find((c) => c.buyer_org_id === account.buyerOrgId)?.tenant_id ?? null
+        : null;
+
+    const nextSession: AuthSession = {
+      user: profile,
+      account,
+      activePortal: account.portal,
+      activeTenantId: firstTenant,
+      activeBuyerSupplierTenantId: buyerFirstSupplier,
+    };
+    savePersistedSession(nextSession);
+    set({ session: nextSession });
+    return { ok: true };
+  },
+
+  loginWithSupabasePassword: async (email, password) => {
+    const cleanEmail = email.trim().toLowerCase();
+    // 1. Try real Supabase Auth first (for onboarded / Google / live DB users)
+    if (supabase) {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+      if (!error && data.session) {
+        const res = await get().hydrateSupabaseSession();
+        return { ok: true, portal: res?.portal ?? 'supplier' };
+      }
+      // If it's a real DEV demo account, allow seamless local demo login fallback
+      const isDevAccount = DEV_ACCOUNTS.some((a) => a.email.toLowerCase() === cleanEmail && a.password === password);
+      if (isDevAccount) {
+        const localRes = get().login(cleanEmail, password);
+        if (localRes.ok) {
+          return { ok: true, portal: get().session?.activePortal ?? 'supplier' };
+        }
+      }
+      return { ok: false, error: error?.message ?? 'Invalid email or password.' };
+    }
+    // 2. Offline / no Supabase configured: use local engine
+    const localRes = get().login(cleanEmail, password);
+    if (!localRes.ok) return { ok: false, error: localRes.error };
+    return { ok: true, portal: get().session?.activePortal ?? 'supplier' };
+  },
+
+  loginWithGoogle: async () => {
+    if (!supabase) {
+      return { ok: false, error: 'Supabase is not configured in .env.' };
+    }
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+      },
+    });
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  },
+
+  hydrateSupabaseSession: async () => {
+    if (!supabase) return null;
+    const { data: { session: sbSession }, error } = await supabase.auth.getSession();
+    if (error || !sbSession?.user) return null;
+
+    const sbUser = sbSession.user;
+    const email = sbUser.email ?? '';
+
+    // Auto-accept any pending customer/staff invitation saved before login/signup or in user_metadata
+    try {
+      const metaInvite = (sbUser.user_metadata?.pending_invite as string | null | undefined) ?? null;
+      const pendingInvite = localStorage.getItem('ss_pending_invite') || metaInvite;
+      if (pendingInvite) {
+        const invRes = await sbAcceptInvitation(pendingInvite);
+        if (invRes.ok) {
+          localStorage.removeItem('ss_pending_invite');
+          if (metaInvite) {
+            await supabase.auth.updateUser({ data: { pending_invite: null } });
+          }
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    const fullName =
+      (sbUser.user_metadata?.full_name as string | undefined) ||
+      (sbUser.user_metadata?.name as string | undefined) ||
+      email.split('@')[0] ||
+      'Google User';
+
+    // Check existing memberships in Supabase PostgreSQL
+    const [{ data: platRole }, { data: tenMembers }, { data: buyMembers }] = await Promise.all([
+      supabase.from('platform_roles').select('role').eq('user_id', sbUser.id).eq('is_active', true).maybeSingle(),
+      supabase.from('tenant_members').select('tenant_id, role_code').eq('user_id', sbUser.id).eq('is_active', true),
+      supabase.from('buyer_members').select('id, buyer_org_id, role_code').eq('user_id', sbUser.id).eq('is_active', true),
+    ]);
+
+    let allowedSiteIds: string[] | undefined;
+    if (buyMembers?.[0]?.role_code === 'site_manager') {
+      const { data: perms } = await supabase
+        .from('buyer_site_permissions')
+        .select('site_id')
+        .eq('buyer_member_id', buyMembers[0].id);
+      allowedSiteIds = (perms ?? []).map((p) => p.site_id as string);
+    }
+
+    const profile: UserProfile = {
+      id: sbUser.id,
+      full_name: fullName,
+      email,
+      mobile: sbUser.phone ?? '',
+      is_suspended: false,
+      preferred_language: 'en',
+    };
+
+    let portal: 'platform' | 'supplier' | 'buyer' = 'supplier';
+    if (platRole) portal = 'platform';
+    else if (buyMembers && buyMembers.length > 0 && (!tenMembers || tenMembers.length === 0)) portal = 'buyer';
+
+    const tenantMemberships = (tenMembers ?? []).map((m) => ({
+      tenant_id: m.tenant_id as string,
+      role_code: m.role_code as TenantMember['role_code'],
+    }));
+
+    // Auto-complete deferred onboarding after email confirmation so user never has to redo the wizard
+    if (!platRole && tenantMemberships.length === 0 && (!buyMembers || buyMembers.length === 0)) {
+      interface PendingOnboardingData {
+        businessName: string;
+        businessType?: string;
+        ownerName?: string;
+        gstRegistered?: boolean;
+        gstin?: string | null;
+        pan?: string | null;
+        address?: string;
+        state?: string;
+        stateCode?: string;
+        city?: string;
+        pinCode?: string;
+        email?: string;
+        mobile?: string;
+        invoicePrefix?: string;
+        orderPrefix?: string;
+        challanPrefix?: string;
+        receiptPrefix?: string;
+        startingNumber?: number;
+      }
+
+      const storageKey = `ss_pending_onboarding_${email.toLowerCase()}`;
+      let pending = (sbUser.user_metadata?.pending_onboarding ?? null) as PendingOnboardingData | null;
+      if (!pending && email) {
+        try {
+          const raw = localStorage.getItem(storageKey);
+          if (raw) pending = JSON.parse(raw) as PendingOnboardingData;
+        } catch {
+          // ignore invalid local cache
+        }
+      }
+
+      if (pending?.businessName) {
+        const { data: createdTenantId, error: onboardErr } = await supabase.rpc('onboard_supplier_tenant', {
+          p_business_name: pending.businessName,
+          p_business_type: pending.businessType ?? 'Vegetable & Fruit Supplier',
+          p_owner_name: pending.ownerName ?? fullName,
+          p_gst_registered: pending.gstRegistered ?? true,
+          p_gstin: pending.gstin ?? null,
+          p_pan: pending.pan ?? null,
+          p_address: pending.address ?? '',
+          p_state: pending.state ?? 'Delhi',
+          p_state_code: pending.stateCode ?? '07',
+          p_city: pending.city ?? 'New Delhi',
+          p_pin_code: pending.pinCode ?? '110001',
+          p_email: pending.email ?? email,
+          p_mobile: pending.mobile ?? '',
+          p_invoice_prefix: pending.invoicePrefix ?? 'INV',
+          p_order_prefix: pending.orderPrefix ?? 'ORD',
+          p_challan_prefix: pending.challanPrefix ?? 'DC',
+          p_receipt_prefix: pending.receiptPrefix ?? 'RCP',
+          p_starting_number: Number(pending.startingNumber) || 1,
+        });
+
+        if (!onboardErr && createdTenantId) {
+          tenantMemberships.push({ tenant_id: createdTenantId as string, role_code: 'owner' });
+          try {
+            localStorage.removeItem(storageKey);
+          } catch {
+            // ignore
+          }
+          await supabase.auth.updateUser({ data: { pending_onboarding: null } });
+        }
+      }
+    }
+
+    const devAcc: DevAccount = {
+      id: sbUser.id,
+      email,
+      password: '',
+      full_name: fullName,
+      mobile: sbUser.phone ?? '',
+      roleLabel: platRole ? 'Platform Super Admin' : buyMembers?.length ? (buyMembers[0].role_code === 'site_manager' ? 'Customer Site Manager' : 'Customer Owner') : 'Supplier',
+      portal,
+      tenantMemberships,
+      buyerOrgId: buyMembers?.[0]?.buyer_org_id as string | undefined,
+      buyerRole: buyMembers?.[0]?.role_code as DevAccount['buyerRole'],
+      allowedSiteIds,
+    };
+
+    const nextSession: AuthSession = {
+      user: profile,
+      account: devAcc,
+      activePortal: portal,
+      activeTenantId: tenantMemberships[0]?.tenant_id ?? null,
+      activeBuyerSupplierTenantId: null,
+    };
+    savePersistedSession(nextSession);
+    set((prev) => ({
+      profiles: prev.profiles.some((p) => p.id === profile.id) ? prev.profiles : [...prev.profiles, profile],
+      session: nextSession,
+      dataSource: 'supabase',
+    }));
+
+    if (portal === 'platform') {
+      await get().syncPlatformFromSupabase();
+    } else if (portal === 'buyer' && devAcc.buyerOrgId) {
+      await get().syncBuyerFromSupabase(devAcc.buyerOrgId);
+    } else if (tenantMemberships[0]?.tenant_id) {
+      await get().syncFromSupabase(tenantMemberships[0].tenant_id);
+    }
+
+    if (!platRole && tenantMemberships.length === 0 && (!buyMembers || buyMembers.length === 0)) {
+      return { portal: 'onboarding' };
+    }
+    return { portal };
+  },
+
+  logout: () => {
+    void supabase?.auth.signOut();
+    savePersistedSession(null);
+    set({ session: null, dataSource: 'local', syncStatus: 'idle', lastSyncError: null });
+  },
+
+  switchPortal: (portal, tenantId) => {
+    const s = get().session;
+    if (!s) return;
+    set({
+      session: {
+        ...s,
+        activePortal: portal,
+        activeTenantId: tenantId ?? s.activeTenantId,
+      },
+    });
+  },
+
+  switchBuyerSupplier: (tenantId) => {
+    const s = get().session;
+    if (!s) return;
+    set({
+      session: {
+        ...s,
+        activeBuyerSupplierTenantId: tenantId,
+      },
+    });
+  },
+
+  hasPermission: (perm) => {
+    const s = get().session;
+    if (!s) return false;
+    if (s.account.portal === 'platform') return true;
+    const tid = s.activeTenantId;
+    if (!tid) return false;
+    const member = get().tenantMembers.find((m) => m.tenant_id === tid && m.user_id === s.user.id && m.is_active);
+    const sessionMem = s.account.tenantMemberships?.find((m) => m.tenant_id === tid);
+    const roleCode = member?.role_code ?? sessionMem?.role_code;
+    if (!roleCode) return false;
+    if (roleCode === 'owner' || roleCode === 'admin') return true;
+    const matrix: Record<TenantRole, string[]> = {
+      owner: ['*'],
+      admin: ['*'],
+      sales_manager: ['view_dashboard', 'manage_customers', 'manage_pricing', 'create_orders', 'approve_orders', 'cancel_orders', 'manage_deliveries', 'manage_complaints', 'view_reports'],
+      accountant: ['view_dashboard', 'generate_invoices', 'record_payments', 'view_ledger', 'manage_credit_notes', 'manage_debit_notes', 'view_reports', 'export_data'],
+      order_operator: ['view_dashboard', 'create_orders', 'approve_orders', 'manage_deliveries'],
+      delivery_staff: ['view_assigned_deliveries', 'manage_deliveries'],
+      read_only: ['view_dashboard', 'view_reports'],
+    };
+    return matrix[roleCode]?.includes(perm) ?? false;
+  },
+
+  onboardSupplier: (input) => {
+    const state = get();
+    if (state.tenants.some((t) => t.name.toLowerCase() === input.businessName.trim().toLowerCase())) {
+      return { ok: false, error: 'A business with this name already exists.' };
+    }
+    const userId = `usr-${crypto.randomUUID().slice(0, 8)}`;
+    const tenantId = `ten-${crypto.randomUUID().slice(0, 8)}`;
+    const profile: UserProfile = {
+      id: userId,
+      full_name: input.fullName,
+      email: input.email,
+      mobile: input.mobile,
+      is_suspended: false,
+      preferred_language: 'en',
+    };
+    const tenant: Tenant = {
+      id: tenantId,
+      name: input.businessName,
+      slug: input.businessName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      business_type: input.businessType,
+      owner_name: input.ownerName,
+      owner_user_id: userId,
+      gst_registered: input.gstRegistered,
+      gstin: input.gstin,
+      pan: input.pan,
+      address: input.address,
+      state: input.state,
+      state_code: input.stateCode,
+      city: input.city,
+      pin_code: input.pinCode,
+      email: input.email,
+      mobile: input.mobile,
+      status: 'active',
+      created_at: new Date().toISOString().slice(0, 10),
+    };
+    const member: TenantMember = {
+      id: `tm-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: tenantId,
+      user_id: userId,
+      full_name: input.fullName,
+      email: input.email,
+      role_code: 'owner',
+      designation: 'Owner',
+      is_active: true,
+    };
+    const settings: BusinessSettings = {
+      tenant_id: tenantId,
+      financial_year_start_month: 4,
+      tax_inclusive_pricing: false,
+      invoice_prefix: input.invoicePrefix || 'INV',
+      order_prefix: input.orderPrefix || 'ORD',
+      challan_prefix: input.challanPrefix || 'DC',
+      receipt_prefix: input.receiptPrefix || 'RCP',
+      credit_note_prefix: 'CN',
+      debit_note_prefix: 'DN',
+      starting_doc_number: input.startingNumber || 1,
+      default_payment_terms: 'Net 15 Days',
+      default_credit_period_days: 15,
+      bank_name: '',
+      bank_account_no: '',
+      bank_ifsc: '',
+      bank_branch: '',
+      upi_id: '',
+      invoice_footer: 'Thank you for your business!',
+      terms_and_conditions: 'Subject to local jurisdiction.',
+      order_cutoff_time: '20:00',
+      working_days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+      tally_config: {
+        salesLedger: 'Sales Account',
+        cgstLedger: 'Output CGST',
+        sgstLedger: 'Output SGST',
+        igstLedger: 'Output IGST',
+        bankLedger: 'Bank Account',
+        cashLedger: 'Cash',
+      },
+    };
+    const trialEnd = new Date(Date.now() + 14 * 86400000).toISOString();
+    const sub: Subscription = {
+      id: `sub-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: tenantId,
+      plan_code: 'trial',
+      billing_cycle: 'trial',
+      status: 'trial',
+      trial_ends_at: trialEnd,
+      current_period_end: trialEnd,
+    };
+    const defaultCat: Category = {
+      id: `cat-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: tenantId,
+      name: 'General Products',
+      sort_order: 1,
+      is_active: true,
+    };
+
+    const devAcc: DevAccount = {
+      id: userId,
+      email: input.email,
+      password: input.password,
+      full_name: input.fullName,
+      mobile: input.mobile,
+      roleLabel: 'Supplier Owner',
+      portal: 'supplier',
+      tenantMemberships: [{ tenant_id: tenantId, role_code: 'owner' }],
+    };
+
+    set({
+      profiles: [...state.profiles, profile],
+      tenants: [...state.tenants, tenant],
+      tenantMembers: [...state.tenantMembers, member],
+      businessSettings: [...state.businessSettings, settings],
+      subscriptions: [...state.subscriptions, sub],
+      categories: [...state.categories, defaultCat],
+      auditLogs: [
+        {
+          id: `aud-${Date.now()}`,
+          tenant_id: tenantId,
+          actor_name: input.fullName,
+          action: 'tenant.onboarded',
+          entity_type: 'tenant',
+          entity_id: tenantId,
+          created_at: new Date().toISOString(),
+        },
+        ...state.auditLogs,
+      ],
+      session: {
+        user: profile,
+        account: devAcc,
+        activePortal: 'supplier',
+        activeTenantId: tenantId,
+        activeBuyerSupplierTenantId: null,
+      },
+    });
+    return { ok: true, tenantId };
+  },
+
+  getCartKey: (tenantId, customerId) => {
+    const uid = get().session?.user.id ?? 'anon';
+    return `${uid}::${tenantId}::${customerId}`;
+  },
+
+  setCartItems: (tenantId, customerId, siteId, items) => {
+    const key = get().getCartKey(tenantId, customerId);
+    const existing = get().carts[key];
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    set({
+      carts: {
+        ...get().carts,
+        [key]: {
+          tenant_id: tenantId,
+          customer_id: customerId,
+          site_id: siteId || existing?.site_id || '',
+          delivery_date: existing?.delivery_date || tomorrow,
+          delivery_instructions: existing?.delivery_instructions || '',
+          remarks: existing?.remarks || '',
+          items: items.filter((i) => i.quantity > 0),
+        },
+      },
+    });
+  },
+
+  updateCartItem: (tenantId, customerId, siteId, productId, quantity) => {
+    const key = get().getCartKey(tenantId, customerId);
+    const existing = get().carts[key];
+    const currentItems = existing?.items ?? [];
+    const nextItems =
+      quantity <= 0
+        ? currentItems.filter((i) => i.product_id !== productId)
+        : currentItems.some((i) => i.product_id === productId)
+        ? currentItems.map((i) => (i.product_id === productId ? { ...i, quantity } : i))
+        : [...currentItems, { product_id: productId, quantity }];
+    get().setCartItems(tenantId, customerId, siteId, nextItems);
+  },
+
+  updateCartMeta: (tenantId, customerId, patch) => {
+    const key = get().getCartKey(tenantId, customerId);
+    const existing = get().carts[key] ?? {
+      tenant_id: tenantId,
+      customer_id: customerId,
+      site_id: '',
+      delivery_date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+      delivery_instructions: '',
+      remarks: '',
+      items: [],
+    };
+    set({ carts: { ...get().carts, [key]: { ...existing, ...patch } } });
+  },
+
+  clearCart: (tenantId, customerId) => {
+    const key = get().getCartKey(tenantId, customerId);
+    const next = { ...get().carts };
+    delete next[key];
+    set({ carts: next });
+  },
+
+  createCategory: async (tenantId, name, description) => {
+    const cleanName = name.trim();
+    if (!cleanName) return { ok: false, error: 'Category name is required.' };
+    if (get().categories.some((c) => c.tenant_id === tenantId && c.name.toLowerCase() === cleanName.toLowerCase())) {
+      return { ok: false, error: 'Category already exists.' };
+    }
+    if (get().dataSource === 'supabase') {
+      try {
+        const row = await sbCreateCategory(tenantId, cleanName, description);
+        if (row) {
+          const cat: Category = {
+            id: row.id as string,
+            tenant_id: row.tenant_id as string,
+            name: row.name as string,
+            description: (row.description as string | null) ?? undefined,
+            sort_order: Number(row.sort_order ?? 0),
+            is_active: Boolean(row.is_active),
+          };
+          set({ categories: [...get().categories, cat] });
+          return { ok: true, category: cat };
+        }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to create category.' };
+      }
+    }
+    const cat: Category = {
+      id: `cat-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: tenantId,
+      name: cleanName,
+      description: description?.trim() || undefined,
+      sort_order: get().categories.filter((c) => c.tenant_id === tenantId).length + 1,
+      is_active: true,
+    };
+    set({ categories: [...get().categories, cat] });
+    return { ok: true, category: cat };
+  },
+
+  upsertProduct: (tenantId, prod) => {
+    const state = get();
+    const now = new Date().toISOString().slice(0, 10);
+    if (prod.id) {
+      const updated = state.products.map((p) => (p.id === prod.id && p.tenant_id === tenantId ? { ...p, ...prod, updated_at: now } : p));
+      set({ products: updated });
+      return updated.find((p) => p.id === prod.id)!;
+    }
+    const created: Product = {
+      ...prod,
+      id: `prd-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: tenantId,
+      updated_at: now,
+    };
+    set({ products: [created, ...state.products] });
+    if (state.dataSource === 'supabase') {
+      void sbUpsertProduct(tenantId, prod).then(() => get().syncFromSupabase(tenantId));
+    }
+    return created;
+  },
+
+  toggleProductArchive: (tenantId, productId, archive) => {
+    set({
+      products: get().products.map((p) => (p.tenant_id === tenantId && p.id === productId ? { ...p, is_archived: archive } : p)),
+    });
+    if (get().dataSource === 'supabase') {
+      void sbToggleProductArchive(tenantId, productId, archive).then(() => get().syncFromSupabase(tenantId));
+    }
+  },
+
+  createCustomer: (tenantId, cust) => {
+    const state = get();
+    const sub = state.subscriptions.find((s) => s.tenant_id === tenantId);
+    const plan = state.plans.find((p) => p.code === sub?.plan_code);
+    const currentCount = state.customers.filter((c) => c.tenant_id === tenantId).length;
+    if (plan && currentCount >= plan.max_customers) {
+      return { ok: false, error: `Customer limit (${plan.max_customers}) reached for ${plan.name} plan. Please upgrade.` };
+    }
+    const created: SupplierCustomer = {
+      ...cust,
+      id: `cust-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: tenantId,
+      created_at: new Date().toISOString().slice(0, 10),
+    };
+    const nextLedger = [...state.ledgerEntries];
+    if (created.opening_balance > 0) {
+      nextLedger.push({
+        id: `led-open-${created.id}`,
+        tenant_id: tenantId,
+        customer_id: created.id,
+        entry_date: created.created_at,
+        doc_type: 'opening_balance',
+        doc_number: 'OPEN-BAL',
+        particulars: 'Opening Balance B/F',
+        debit: created.opening_balance_type === 'debit' ? created.opening_balance : 0,
+        credit: created.opening_balance_type === 'credit' ? created.opening_balance : 0,
+        created_at: created.created_at,
+      });
+    }
+    set({ customers: [created, ...state.customers], ledgerEntries: nextLedger });
+    if (state.dataSource === 'supabase') {
+      void sbCreateCustomer(tenantId, cust).then(() => get().syncFromSupabase(tenantId));
+    }
+    return { ok: true, customer: created };
+  },
+
+  createSite: (tenantId, site) => {
+    const created: CustomerSite = {
+      ...site,
+      id: `site-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: tenantId,
+    };
+    set({ sites: [...get().sites, created] });
+    if (get().dataSource === 'supabase') {
+      void sbCreateSite(tenantId, site).then(() => get().syncFromSupabase(tenantId));
+    }
+    return created;
+  },
+
+  upsertCustomerPrice: (tenantId, customerId, productId, rate) => {
+    const state = get();
+    const today = new Date().toISOString().slice(0, 10);
+    const exists = state.customerPrices.find((cp) => cp.tenant_id === tenantId && cp.customer_id === customerId && cp.product_id === productId);
+    if (exists) {
+      set({
+        customerPrices: state.customerPrices.map((cp) => (cp.id === exists.id ? { ...cp, rate, updated_at: today } : cp)),
+      });
+    } else {
+      set({
+        customerPrices: [
+          ...state.customerPrices,
+          { id: `cp-${crypto.randomUUID().slice(0, 8)}`, tenant_id: tenantId, customer_id: customerId, product_id: productId, rate, effective_from: today, is_active: true, updated_at: today },
+        ],
+      });
+    }
+    if (state.dataSource === 'supabase') {
+      void sbUpsertCustomerPrice(tenantId, customerId, productId, rate).then(() => get().syncFromSupabase(tenantId));
+    }
+  },
+
+  upsertSitePrice: (tenantId, customerId, siteId, productId, rate) => {
+    const state = get();
+    const today = new Date().toISOString().slice(0, 10);
+    const exists = state.sitePrices.find((sp) => sp.tenant_id === tenantId && sp.site_id === siteId && sp.product_id === productId);
+    if (exists) {
+      set({
+        sitePrices: state.sitePrices.map((sp) => (sp.id === exists.id ? { ...sp, rate, updated_at: today } : sp)),
+      });
+    } else {
+      set({
+        sitePrices: [
+          ...state.sitePrices,
+          { id: `sp-${crypto.randomUUID().slice(0, 8)}`, tenant_id: tenantId, customer_id: customerId, site_id: siteId, product_id: productId, rate, effective_from: today, is_active: true, updated_at: today },
+        ],
+      });
+    }
+    if (state.dataSource === 'supabase') {
+      void sbUpsertSitePrice(tenantId, customerId, siteId, productId, rate).then(() => get().syncFromSupabase(tenantId));
+    }
+  },
+
+  createInvitation: (tenantId, customerId, email, mobile) => {
+    const cust = get().customers.find((c) => c.id === customerId);
+    const inv: Invitation = {
+      id: `invt-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: tenantId,
+      customer_id: customerId,
+      customer_name: cust?.business_name ?? 'Customer',
+      email,
+      mobile,
+      token: `ss_inv_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`,
+      status: 'pending',
+      expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
+      created_at: new Date().toISOString(),
+    };
+    set({ invitations: [inv, ...get().invitations] });
+    if (get().dataSource === 'supabase') {
+      void sbCreateCustomerInvitation(tenantId, customerId, inv.token, email, mobile);
+    }
+    return inv;
+  },
+
+  acceptInvitation: (token, buyerOrgId) => {
+    const state = get();
+    const inv = state.invitations.find((i) => i.token === token);
+    if (!inv) return { ok: false, error: 'Invalid invitation token.' };
+    if (inv.status !== 'pending') return { ok: false, error: 'Invitation has already been used or revoked.' };
+    if (new Date(inv.expires_at).getTime() < Date.now()) return { ok: false, error: 'Invitation has expired.' };
+
+    set({
+      invitations: state.invitations.map((i) => (i.id === inv.id ? { ...i, status: 'accepted' } : i)),
+      customers: state.customers.map((c) => (c.id === inv.customer_id ? { ...c, buyer_org_id: buyerOrgId } : c)),
+    });
+    return { ok: true };
+  },
+
+  acceptInvitationRemote: async (token) => {
+    const clean = token.trim();
+    if (!clean) return { ok: false, error: 'Invitation token is required.' };
+    if (!supabase) return { ok: false, error: 'Supabase not configured.' };
+    const res = await sbAcceptInvitation(clean);
+    if (!res.ok || !res.result) {
+      return { ok: false, error: res.error ?? 'Invalid invitation token.' };
+    }
+    await get().hydrateSupabaseSession();
+    return { ok: true, type: res.result.type };
+  },
+
+  placeOrder: (params) => {
+    const state = get();
+    if (params.idempotencyKey) {
+      const existing = state.orders.find((o) => o.tenant_id === params.tenantId && o.idempotency_key === params.idempotencyKey);
+      if (existing) return { ok: true, order: existing };
+    }
+
+    const sub = state.subscriptions.find((s) => s.tenant_id === params.tenantId);
+    if (sub && ['expired', 'suspended', 'cancelled'].includes(sub.status)) {
+      return { ok: false, error: 'Supplier subscription is expired or suspended. Order placement is restricted.' };
+    }
+
+    const cust = state.customers.find((c) => c.tenant_id === params.tenantId && c.id === params.customerId);
+    const site = state.sites.find((s) => s.tenant_id === params.tenantId && s.id === params.siteId);
+    const tenant = state.tenants.find((t) => t.id === params.tenantId);
+    if (!cust || cust.status !== 'active') return { ok: false, error: 'Customer account is not active.' };
+    if (!site || site.status !== 'active') return { ok: false, error: 'Delivery site is not active.' };
+    if (!params.items.length) return { ok: false, error: 'Order must contain at least one product.' };
+
+    const { discountPct, source: discountSource } = resolveEffectiveDiscountPct({
+      customerDiscountPct: cust.default_discount_pct,
+      siteDiscountPct: site.site_discount_pct,
+    });
+    const isInterState = (tenant?.state_code ?? '07') !== cust.state_code;
+
+    const orderId = `ord-${crypto.randomUUID().slice(0, 8)}`;
+    let subtotal = 0;
+    let discountTotal = 0;
+    let taxableTotal = 0;
+    let taxTotal = 0;
+    let grandTotal = 0;
+
+    const orderItems = params.items.map((item) => {
+      const prod = state.products.find((p) => p.tenant_id === params.tenantId && p.id === item.product_id && !p.is_archived);
+      if (!prod) throw new Error(`Product ${item.product_id} not found.`);
+      const { rate, source } = resolveEffectivePrice({
+        product: prod,
+        customerId: cust.id,
+        siteId: site.id,
+        customerPrices: state.customerPrices,
+        sitePrices: state.sitePrices,
+      });
+      const calc = calculateGSTLine({
+        quantity: item.quantity,
+        rate,
+        discountPct,
+        gstRatePct: prod.gst_rate_pct,
+        isInterState,
+        gstRegistered: tenant?.gst_registered ?? true,
+        taxInclusive: state.businessSettings.find((b) => b.tenant_id === params.tenantId)?.tax_inclusive_pricing ?? false,
+      });
+      subtotal = round2(subtotal + calc.grossAmount);
+      discountTotal = round2(discountTotal + calc.discountAmount);
+      taxableTotal = round2(taxableTotal + calc.taxableAmount);
+      taxTotal = round2(taxTotal + calc.taxAmount);
+      grandTotal = round2(grandTotal + calc.lineTotal);
+
+      return {
+        id: `oi-${crypto.randomUUID().slice(0, 8)}`,
+        tenant_id: params.tenantId,
+        order_id: orderId,
+        product_id: prod.id,
+        product_name_snapshot: prod.name,
+        unit_code: prod.unit_code,
+        hsn_sac_code: prod.hsn_sac_code,
+        gst_rate_pct: prod.gst_rate_pct,
+        ordered_qty: item.quantity,
+        delivered_qty: 0,
+        unit_rate: rate,
+        rate_source: source,
+        line_subtotal: calc.grossAmount,
+        line_discount: calc.discountAmount,
+        line_taxable: calc.taxableAmount,
+        line_tax: calc.taxAmount,
+        line_total: calc.lineTotal,
+      };
+    });
+
+    const credit = calculateCreditSummary({
+      creditLimit: cust.credit_limit,
+      creditLimitEnabled: cust.credit_limit_enabled,
+      ledgerEntries: state.ledgerEntries,
+      orders: state.orders,
+      customerId: cust.id,
+    });
+
+    if (credit.creditLimitEnabled && grandTotal > credit.available && !params.creditOverride) {
+      return {
+        ok: false,
+        error: `Credit limit exceeded. Available Credit: ₹${credit.available.toFixed(2)}, Order Total: ₹${grandTotal.toFixed(2)}`,
+      };
+    }
+
+    const settings = state.businessSettings.find((b) => b.tenant_id === params.tenantId);
+    const { num: orderNumber, nextCounters } = nextNumber(state.docCounters, settings?.order_prefix ?? 'ORD');
+
+    const newOrder: Order = {
+      id: orderId,
+      tenant_id: params.tenantId,
+      order_number: orderNumber,
+      order_date: new Date().toISOString().slice(0, 10),
+      delivery_date: params.deliveryDate,
+      customer_id: cust.id,
+      site_id: site.id,
+      status: 'pending',
+      billing_status: 'unbilled',
+      payment_status: 'unpaid',
+      source: params.source ?? 'customer_portal',
+      subtotal_amount: subtotal,
+      discount_pct: discountPct,
+      discount_amount: discountTotal,
+      discount_source: discountSource,
+      taxable_amount: taxableTotal,
+      tax_amount: taxTotal,
+      total_amount: grandTotal,
+      reserved_credit_amount: grandTotal,
+      credit_override: Boolean(params.creditOverride),
+      credit_override_reason: params.creditOverrideReason,
+      remarks: params.remarks,
+      idempotency_key: params.idempotencyKey,
+      created_at: new Date().toISOString().slice(0, 10),
+      created_by: state.session?.user.id ?? 'system',
+      items: orderItems,
+    };
+
+    set({
+      orders: [newOrder, ...state.orders],
+      docCounters: nextCounters,
+      notifications: [
+        {
+          id: `notif-${Date.now()}`,
+          tenant_id: params.tenantId,
+          user_id: tenant?.owner_user_id ?? 'usr-sup1-owner',
+          event_type: 'new_order',
+          title: `New Order ${orderNumber}`,
+          body: `${cust.business_name} (${site.site_name}) placed an order for ₹${grandTotal.toFixed(2)}.`,
+          link: '/app/orders',
+          is_read: false,
+          created_at: new Date().toISOString(),
+        },
+        ...state.notifications,
+      ],
+    });
+
+    if (state.dataSource === 'supabase') {
+      void sbPlaceOrder(params).then(() => get().syncFromSupabase(params.tenantId));
+    }
+
+    return { ok: true, order: newOrder };
+  },
+
+  updateOrderStatus: (tenantId, orderId, status, reason) => {
+    const state = get();
+    const order = state.orders.find((o) => o.tenant_id === tenantId && o.id === orderId);
+    if (!order) return { ok: false, error: 'Order not found.' };
+    const releaseCredit = ['rejected', 'cancelled'].includes(status);
+    set({
+      orders: state.orders.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status,
+              rejection_reason: reason ?? o.rejection_reason,
+              reserved_credit_amount: releaseCredit ? 0 : o.reserved_credit_amount,
+            }
+          : o
+      ),
+    });
+    if (state.dataSource === 'supabase') {
+      void sbUpdateOrderStatus(tenantId, orderId, status, reason).then(() => get().syncFromSupabase(tenantId));
+    }
+    return { ok: true };
+  },
+
+  recordDelivery: (params) => {
+    const state = get();
+    if (params.idempotencyKey) {
+      const existing = state.deliveries.find((d) => d.tenant_id === params.tenantId && d.idempotency_key === params.idempotencyKey);
+      if (existing) return { ok: true, delivery: existing };
+    }
+
+    const order = state.orders.find((o) => o.tenant_id === params.tenantId && o.id === params.orderId);
+    if (!order || ['cancelled', 'rejected', 'draft'].includes(order.status)) {
+      return { ok: false, error: 'Order is not eligible for delivery.' };
+    }
+
+    const deliveryId = `del-${crypto.randomUUID().slice(0, 8)}`;
+    const deliveryItems: DeliveryItem[] = [];
+
+    for (const item of params.items) {
+      if (item.delivered_qty <= 0) continue;
+      const oi = order.items.find((x) => x.id === item.order_item_id);
+      if (!oi) return { ok: false, error: 'Order item not found.' };
+      if (round2(oi.delivered_qty + item.delivered_qty) > oi.ordered_qty) {
+        return { ok: false, error: `Delivered qty exceeds ordered qty for ${oi.product_name_snapshot}.` };
+      }
+      deliveryItems.push({
+        id: `di-${crypto.randomUUID().slice(0, 8)}`,
+        tenant_id: params.tenantId,
+        delivery_id: deliveryId,
+        order_item_id: oi.id,
+        product_id: oi.product_id,
+        product_name: oi.product_name_snapshot,
+        unit_code: oi.unit_code,
+        delivered_qty: item.delivered_qty,
+        billed_qty: 0,
+        original_rate: oi.unit_rate,
+        billing_rate: oi.unit_rate,
+        gst_rate_pct: oi.gst_rate_pct,
+      });
+    }
+
+    if (!deliveryItems.length) return { ok: false, error: 'Enter at least one delivered quantity > 0.' };
+
+    const settings = state.businessSettings.find((b) => b.tenant_id === params.tenantId);
+    let challanNum: string | undefined;
+    let nextCounters = state.docCounters;
+    if (params.generateChallan !== false) {
+      const res = nextNumber(state.docCounters, settings?.challan_prefix ?? 'DC');
+      challanNum = res.num;
+      nextCounters = res.nextCounters;
+    }
+
+    const newDelivery: Delivery = {
+      id: deliveryId,
+      tenant_id: params.tenantId,
+      order_id: order.id,
+      order_number: order.order_number,
+      customer_id: order.customer_id,
+      site_id: order.site_id,
+      delivery_date: params.deliveryDate,
+      delivered_at: new Date().toISOString(),
+      delivered_by: state.session?.user.id ?? 'system',
+      receiver_name: params.receiverName,
+      remarks: params.remarks,
+      billing_status: 'unbilled',
+      challan_number: challanNum,
+      challan_show_rates: Boolean(params.challanShowRates),
+      idempotency_key: params.idempotencyKey,
+      items: deliveryItems,
+    };
+
+    const updatedOrders = state.orders.map((o) => {
+      if (o.id !== order.id) return o;
+      const updatedItems = o.items.map((oi) => {
+        const matched = deliveryItems.find((di) => di.order_item_id === oi.id);
+        return matched ? { ...oi, delivered_qty: round2(oi.delivered_qty + matched.delivered_qty) } : oi;
+      });
+      const anyRemaining = updatedItems.some((oi) => oi.delivered_qty < oi.ordered_qty);
+      return {
+        ...o,
+        items: updatedItems,
+        status: (anyRemaining ? 'partially_delivered' : 'delivered') as OrderStatus,
+      };
+    });
+
+    set({
+      deliveries: [newDelivery, ...state.deliveries],
+      orders: updatedOrders,
+      docCounters: nextCounters,
+    });
+    if (state.dataSource === 'supabase') {
+      void sbRecordDelivery(params).then(() => get().syncFromSupabase(params.tenantId));
+    }
+    return { ok: true, delivery: newDelivery };
+  },
+
+  updateDeliveredRate: (tenantId, deliveryId, deliveryItemId, newRate, reason) => {
+    const state = get();
+    const del = state.deliveries.find((d) => d.tenant_id === tenantId && d.id === deliveryId);
+    if (!del) return { ok: false, error: 'Delivery not found.' };
+    if (del.billing_status === 'billed') return { ok: false, error: 'Cannot adjust rate on already invoiced delivery.' };
+    set({
+      deliveries: state.deliveries.map((d) =>
+        d.id === deliveryId
+          ? {
+              ...d,
+              items: d.items.map((di) => (di.id === deliveryItemId ? { ...di, billing_rate: newRate } : di)),
+            }
+          : d
+      ),
+    });
+    if (state.dataSource === 'supabase') {
+      void sbUpdateDeliveredRate(tenantId, deliveryItemId, newRate, reason).then(() => get().syncFromSupabase(tenantId));
+    }
+    return { ok: true };
+  },
+
+  generateInvoice: (params) => {
+    const state = get();
+    const tenant = state.tenants.find((t) => t.id === params.tenantId);
+    const cust = state.customers.find((c) => c.tenant_id === params.tenantId && c.id === params.customerId);
+    if (!tenant || !cust) return { ok: false, error: 'Tenant or customer not found.' };
+
+    const eligibleDeliveries = state.deliveries.filter(
+      (d) =>
+        d.tenant_id === params.tenantId &&
+        d.customer_id === params.customerId &&
+        params.deliveryIds.includes(d.id) &&
+        d.billing_status !== 'billed'
+    );
+
+    if (!eligibleDeliveries.length) {
+      return { ok: false, error: 'Selected deliveries are already billed or ineligible (duplicate billing prevented).' };
+    }
+
+    const isInterState = tenant.state_code !== cust.state_code;
+    const discPct = cust.default_discount_pct;
+    let subTotal = 0;
+    let discTotal = 0;
+    let taxableTotal = 0;
+    let cgstTotal = 0;
+    let sgstTotal = 0;
+    let igstTotal = 0;
+    let grandTotal = 0;
+
+    const invoiceItems = eligibleDeliveries.flatMap((del) =>
+      del.items
+        .filter((di) => di.billed_qty < di.delivered_qty)
+        .map((di) => {
+          const qtyToBill = round2(di.delivered_qty - di.billed_qty);
+          const calc = calculateGSTLine({
+            quantity: qtyToBill,
+            rate: di.billing_rate,
+            discountPct: discPct,
+            gstRatePct: di.gst_rate_pct,
+            isInterState,
+            gstRegistered: tenant.gst_registered,
+            taxInclusive: state.businessSettings.find((b) => b.tenant_id === params.tenantId)?.tax_inclusive_pricing ?? false,
+          });
+          subTotal = round2(subTotal + calc.grossAmount);
+          discTotal = round2(discTotal + calc.discountAmount);
+          taxableTotal = round2(taxableTotal + calc.taxableAmount);
+          cgstTotal = round2(cgstTotal + calc.cgstAmount);
+          sgstTotal = round2(sgstTotal + calc.sgstAmount);
+          igstTotal = round2(igstTotal + calc.igstAmount);
+          grandTotal = round2(grandTotal + calc.lineTotal);
+
+          return {
+            id: `ii-${crypto.randomUUID().slice(0, 8)}`,
+            product_id: di.product_id,
+            product_name: di.product_name,
+            unit_code: di.unit_code,
+            quantity: qtyToBill,
+            rate: di.billing_rate,
+            gross_amount: calc.grossAmount,
+            discount_amount: calc.discountAmount,
+            taxable_amount: calc.taxableAmount,
+            gst_rate_pct: di.gst_rate_pct,
+            cgst_amount: calc.cgstAmount,
+            sgst_amount: calc.sgstAmount,
+            igst_amount: calc.igstAmount,
+            line_total: calc.lineTotal,
+            challan_ref: del.challan_number,
+            delivery_date: del.delivery_date,
+          };
+        })
+    );
+
+    if (!invoiceItems.length) {
+      return { ok: false, error: 'No unbilled quantities remaining in selected deliveries.' };
+    }
+
+    const settings = state.businessSettings.find((b) => b.tenant_id === params.tenantId);
+    const { num: invNum, nextCounters } = nextNumber(state.docCounters, settings?.invoice_prefix ?? 'INV', '2627');
+    const dueDate = new Date(new Date(params.invoiceDate).getTime() + (cust.credit_period_days || 15) * 86400000)
+      .toISOString()
+      .slice(0, 10);
+
+    const invId = `inv-${crypto.randomUUID().slice(0, 8)}`;
+    const newInvoice: Invoice = {
+      id: invId,
+      tenant_id: params.tenantId,
+      invoice_number: invNum,
+      invoice_type: tenant.gst_registered ? 'tax_invoice' : 'bill_of_supply',
+      billing_mode: params.billingMode,
+      invoice_date: params.invoiceDate,
+      due_date: dueDate,
+      customer_id: cust.id,
+      site_id: params.siteId,
+      place_of_supply_state: cust.state,
+      place_of_supply_code: cust.state_code,
+      is_inter_state: isInterState,
+      status: 'posted',
+      subtotal_amount: subTotal,
+      discount_amount: discTotal,
+      taxable_amount: taxableTotal,
+      cgst_amount: cgstTotal,
+      sgst_amount: sgstTotal,
+      igst_amount: igstTotal,
+      round_off: 0,
+      grand_total: grandTotal,
+      paid_amount: 0,
+      outstanding_amount: grandTotal,
+      delivery_ids: eligibleDeliveries.map((d) => d.id),
+      remarks: params.remarks,
+      created_at: new Date().toISOString().slice(0, 10),
+      items: invoiceItems,
+    };
+
+    const linkedOrderIds = new Set(eligibleDeliveries.map((d) => d.order_id));
+
+    set({
+      invoices: [newInvoice, ...state.invoices],
+      deliveries: state.deliveries.map((d) =>
+        eligibleDeliveries.some((ed) => ed.id === d.id)
+          ? { ...d, billing_status: 'billed', items: d.items.map((di) => ({ ...di, billed_qty: di.delivered_qty })) }
+          : d
+      ),
+      orders: state.orders.map((o) =>
+        linkedOrderIds.has(o.id) ? { ...o, billing_status: 'billed', reserved_credit_amount: 0 } : o
+      ),
+      ledgerEntries: [
+        ...state.ledgerEntries,
+        {
+          id: `led-${crypto.randomUUID().slice(0, 8)}`,
+          tenant_id: params.tenantId,
+          customer_id: cust.id,
+          entry_date: params.invoiceDate,
+          doc_type: 'invoice',
+          doc_id: invId,
+          doc_number: invNum,
+          particulars: `Sales Invoice ${invNum}`,
+          debit: grandTotal,
+          credit: 0,
+          created_at: new Date().toISOString(),
+        },
+      ],
+      docCounters: nextCounters,
+    });
+
+    if (state.dataSource === 'supabase') {
+      void sbGenerateInvoice(params).then(() => get().syncFromSupabase(params.tenantId));
+    }
+
+    return { ok: true, invoice: newInvoice };
+  },
+
+  recordPayment: (params) => {
+    const state = get();
+    if (params.idempotencyKey) {
+      const existing = state.payments.find((p) => p.tenant_id === params.tenantId && p.idempotency_key === params.idempotencyKey);
+      if (existing) return { ok: true, payment: existing };
+    }
+    if (params.amount <= 0) return { ok: false, error: 'Payment amount must be greater than zero.' };
+
+    const settings = state.businessSettings.find((b) => b.tenant_id === params.tenantId);
+    const { num: rcpNum, nextCounters } = nextNumber(state.docCounters, settings?.receipt_prefix ?? 'RCP');
+    let remaining = params.amount;
+    const allocations: Payment['allocations'] = [];
+
+    const openInvoices = state.invoices
+      .filter((i) => i.tenant_id === params.tenantId && i.customer_id === params.customerId && i.outstanding_amount > 0 && i.status !== 'reversed')
+      .sort((a, b) => a.invoice_date.localeCompare(b.invoice_date));
+
+    const updatedInvoices = state.invoices.map((inv) => {
+      if (inv.tenant_id !== params.tenantId || inv.customer_id !== params.customerId || inv.outstanding_amount <= 0 || inv.status === 'reversed') {
+        return inv;
+      }
+      if (params.allocations && params.allocations.length > 0) {
+        const req = params.allocations.find((a) => a.invoice_id === inv.id);
+        if (!req || req.amount <= 0 || remaining <= 0) return inv;
+        const alloc = round2(Math.min(remaining, req.amount, inv.outstanding_amount));
+        remaining = round2(remaining - alloc);
+        allocations.push({ invoice_id: inv.id, invoice_number: inv.invoice_number, allocated_amount: alloc, is_reversed: false });
+        const nextOut = round2(inv.outstanding_amount - alloc);
+        return {
+          ...inv,
+          paid_amount: round2(inv.paid_amount + alloc),
+          outstanding_amount: nextOut,
+          status: (nextOut <= 0 ? 'paid' : 'partially_paid') as Invoice['status'],
+        };
+      }
+      return inv;
+    });
+
+    let finalInvoices = updatedInvoices;
+    if (!params.allocations || params.allocations.length === 0) {
+      // Auto FIFO
+      const fifoMap = new Map<string, number>();
+      for (const inv of openInvoices) {
+        if (remaining <= 0) break;
+        const alloc = round2(Math.min(remaining, inv.outstanding_amount));
+        if (alloc > 0) {
+          fifoMap.set(inv.id, alloc);
+          allocations.push({ invoice_id: inv.id, invoice_number: inv.invoice_number, allocated_amount: alloc, is_reversed: false });
+          remaining = round2(remaining - alloc);
+        }
+      }
+      finalInvoices = state.invoices.map((inv) => {
+        const alloc = fifoMap.get(inv.id);
+        if (!alloc) return inv;
+        const nextOut = round2(inv.outstanding_amount - alloc);
+        return {
+          ...inv,
+          paid_amount: round2(inv.paid_amount + alloc),
+          outstanding_amount: nextOut,
+          status: (nextOut <= 0 ? 'paid' : 'partially_paid') as Invoice['status'],
+        };
+      });
+    }
+
+    const payId = `pay-${crypto.randomUUID().slice(0, 8)}`;
+    const newPayment: Payment = {
+      id: payId,
+      tenant_id: params.tenantId,
+      receipt_number: rcpNum,
+      customer_id: params.customerId,
+      payment_date: params.paymentDate,
+      payment_mode: params.paymentMode,
+      amount: params.amount,
+      allocated_amount: round2(params.amount - remaining),
+      unallocated_amount: remaining,
+      reference_number: params.referenceNumber,
+      bank_name: params.bankName,
+      remarks: params.remarks,
+      status: 'posted',
+      allocations,
+      created_at: new Date().toISOString().slice(0, 10),
+    };
+
+    set({
+      payments: [newPayment, ...state.payments],
+      invoices: finalInvoices,
+      ledgerEntries: [
+        ...state.ledgerEntries,
+        {
+          id: `led-${crypto.randomUUID().slice(0, 8)}`,
+          tenant_id: params.tenantId,
+          customer_id: params.customerId,
+          entry_date: params.paymentDate,
+          doc_type: 'payment',
+          doc_id: payId,
+          doc_number: rcpNum,
+          particulars: `Payment Received (${params.paymentMode.toUpperCase()})`,
+          debit: 0,
+          credit: params.amount,
+          created_at: new Date().toISOString(),
+        },
+      ],
+      docCounters: nextCounters,
+    });
+
+    if (state.dataSource === 'supabase') {
+      void sbRecordPayment(params).then(() => get().syncFromSupabase(params.tenantId));
+    }
+
+    return { ok: true, payment: newPayment };
+  },
+
+  reversePayment: (tenantId, paymentId, reason) => {
+    const state = get();
+    const pay = state.payments.find((p) => p.tenant_id === tenantId && p.id === paymentId);
+    if (!pay || pay.status === 'reversed') return { ok: false, error: 'Payment not found or already reversed.' };
+
+    const updatedInvoices = state.invoices.map((inv) => {
+      const alloc = pay.allocations.find((a) => a.invoice_id === inv.id && !a.is_reversed);
+      if (!alloc) return inv;
+      const nextPaid = round2(inv.paid_amount - alloc.allocated_amount);
+      const nextOut = round2(inv.outstanding_amount + alloc.allocated_amount);
+      return {
+        ...inv,
+        paid_amount: nextPaid,
+        outstanding_amount: nextOut,
+        status: (nextPaid <= 0 ? 'posted' : 'partially_paid') as Invoice['status'],
+      };
+    });
+
+    set({
+      invoices: updatedInvoices,
+      payments: state.payments.map((p) =>
+        p.id === paymentId
+          ? {
+              ...p,
+              status: 'reversed',
+              reversed_at: new Date().toISOString(),
+              reversal_reason: reason,
+              allocations: p.allocations.map((a) => ({ ...a, is_reversed: true })),
+            }
+          : p
+      ),
+      ledgerEntries: [
+        ...state.ledgerEntries,
+        {
+          id: `led-${crypto.randomUUID().slice(0, 8)}`,
+          tenant_id: tenantId,
+          customer_id: pay.customer_id,
+          entry_date: new Date().toISOString().slice(0, 10),
+          doc_type: 'reversal',
+          doc_id: paymentId,
+          doc_number: `${pay.receipt_number}-REV`,
+          particulars: `Payment Reversal: ${reason}`,
+          debit: pay.amount,
+          credit: 0,
+          created_at: new Date().toISOString(),
+        },
+      ],
+    });
+    if (state.dataSource === 'supabase') {
+      void sbReversePayment(tenantId, paymentId, reason).then(() => get().syncFromSupabase(tenantId));
+    }
+    return { ok: true };
+  },
+
+  createCreditNote: (tenantId, customerId, amount, reason, remarks) => {
+    const state = get();
+    const settings = state.businessSettings.find((b) => b.tenant_id === tenantId);
+    const { num, nextCounters } = nextNumber(state.docCounters, settings?.credit_note_prefix ?? 'CN');
+    const cn: CreditNote = {
+      id: `cn-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: tenantId,
+      credit_note_number: num,
+      customer_id: customerId,
+      note_date: new Date().toISOString().slice(0, 10),
+      reason,
+      subtotal_amount: amount,
+      tax_amount: 0,
+      total_amount: amount,
+      status: 'posted',
+      remarks,
+      created_at: new Date().toISOString().slice(0, 10),
+    };
+    set({
+      creditNotes: [cn, ...state.creditNotes],
+      ledgerEntries: [
+        ...state.ledgerEntries,
+        {
+          id: `led-${crypto.randomUUID().slice(0, 8)}`,
+          tenant_id: tenantId,
+          customer_id: customerId,
+          entry_date: cn.note_date,
+          doc_type: 'credit_note',
+          doc_id: cn.id,
+          doc_number: num,
+          particulars: `Credit Note (${reason})`,
+          debit: 0,
+          credit: amount,
+          created_at: new Date().toISOString(),
+        },
+      ],
+      docCounters: nextCounters,
+    });
+    if (state.dataSource === 'supabase') {
+      void sbCreateCreditNote(tenantId, customerId, amount, reason, remarks).then(() => get().syncFromSupabase(tenantId));
+    }
+    return cn;
+  },
+
+  createDebitNote: (tenantId, customerId, amount, reason, remarks) => {
+    const state = get();
+    const settings = state.businessSettings.find((b) => b.tenant_id === tenantId);
+    const { num, nextCounters } = nextNumber(state.docCounters, settings?.debit_note_prefix ?? 'DN');
+    const dn: DebitNote = {
+      id: `dn-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: tenantId,
+      debit_note_number: num,
+      customer_id: customerId,
+      note_date: new Date().toISOString().slice(0, 10),
+      reason,
+      subtotal_amount: amount,
+      tax_amount: 0,
+      total_amount: amount,
+      status: 'posted',
+      remarks,
+      created_at: new Date().toISOString().slice(0, 10),
+    };
+    set({
+      debitNotes: [dn, ...state.debitNotes],
+      ledgerEntries: [
+        ...state.ledgerEntries,
+        {
+          id: `led-${crypto.randomUUID().slice(0, 8)}`,
+          tenant_id: tenantId,
+          customer_id: customerId,
+          entry_date: dn.note_date,
+          doc_type: 'debit_note',
+          doc_id: dn.id,
+          doc_number: num,
+          particulars: `Debit Note (${reason})`,
+          debit: amount,
+          credit: 0,
+          created_at: new Date().toISOString(),
+        },
+      ],
+      docCounters: nextCounters,
+    });
+    if (state.dataSource === 'supabase') {
+      void sbCreateDebitNote(tenantId, customerId, amount, reason, remarks).then(() => get().syncFromSupabase(tenantId));
+    }
+    return dn;
+  },
+
+  submitComplaint: (params) => {
+    const state = get();
+    const order = state.orders.find((o) => o.tenant_id === params.tenantId && o.id === params.orderId);
+    if (!order) return { ok: false, error: 'Order not found.' };
+
+    for (const item of params.items) {
+      const oi = order.items.find((x) => x.product_id === item.product_id);
+      const maxEligible = oi ? (oi.delivered_qty > 0 ? oi.delivered_qty : oi.ordered_qty) : 0;
+      if (item.claimed_qty > maxEligible) {
+        return { ok: false, error: 'Claimed quantity cannot exceed eligible delivered quantity.' };
+      }
+    }
+
+    const { num: issNum, nextCounters } = nextNumber(state.docCounters, 'ISS');
+    const issue: Issue = {
+      id: `iss-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: params.tenantId,
+      issue_number: issNum,
+      customer_id: params.customerId,
+      order_id: order.id,
+      order_number: order.order_number,
+      category: params.category,
+      status: 'open',
+      description: params.description,
+      approved_credit_amount: 0,
+      evidence_urls: params.evidenceUrls ?? [],
+      items: params.items.map((it) => {
+        const prod = state.products.find((p) => p.id === it.product_id);
+        return {
+          id: `ii-${crypto.randomUUID().slice(0, 8)}`,
+          product_id: it.product_id,
+          product_name: prod?.name ?? 'Product',
+          claimed_qty: it.claimed_qty,
+          approved_qty: 0,
+          unit_rate: it.unit_rate,
+          gst_rate_pct: it.gst_rate_pct,
+        };
+      }),
+      created_at: new Date().toISOString().slice(0, 10),
+    };
+
+    set({ issues: [issue, ...state.issues], docCounters: nextCounters });
+    if (state.dataSource === 'supabase') {
+      void sbSubmitComplaint(params).then(() => {
+        if (state.session?.activePortal === 'buyer') void get().syncBuyerFromSupabase();
+        else void get().syncFromSupabase(params.tenantId);
+      });
+    }
+    return { ok: true, issue };
+  },
+
+  approveComplaint: (params) => {
+    const state = get();
+    const issue = state.issues.find((i) => i.tenant_id === params.tenantId && i.id === params.issueId);
+    if (!issue) return { ok: false, error: 'Complaint not found.' };
+    if (issue.credit_note_id) return { ok: false, error: 'Credit note already generated for this complaint (duplicate prevented).' };
+
+    let totalCredit = 0;
+    const updatedItems = issue.items.map((ii) => {
+      const app = params.approvedItems.find((a) => a.item_id === ii.id);
+      const qty = app ? app.approved_qty : 0;
+      if (qty > ii.claimed_qty) throw new Error('Approved quantity exceeds claimed quantity.');
+      const lineSub = round2(qty * ii.unit_rate);
+      const lineTax = round2(lineSub * (ii.gst_rate_pct / 100));
+      totalCredit = round2(totalCredit + lineSub + lineTax);
+      return { ...ii, approved_qty: qty };
+    });
+
+    const cn = get().createCreditNote(params.tenantId, issue.customer_id, totalCredit, 'complaint_resolution', params.remarks);
+
+    set({
+      issues: get().issues.map((i) =>
+        i.id === issue.id
+          ? {
+              ...i,
+              status: 'approved',
+              supplier_remarks: params.remarks,
+              approved_credit_amount: totalCredit,
+              credit_note_id: cn.id,
+              items: updatedItems,
+            }
+          : i
+      ),
+    });
+
+    if (state.dataSource === 'supabase') {
+      void sbApproveComplaint(params.tenantId, params.issueId, params.approvedItems, params.remarks).then(() =>
+        get().syncFromSupabase(params.tenantId)
+      );
+    }
+
+    return { ok: true, creditNote: cn };
+  },
+
+  rejectComplaint: (tenantId, issueId, remarks) => {
+    set({
+      issues: get().issues.map((i) => (i.tenant_id === tenantId && i.id === issueId ? { ...i, status: 'rejected', supplier_remarks: remarks } : i)),
+    });
+    if (get().dataSource === 'supabase') {
+      void sbRejectComplaint(tenantId, issueId, remarks).then(() => get().syncFromSupabase(tenantId));
+    }
+  },
+
+  updateBusinessSettings: (tenantId, patch) => {
+    set({
+      businessSettings: get().businessSettings.map((b) => (b.tenant_id === tenantId ? { ...b, ...patch } : b)),
+    });
+    if (get().dataSource === 'supabase') {
+      void sbUpdateBusinessSettings(tenantId, patch).then(() => get().syncFromSupabase(tenantId));
+    }
+  },
+
+  updateStaffRole: (tenantId, memberId, role) => {
+    if (!get().hasPermission('manage_staff')) {
+      return { ok: false, error: 'Access denied: insufficient permissions to manage staff.' };
+    }
+    set({
+      tenantMembers: get().tenantMembers.map((m) => (m.tenant_id === tenantId && m.id === memberId ? { ...m, role_code: role } : m)),
+    });
+    if (get().dataSource === 'supabase') {
+      void sbUpdateStaffRole(tenantId, memberId, role).then(() => get().syncFromSupabase(tenantId));
+    }
+    return { ok: true };
+  },
+
+  inviteStaff: async (tenantId, email, role, mobile) => {
+    if (!get().hasPermission('manage_staff')) {
+      return { ok: false, error: 'Access denied: insufficient permissions to invite staff.' };
+    }
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) return { ok: false, error: 'Staff email is required.' };
+    if (get().dataSource === 'supabase') {
+      try {
+        const res = await sbCreateStaffInvitation(tenantId, cleanEmail, role, mobile);
+        if (res) {
+          const inv: Invitation = {
+            id: res.row.id as string,
+            tenant_id: tenantId,
+            customer_id: '',
+            customer_name: `Staff (${role.replace('_', ' ')})`,
+            email: cleanEmail,
+            mobile: mobile?.trim() || undefined,
+            token: res.token,
+            status: 'pending',
+            expires_at: res.row.expires_at as string,
+            created_at: new Date().toISOString(),
+          };
+          set({ invitations: [inv, ...get().invitations] });
+          return { ok: true, token: res.token };
+        }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Failed to create staff invitation.' };
+      }
+    }
+    const token = `ss_staff_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    const inv: Invitation = {
+      id: `inv-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: tenantId,
+      customer_id: '',
+      customer_name: `Staff (${role.replace('_', ' ')})`,
+      email: cleanEmail,
+      mobile: mobile?.trim() || undefined,
+      token,
+      status: 'pending',
+      expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
+      created_at: new Date().toISOString(),
+    };
+    set({ invitations: [inv, ...get().invitations] });
+    return { ok: true, token };
+  },
+
+  activateSubscriptionTest: (tenantId, planCode, cycle, eventId) => {
+    const state = get();
+    if (state.processedPaymentEvents.includes(eventId)) {
+      return { ok: true, alreadyProcessed: true };
+    }
+    const periodEnd = new Date(Date.now() + (cycle === 'yearly' ? 365 : 30) * 86400000).toISOString();
+    set({
+      processedPaymentEvents: [...state.processedPaymentEvents, eventId],
+      subscriptions: state.subscriptions.map((s) =>
+        s.tenant_id === tenantId ? { ...s, plan_code: planCode, billing_cycle: cycle, status: 'active', current_period_end: periodEnd } : s
+      ),
+      auditLogs: [
+        {
+          id: `aud-${Date.now()}`,
+          tenant_id: tenantId,
+          actor_name: state.session?.user.full_name ?? 'System',
+          action: 'subscription.activated',
+          entity_type: 'subscription',
+          metadata: { planCode, cycle, eventId },
+          created_at: new Date().toISOString(),
+        },
+        ...state.auditLogs,
+      ],
+    });
+    return { ok: true, alreadyProcessed: false };
+  },
+
+  adminUpdateSubscription: (tenantId, status, planCode, extendDays) => {
+    const state = get();
+    if (state.session?.account.portal !== 'platform') {
+      return { ok: false, error: 'Access denied: Platform Super Admin required.' };
+    }
+    set({
+      subscriptions: state.subscriptions.map((s) => {
+        if (s.tenant_id !== tenantId) return s;
+        const baseTime = new Date(s.trial_ends_at || Date.now()).getTime();
+        const nextTrialEnd = extendDays ? new Date(baseTime + extendDays * 86400000).toISOString() : s.trial_ends_at;
+        return {
+          ...s,
+          status,
+          plan_code: planCode ?? s.plan_code,
+          trial_ends_at: nextTrialEnd,
+          current_period_end: nextTrialEnd,
+        };
+      }),
+      auditLogs: [
+        {
+          id: `aud-${Date.now()}`,
+          tenant_id: tenantId,
+          actor_name: state.session.user.full_name,
+          action: 'platform.subscription_updated',
+          entity_type: 'subscription',
+          metadata: { status, planCode, extendDays },
+          created_at: new Date().toISOString(),
+        },
+        ...state.auditLogs,
+      ],
+    });
+    if (state.dataSource === 'supabase') {
+      void sbAdminUpdateSubscription(tenantId, status, planCode, extendDays).then(() => get().syncPlatformFromSupabase());
+    }
+    return { ok: true };
+  },
+
+  adminUpdatePlan: (planCode, patch) => {
+    set({
+      plans: get().plans.map((p) => (p.code === planCode ? { ...p, ...patch } : p)),
+    });
+    if (get().dataSource === 'supabase') {
+      void sbAdminUpdatePlan(planCode, patch).then(() => get().syncPlatformFromSupabase());
+    }
+  },
+
+  markNotificationRead: (id) => {
+    set({
+      notifications: get().notifications.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
+    });
+    if (get().dataSource === 'supabase') {
+      void sbMarkNotificationRead(id);
+    }
+  },
+}));

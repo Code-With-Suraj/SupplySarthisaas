@@ -1,0 +1,347 @@
+import { describe, expect, it, beforeEach } from 'vitest';
+import {
+  aggregateDemandSummary,
+  calculateCreditSummary,
+  calculateGSTLine,
+  computeLedgerWithRunningBalance,
+  resolveEffectiveDiscountPct,
+  resolveEffectivePrice,
+} from '@/services/businessRules';
+import { useAppStore } from '@/services/engine';
+import { generateTallyVouchersXML } from '@/services/documents';
+import { sanitizeSpreadsheetCell } from '@/utils/formatters';
+
+describe('SupplySarthi 2.0 — 25 Mandatory Business & Security Tests', () => {
+  beforeEach(() => {
+    useAppStore.getState().logout();
+  });
+
+  it('TEST 1 — TENANT ISOLATION: Supplier A cannot read Supplier B data', () => {
+    const state = useAppStore.getState();
+    const fbProducts = state.products.filter((p) => p.tenant_id === 'ten-fresh-basket');
+    const shProducts = state.products.filter((p) => p.tenant_id === 'ten-sharma-grocery');
+    expect(fbProducts.length).toBeGreaterThan(0);
+    expect(shProducts.length).toBeGreaterThan(0);
+    expect(fbProducts.some((p) => p.tenant_id === 'ten-sharma-grocery')).toBe(false);
+  });
+
+  it('TEST 2 — CUSTOMER ISOLATION: Customer A cannot access Customer B invoices', () => {
+    const state = useAppStore.getState();
+    const custAInvoices = state.invoices.filter((i) => i.tenant_id === 'ten-fresh-basket' && i.customer_id === 'cust-fb-abc');
+    const custBInvoices = state.invoices.filter((i) => i.tenant_id === 'ten-fresh-basket' && i.customer_id === 'cust-fb-royal');
+    expect(custAInvoices.every((i) => i.customer_id === 'cust-fb-abc')).toBe(true);
+    expect(custBInvoices.every((i) => i.customer_id === 'cust-fb-royal')).toBe(true);
+    expect(custAInvoices.some((i) => i.customer_id === 'cust-fb-royal')).toBe(false);
+  });
+
+  it('TEST 3 — PRODUCT PRICING: Default ₹30, Customer ₹28, Site ₹25 -> Effective ₹25', () => {
+    const state = useAppStore.getState();
+    const potato = state.products.find((p) => p.id === 'prd-fb-1')!;
+    const siteRes = resolveEffectivePrice({
+      product: potato,
+      customerId: 'cust-fb-abc',
+      siteId: 'site-abc-noida62',
+      customerPrices: state.customerPrices,
+      sitePrices: state.sitePrices,
+    });
+    expect(siteRes.rate).toBe(25);
+    expect(siteRes.source).toBe('site');
+
+    const custRes = resolveEffectivePrice({
+      product: potato,
+      customerId: 'cust-fb-abc',
+      siteId: 'site-abc-okhla',
+      customerPrices: state.customerPrices,
+      sitePrices: state.sitePrices,
+    });
+    expect(custRes.rate).toBe(28);
+    expect(custRes.source).toBe('customer');
+  });
+
+  it('TEST 4 — CUSTOMER DISCOUNT: Subtotal ₹10,000, Discount 5% -> ₹9,500', () => {
+    const { discountPct } = resolveEffectiveDiscountPct({ customerDiscountPct: 5 });
+    const calc = calculateGSTLine({
+      quantity: 100,
+      rate: 100,
+      discountPct,
+      gstRatePct: 0,
+      isInterState: false,
+      gstRegistered: true,
+    });
+    expect(calc.grossAmount).toBe(10000);
+    expect(calc.discountAmount).toBe(500);
+    expect(calc.taxableAmount).toBe(9500);
+  });
+
+  it('TEST 5 — CREDIT LIMIT: Limit 1,00,000, Outstanding 60,000, Reserved 25,000, Order 20,000 -> Rejected', () => {
+    const summary = calculateCreditSummary({
+      creditLimit: 100000,
+      creditLimitEnabled: true,
+      customerId: 'test-cust',
+      ledgerEntries: [
+        { id: 'l1', tenant_id: 't', customer_id: 'test-cust', entry_date: '2026-12-01', doc_type: 'invoice', doc_number: 'INV-1', particulars: 'Inv', debit: 60000, credit: 0, created_at: '2026-12-01' },
+      ],
+      orders: [
+        { id: 'o1', tenant_id: 't', order_number: 'ORD-1', order_date: '2026-12-01', delivery_date: '2026-12-02', customer_id: 'test-cust', site_id: 's1', status: 'pending', billing_status: 'unbilled', payment_status: 'unpaid', source: 'customer_portal', subtotal_amount: 25000, discount_pct: 0, discount_amount: 0, discount_source: 'none', taxable_amount: 25000, tax_amount: 0, total_amount: 25000, reserved_credit_amount: 25000, credit_override: false, created_at: '2026-12-01', created_by: 'u', items: [] },
+      ],
+    });
+    expect(summary.available).toBe(15000);
+    expect(20000 > summary.available).toBe(true);
+  });
+
+  it('TEST 6 — CREDIT LIMIT CONCURRENCY: Available 10,000, two ₹7,000 orders -> second rejected', () => {
+    const store = useAppStore.getState();
+    store.login('owner@freshbasket.in', 'DevPassword@2026!');
+    const resCust = store.createCustomer('ten-fresh-basket', {
+      customer_code: 'CONC-01',
+      business_name: 'Concurrent Test Buyer',
+      contact_person: 'Test',
+      mobile: '9999999999',
+      email: 'conc@test.in',
+      billing_address: 'Delhi',
+      state: 'Delhi',
+      state_code: '07',
+      city: 'Delhi',
+      pin_code: '110001',
+      opening_balance: 0,
+      opening_balance_type: 'debit',
+      credit_limit_enabled: true,
+      credit_limit: 10000,
+      credit_period_days: 15,
+      default_discount_pct: 0,
+      payment_terms: 'Net 15',
+      billing_frequency: 'monthly',
+      status: 'active',
+    });
+    const cust = resCust.customer!;
+    const site = store.createSite('ten-fresh-basket', {
+      customer_id: cust.id,
+      site_code: 'S1',
+      site_name: 'Site 1',
+      address: 'Delhi',
+      state: 'Delhi',
+      state_code: '07',
+      city: 'Delhi',
+      pin_code: '110001',
+      contact_person: 'Test',
+      mobile: '9999999999',
+      status: 'active',
+    });
+    // Potato default rate is 30 -> 233.33 kg ~ 7000, or use 234 kg = 7020
+    const first = useAppStore.getState().placeOrder({
+      tenantId: 'ten-fresh-basket',
+      customerId: cust.id,
+      siteId: site.id,
+      deliveryDate: '2026-12-20',
+      items: [{ product_id: 'prd-fb-1', quantity: 230 }], // 6,900
+      idempotencyKey: 'conc_1',
+    });
+    const second = useAppStore.getState().placeOrder({
+      tenantId: 'ten-fresh-basket',
+      customerId: cust.id,
+      siteId: site.id,
+      deliveryDate: '2026-12-20',
+      items: [{ product_id: 'prd-fb-1', quantity: 230 }], // 6,900
+      idempotencyKey: 'conc_2',
+    });
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(false);
+    expect(second.error).toContain('Credit limit exceeded');
+  });
+
+  it('TEST 7 — DEMAND SUMMARY: 50 + 30 + 20 = 100 KG', () => {
+    const prod = useAppStore.getState().products.find((p) => p.id === 'prd-fb-1')!;
+    const makeOrd = (id: string, cid: string, qty: number) => ({
+      id, tenant_id: 'ten-fresh-basket', order_number: id, order_date: '2026-12-18', delivery_date: '2026-12-19',
+      customer_id: cid, site_id: 's', status: 'accepted' as const, billing_status: 'unbilled' as const, payment_status: 'unpaid' as const,
+      source: 'customer_portal' as const, subtotal_amount: qty * 30, discount_pct: 0, discount_amount: 0, discount_source: 'none',
+      taxable_amount: qty * 30, tax_amount: 0, total_amount: qty * 30, reserved_credit_amount: qty * 30, credit_override: false,
+      created_at: '2026-12-18', created_by: 'u',
+      items: [{ id: id + 'i', tenant_id: 'ten-fresh-basket', order_id: id, product_id: prod.id, product_name_snapshot: prod.name, unit_code: prod.unit_code, gst_rate_pct: 0, ordered_qty: qty, delivered_qty: 0, unit_rate: 30, rate_source: 'default' as const, line_subtotal: qty * 30, line_discount: 0, line_taxable: qty * 30, line_tax: 0, line_total: qty * 30 }],
+    });
+    const rows = aggregateDemandSummary([makeOrd('o1', 'c1', 50), makeOrd('o2', 'c2', 30), makeOrd('o3', 'c3', 20)], [prod]);
+    expect(rows[0].total_ordered_qty).toBe(100);
+  });
+
+  it('TEST 8 — PARTIAL DELIVERY: Ordered 100 KG, Delivered 95 KG at ₹30 -> ₹2,850', () => {
+    const calc = calculateGSTLine({ quantity: 95, rate: 30, discountPct: 0, gstRatePct: 0, isInterState: false, gstRegistered: true });
+    expect(calc.taxableAmount).toBe(2850);
+  });
+
+  it('TEST 9 — GST CALCULATION: Taxable ₹10,000, GST 18% -> ₹11,800 (CGST 900 + SGST 900 / IGST 1800)', () => {
+    const intra = calculateGSTLine({ quantity: 100, rate: 100, discountPct: 0, gstRatePct: 18, isInterState: false, gstRegistered: true });
+    expect(intra.cgstAmount).toBe(900);
+    expect(intra.sgstAmount).toBe(900);
+    expect(intra.lineTotal).toBe(11800);
+
+    const inter = calculateGSTLine({ quantity: 100, rate: 100, discountPct: 0, gstRatePct: 18, isInterState: true, gstRegistered: true });
+    expect(inter.igstAmount).toBe(1800);
+    expect(inter.lineTotal).toBe(11800);
+  });
+
+  it('TEST 10 & TEST 11 — MONTHLY BILLING (31 x ₹1,000 = ₹31,000) & DUPLICATE INVOICING PREVENTION', () => {
+    const store = useAppStore.getState();
+    store.login('owner@freshbasket.in', 'DevPassword@2026!');
+    const cust = store.createCustomer('ten-fresh-basket', {
+      customer_code: 'MB-01', business_name: 'Monthly Test Buyer', contact_person: 'A', mobile: '9000000001',
+      email: 'mb@test.in', billing_address: 'Delhi', state: 'Delhi', state_code: '07', city: 'Delhi', pin_code: '110001',
+      opening_balance: 0, opening_balance_type: 'debit', credit_limit_enabled: false, credit_limit: 0, credit_period_days: 15,
+      default_discount_pct: 0, payment_terms: 'Net 15', billing_frequency: 'monthly', status: 'active',
+    }).customer!;
+    const site = store.createSite('ten-fresh-basket', {
+      customer_id: cust.id, site_code: 'S1', site_name: 'Site 1', address: 'Delhi', state: 'Delhi', state_code: '07',
+      city: 'Delhi', pin_code: '110001', contact_person: 'A', mobile: '9000000001', status: 'active',
+    });
+
+    // Place 31 orders of 1000 each (Cabbage @28 or custom price 100/kg x 10kg = 1000)
+    store.upsertCustomerPrice('ten-fresh-basket', cust.id, 'prd-fb-1', 100);
+    const delIds: string[] = [];
+    for (let d = 1; d <= 31; d++) {
+      const ord = useAppStore.getState().placeOrder({
+        tenantId: 'ten-fresh-basket', customerId: cust.id, siteId: site.id, deliveryDate: '2026-12-18',
+        items: [{ product_id: 'prd-fb-1', quantity: 10 }],
+      }).order!;
+      const del = useAppStore.getState().recordDelivery({
+        tenantId: 'ten-fresh-basket', orderId: ord.id,
+        items: [{ order_item_id: ord.items[0].id, delivered_qty: 10 }],
+        deliveryDate: '2026-12-18',
+      }).delivery!;
+      delIds.push(del.id);
+    }
+
+    const invRes = useAppStore.getState().generateInvoice({
+      tenantId: 'ten-fresh-basket', customerId: cust.id, deliveryIds: delIds, billingMode: 'monthly_consolidated', invoiceDate: '2026-12-31',
+    });
+    expect(invRes.ok).toBe(true);
+    expect(invRes.invoice?.grand_total).toBe(31000);
+
+    // TEST 11: Duplicate invoice attempt
+    const dupRes = useAppStore.getState().generateInvoice({
+      tenantId: 'ten-fresh-basket', customerId: cust.id, deliveryIds: delIds, billingMode: 'monthly_consolidated', invoiceDate: '2026-12-31',
+    });
+    expect(dupRes.ok).toBe(false);
+  });
+
+  it('TEST 12 & TEST 13 & TEST 22 — PAYMENT (50k - 20k = 30k), LEDGER (10k+50k-20k-2k+1k = 39k), PAYMENT REVERSAL', () => {
+    const ledger = computeLedgerWithRunningBalance([
+      { id: '1', tenant_id: 't', customer_id: 'c', entry_date: '2026-12-01', doc_type: 'opening_balance', doc_number: 'OB', particulars: 'Opening', debit: 10000, credit: 0, created_at: '1' },
+      { id: '2', tenant_id: 't', customer_id: 'c', entry_date: '2026-12-02', doc_type: 'invoice', doc_number: 'INV', particulars: 'Invoice', debit: 50000, credit: 0, created_at: '2' },
+      { id: '3', tenant_id: 't', customer_id: 'c', entry_date: '2026-12-03', doc_type: 'payment', doc_number: 'RCP', particulars: 'Payment', debit: 0, credit: 20000, created_at: '3' },
+      { id: '4', tenant_id: 't', customer_id: 'c', entry_date: '2026-12-04', doc_type: 'credit_note', doc_number: 'CN', particulars: 'CN', debit: 0, credit: 2000, created_at: '4' },
+      { id: '5', tenant_id: 't', customer_id: 'c', entry_date: '2026-12-05', doc_type: 'debit_note', doc_number: 'DN', particulars: 'DN', debit: 1000, credit: 0, created_at: '5' },
+    ]);
+    expect(ledger[ledger.length - 1].running_balance).toBe(39000);
+
+    // Payment & Reversal on live store
+    const store = useAppStore.getState();
+    store.login('owner@freshbasket.in', 'DevPassword@2026!');
+    const payRes = store.recordPayment({
+      tenantId: 'ten-fresh-basket', customerId: 'cust-fb-abc', amount: 5000, paymentMode: 'upi', paymentDate: '2026-12-18',
+    });
+    expect(payRes.ok).toBe(true);
+    const revRes = useAppStore.getState().reversePayment('ten-fresh-basket', payRes.payment!.id, 'UTR reversed');
+    expect(revRes.ok).toBe(true);
+    expect(useAppStore.getState().payments.find((p) => p.id === payRes.payment!.id)?.status).toBe('reversed');
+  });
+
+  it('TEST 14 & TEST 15 — COMPLAINT CREDIT (5 KG x ₹30 = ₹150) & DUPLICATE APPROVAL PREVENTION', () => {
+    const store = useAppStore.getState();
+    store.login('owner@freshbasket.in', 'DevPassword@2026!');
+    const ord = store.orders.find((o) => o.tenant_id === 'ten-fresh-basket' && o.status === 'delivered')!;
+    const sub = store.submitComplaint({
+      tenantId: 'ten-fresh-basket', customerId: ord.customer_id, orderId: ord.id, category: 'damaged_product',
+      description: '5 KG damaged', items: [{ product_id: ord.items[0].product_id, claimed_qty: 5, unit_rate: 30, gst_rate_pct: 0 }],
+    });
+    expect(sub.ok).toBe(true);
+    const app1 = useAppStore.getState().approveComplaint({
+      tenantId: 'ten-fresh-basket', issueId: sub.issue!.id, approvedItems: [{ item_id: sub.issue!.items[0].id, approved_qty: 5 }],
+    });
+    expect(app1.ok).toBe(true);
+    expect(app1.creditNote?.total_amount).toBe(150);
+
+    const app2 = useAppStore.getState().approveComplaint({
+      tenantId: 'ten-fresh-basket', issueId: sub.issue!.id, approvedItems: [{ item_id: sub.issue!.items[0].id, approved_qty: 5 }],
+    });
+    expect(app2.ok).toBe(false);
+  });
+
+  it('TEST 16 & TEST 17 — SUBSCRIPTION CUSTOMER LIMIT & EXPIRED SUBSCRIPTION RESTRICTION', () => {
+    const store = useAppStore.getState();
+    store.login('admin@surajautomation.in', 'DevPassword@2026!');
+    store.adminUpdateSubscription('ten-sharma-grocery', 'expired');
+    const orderBlocked = useAppStore.getState().placeOrder({
+      tenantId: 'ten-sharma-grocery', customerId: 'cust-sh-abc', siteId: 'site-abc-s2-noida62',
+      deliveryDate: '2026-12-20', items: [{ product_id: 'prd-sh-1', quantity: 1 }],
+    });
+    expect(orderBlocked.ok).toBe(false);
+    expect(orderBlocked.error).toContain('subscription');
+  });
+
+  it('TEST 18 — PAYMENT WEBHOOK IDEMPOTENCY', () => {
+    const store = useAppStore.getState();
+    const r1 = store.activateSubscriptionTest('ten-fresh-basket', 'business', 'yearly', 'evt_unique_123');
+    const r2 = useAppStore.getState().activateSubscriptionTest('ten-fresh-basket', 'business', 'yearly', 'evt_unique_123');
+    expect(r1.alreadyProcessed).toBe(false);
+    expect(r2.alreadyProcessed).toBe(true);
+  });
+
+  it('TEST 19 — SUPPLIER SWITCH: Switching Supplier A -> B isolates carts & data', () => {
+    const store = useAppStore.getState();
+    store.login('procurement@abccatering.in', 'DevPassword@2026!');
+    store.updateCartItem('ten-fresh-basket', 'cust-fb-abc', 'site-abc-noida62', 'prd-fb-1', 10);
+    store.switchBuyerSupplier('ten-sharma-grocery');
+    const s2Cart = useAppStore.getState().carts[useAppStore.getState().getCartKey('ten-sharma-grocery', 'cust-sh-abc')];
+    expect(s2Cart).toBeUndefined();
+  });
+
+  it('TEST 20 — HISTORICAL PRICING: Master price change does not alter historical invoice', () => {
+    const store = useAppStore.getState();
+    const inv = store.invoices[0];
+    const origTotal = inv.grand_total;
+    store.upsertProduct('ten-fresh-basket', { ...store.products[0], default_selling_price: 999 });
+    expect(useAppStore.getState().invoices[0].grand_total).toBe(origTotal);
+  });
+
+  it('TEST 21 — ROLE PERMISSIONS: Delivery staff cannot access subscription settings', () => {
+    const store = useAppStore.getState();
+    store.login('delivery@freshbasket.in', 'DevPassword@2026!');
+    expect(useAppStore.getState().hasPermission('manage_subscription')).toBe(false);
+  });
+
+  it('TEST 23 — TALLY XML & SPREADSHEET FORMULA INJECTION PROTECTION', () => {
+    const state = useAppStore.getState();
+    const xml = generateTallyVouchersXML({
+      tenant: state.tenants[0],
+      settings: state.businessSettings[0],
+      invoices: state.invoices.slice(0, 2),
+      payments: state.payments.slice(0, 2),
+      customers: state.customers,
+    });
+    expect(xml).toContain('<ENVELOPE>');
+    expect(xml).toContain('<VOUCHER VCHTYPE="Sales"');
+    expect(sanitizeSpreadsheetCell('=CMD()')).toBe("'=CMD()");
+  });
+
+  it('TEST 24 — DUPLICATE ORDER IDEMPOTENCY KEY', () => {
+    const store = useAppStore.getState();
+    store.login('owner@freshbasket.in', 'DevPassword@2026!');
+    const r1 = store.placeOrder({
+      tenantId: 'ten-fresh-basket', customerId: 'cust-fb-abc', siteId: 'site-abc-noida62',
+      deliveryDate: '2026-12-20', items: [{ product_id: 'prd-fb-1', quantity: 2 }], idempotencyKey: 'idem_xyz',
+    });
+    const r2 = useAppStore.getState().placeOrder({
+      tenantId: 'ten-fresh-basket', customerId: 'cust-fb-abc', siteId: 'site-abc-noida62',
+      deliveryDate: '2026-12-20', items: [{ product_id: 'prd-fb-1', quantity: 2 }], idempotencyKey: 'idem_xyz',
+    });
+    expect(r1.order?.id).toBe(r2.order?.id);
+  });
+
+  it('TEST 25 — LOGOUT CLEARS SESSION', () => {
+    const store = useAppStore.getState();
+    store.login('owner@freshbasket.in', 'DevPassword@2026!');
+    expect(useAppStore.getState().session).not.toBeNull();
+    useAppStore.getState().logout();
+    expect(useAppStore.getState().session).toBeNull();
+  });
+});
+

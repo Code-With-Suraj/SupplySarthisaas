@@ -1,0 +1,210 @@
+import React, { useMemo, useState } from 'react';
+import { FileDown, Truck } from 'lucide-react';
+import { Badge, Button, Card, Input, Label, Modal } from '@/components/ui/primitives';
+import { useAppStore } from '@/services/engine';
+import { Order } from '@/types/database';
+import { formatDateIN, formatINR, formatQty } from '@/utils/formatters';
+import { downloadChallanPDF } from '@/services/documents';
+import { toast } from 'sonner';
+
+export function DeliveriesPage() {
+  const { session, orders, deliveries, customers, sites, tenants, recordDelivery } = useAppStore();
+  const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
+  const tenant = tenants.find((t) => t.id === tenantId)!;
+
+  const [activeOrder, setActiveOrder] = useState<Order | null>(null);
+  const [qtyMap, setQtyMap] = useState<Record<string, string>>({});
+  const [receiverName, setReceiverName] = useState('');
+  const [showRates, setShowRates] = useState(false);
+
+  const pendingOrders = useMemo(
+    () => orders.filter((o) => o.tenant_id === tenantId && ['accepted', 'processing', 'partially_delivered'].includes(o.status)),
+    [orders, tenantId]
+  );
+
+  const tDeliveries = useMemo(() => deliveries.filter((d) => d.tenant_id === tenantId), [deliveries, tenantId]);
+
+  const openDeliverModal = (o: Order) => {
+    const init: Record<string, string> = {};
+    o.items.forEach((it) => {
+      init[it.id] = String(Math.max(0, it.ordered_qty - it.delivered_qty));
+    });
+    setQtyMap(init);
+    setReceiverName('');
+    setActiveOrder(o);
+  };
+
+  const handleRecordDelivery = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeOrder) return;
+    const res = recordDelivery({
+      tenantId,
+      orderId: activeOrder.id,
+      items: activeOrder.items.map((it) => ({
+        order_item_id: it.id,
+        delivered_qty: Number(qtyMap[it.id]) || 0,
+      })),
+      deliveryDate: new Date().toISOString().slice(0, 10),
+      receiverName,
+      generateChallan: true,
+      challanShowRates: showRates,
+      idempotencyKey: `del_${activeOrder.id}_${Date.now()}`,
+    });
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(`Delivery recorded & Challan ${res.delivery?.challan_number} generated`);
+    setActiveOrder(null);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-xl font-bold text-[#0F172A]">Delivery Management</h1>
+        <p className="text-xs text-[#64748B]">Record partial or full deliveries and generate delivery challans</p>
+      </div>
+
+      <Card className="overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[#E2E8F0] font-semibold text-sm">Orders Pending Delivery ({pendingOrders.length})</div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Order #</th>
+                <th className="px-4 py-3 font-semibold">Customer & Site</th>
+                <th className="px-4 py-3 font-semibold">Delivery Date</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 font-semibold text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0]">
+              {pendingOrders.slice(0, 20).map((o) => {
+                const cust = customers.find((c) => c.id === o.customer_id);
+                const site = sites.find((s) => s.id === o.site_id);
+                return (
+                  <tr key={o.id} className="hover:bg-[#F8FAFC]">
+                    <td className="px-4 py-3 font-mono font-medium">{o.order_number}</td>
+                    <td className="px-4 py-3">{cust?.business_name} • <span className="text-[#64748B]">{site?.site_name}</span></td>
+                    <td className="px-4 py-3">{formatDateIN(o.delivery_date)}</td>
+                    <td className="px-4 py-3"><Badge variant="info">{o.status.replace('_', ' ')}</Badge></td>
+                    <td className="px-4 py-3 text-right">
+                      <Button size="sm" onClick={() => openDeliverModal(o)}>
+                        <Truck className="w-3.5 h-3.5" /> Record Delivery
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card className="overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[#E2E8F0] font-semibold text-sm">Recent Deliveries ({tDeliveries.length})</div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Challan #</th>
+                <th className="px-4 py-3 font-semibold">Order Ref</th>
+                <th className="px-4 py-3 font-semibold">Customer</th>
+                <th className="px-4 py-3 font-semibold">Date</th>
+                <th className="px-4 py-3 font-semibold">Billing</th>
+                <th className="px-4 py-3 font-semibold text-right">Challan PDF</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0]">
+              {tDeliveries.slice(0, 25).map((d) => {
+                const cust = customers.find((c) => c.id === d.customer_id)!;
+                const site = sites.find((s) => s.id === d.site_id);
+                return (
+                  <tr key={d.id} className="hover:bg-[#F8FAFC]">
+                    <td className="px-4 py-3 font-mono font-medium">{d.challan_number ?? '—'}</td>
+                    <td className="px-4 py-3 font-mono">{d.order_number}</td>
+                    <td className="px-4 py-3">{cust?.business_name} ({site?.site_name})</td>
+                    <td className="px-4 py-3">{formatDateIN(d.delivery_date)}</td>
+                    <td className="px-4 py-3"><Badge variant={d.billing_status === 'billed' ? 'success' : 'warning'}>{d.billing_status}</Badge></td>
+                    <td className="px-4 py-3 text-right">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => downloadChallanPDF({ delivery: d, tenant, customer: cust, site, showRates: Boolean(d.challan_show_rates) })}
+                      >
+                        <FileDown className="w-3.5 h-3.5" /> PDF
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Modal open={Boolean(activeOrder)} onClose={() => setActiveOrder(null)} title={`Record Delivery — ${activeOrder?.order_number}`} maxWidth="max-w-2xl">
+        {activeOrder && (
+          <form onSubmit={handleRecordDelivery} className="space-y-4">
+            <div className="overflow-x-auto border border-[#E2E8F0] rounded-lg">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+                  <tr>
+                    <th className="px-3 py-2">Product</th>
+                    <th className="px-3 py-2 text-right">Ordered</th>
+                    <th className="px-3 py-2 text-right">Prev Del</th>
+                    <th className="px-3 py-2 text-right">Remaining</th>
+                    <th className="px-3 py-2 text-right">Deliver Now</th>
+                    <th className="px-3 py-2 text-right">Rate</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {activeOrder.items.map((it) => {
+                    const rem = Math.max(0, it.ordered_qty - it.delivered_qty);
+                    return (
+                      <tr key={it.id}>
+                        <td className="px-3 py-2 font-medium">{it.product_name_snapshot} ({it.unit_code})</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{formatQty(it.ordered_qty)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{formatQty(it.delivered_qty)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums font-semibold">{formatQty(rem)}</td>
+                        <td className="px-3 py-2 text-right">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            max={rem}
+                            value={qtyMap[it.id] ?? '0'}
+                            onChange={(e) => setQtyMap({ ...qtyMap, [it.id]: e.target.value })}
+                            className="w-20 h-7 px-2 text-right border border-[#E2E8F0] rounded text-xs tabular-nums"
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">{formatINR(it.unit_rate)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <Label>Receiver Name</Label>
+                <Input value={receiverName} onChange={(e) => setReceiverName(e.target.value)} placeholder="Site supervisor name" />
+              </div>
+              <div className="flex items-end pb-1">
+                <label className="flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={showRates} onChange={(e) => setShowRates(e.target.checked)} />
+                  Include rates on Delivery Challan
+                </label>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+              <Button type="button" variant="outline" onClick={() => setActiveOrder(null)}>Cancel</Button>
+              <Button type="submit">Confirm Delivery & Generate Challan</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+    </div>
+  );
+}
+

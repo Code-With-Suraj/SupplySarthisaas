@@ -1,0 +1,578 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import ExcelJS from 'exceljs';
+import { Download, Grid, List, Package, Plus, Search, Upload } from 'lucide-react';
+import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { useAppStore } from '@/services/engine';
+import { sbUploadProductImage } from '@/services/supabaseSync';
+import { Product, UnitCode } from '@/types/database';
+import { formatINR } from '@/utils/formatters';
+import { exportToExcel } from '@/services/documents';
+import { toast } from 'sonner';
+
+const UNITS: UnitCode[] = ['KG', 'GM', 'PCS', 'BOX', 'PACKET', 'LTR', 'BAG', 'DOZEN', 'CRATE', 'BOTTLE'];
+
+export function ProductsPage() {
+  const { session, dataSource, products, categories, createCategory, upsertProduct, toggleProductArchive } = useAppStore();
+  const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [search, setSearch] = useState('');
+  const [catFilter, setCatFilter] = useState('all');
+  const [view, setView] = useState<'table' | 'grid'>('table');
+  const [showArchived, setShowArchived] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatDesc, setNewCatDesc] = useState('');
+  const [savingCat, setSavingCat] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [dupMode, setDupMode] = useState<'skip' | 'update' | 'reject'>('skip');
+  const [importRows, setImportRows] = useState<{ code: string; sku: string; name: string; unit: UnitCode; hsn: string; gst: number; price: number; status: string }[]>([]);
+  const [editing, setEditing] = useState<Product | null>(null);
+
+  const [form, setForm] = useState({
+    product_code: '',
+    sku: '',
+    name: '',
+    category_id: '',
+    unit_code: 'KG' as UnitCode,
+    hsn_sac_code: '',
+    gst_rate_pct: '0',
+    default_selling_price: '0',
+    min_order_qty: '1',
+    qty_increment: '1',
+    is_available: true,
+    primary_image_path: '',
+    image_url: '',
+  });
+
+  const tenantCats = categories.filter((c) => c.tenant_id === tenantId);
+  const filtered = useMemo(() => {
+    return products
+      .filter((p) => p.tenant_id === tenantId && (showArchived ? true : !p.is_archived))
+      .filter((p) => (catFilter === 'all' ? true : p.category_id === catFilter))
+      .filter((p) =>
+        `${p.name} ${p.product_code} ${p.sku}`.toLowerCase().includes(search.toLowerCase())
+      );
+  }, [products, tenantId, showArchived, catFilter, search]);
+
+  const openNew = () => {
+    setEditing(null);
+    setForm({
+      product_code: `PRD-${String(filtered.length + 1).padStart(3, '0')}`,
+      sku: '',
+      name: '',
+      category_id: tenantCats[0]?.id ?? '',
+      unit_code: 'KG',
+      hsn_sac_code: '0701',
+      gst_rate_pct: '0',
+      default_selling_price: '',
+      min_order_qty: '1',
+      qty_increment: '1',
+      is_available: true,
+      primary_image_path: '',
+      image_url: '',
+    });
+    setModalOpen(true);
+  };
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      openNew();
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openEdit = (p: Product) => {
+    setEditing(p);
+    setForm({
+      product_code: p.product_code,
+      sku: p.sku,
+      name: p.name,
+      category_id: p.category_id,
+      unit_code: p.unit_code,
+      hsn_sac_code: p.hsn_sac_code,
+      gst_rate_pct: String(p.gst_rate_pct),
+      default_selling_price: String(p.default_selling_price),
+      min_order_qty: String(p.min_order_qty),
+      qty_increment: String(p.qty_increment),
+      is_available: p.is_available,
+      primary_image_path: p.primary_image_path ?? '',
+      image_url: p.image_url ?? '',
+    });
+    setModalOpen(true);
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cat = tenantCats.find((c) => c.id === form.category_id);
+    upsertProduct(tenantId, {
+      id: editing?.id,
+      product_code: form.product_code,
+      sku: form.sku || form.product_code,
+      name: form.name,
+      category_id: form.category_id,
+      category_name: cat?.name,
+      unit_code: form.unit_code,
+      hsn_sac_code: form.hsn_sac_code,
+      gst_rate_pct: Number(form.gst_rate_pct) || 0,
+      default_selling_price: Number(form.default_selling_price) || 0,
+      min_order_qty: Number(form.min_order_qty) || 1,
+      qty_increment: Number(form.qty_increment) || 1,
+      is_available: form.is_available,
+      is_archived: editing?.is_archived ?? false,
+      primary_image_path: form.primary_image_path || undefined,
+      image_url: form.image_url || undefined,
+    });
+    toast.success(editing ? 'Product updated' : 'Product added');
+    setModalOpen(false);
+  };
+
+  const handleImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Image must be smaller than 5 MB.');
+      return;
+    }
+    if (dataSource === 'supabase') {
+      setUploadingImage(true);
+      try {
+        const uploaded = await sbUploadProductImage(tenantId, file);
+        setForm((prev) => ({
+          ...prev,
+          primary_image_path: uploaded.path,
+          image_url: uploaded.signedUrl,
+        }));
+        toast.success('Image uploaded to Supabase Storage!');
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to upload image.');
+      } finally {
+        setUploadingImage(false);
+      }
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setForm((prev) => ({ ...prev, image_url: String(reader.result) }));
+    reader.readAsDataURL(file);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-[#0F172A]">Product Catalogue</h1>
+          <p className="text-xs text-[#64748B]">{filtered.length} products • Fractional quantities & HSN/GST configured</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              exportToExcel({
+                filename: 'SupplySarthi-Products',
+                sheetName: 'Products',
+                headers: ['Code', 'SKU', 'Name', 'Unit', 'HSN', 'GST%', 'Default Price'],
+                rows: filtered.map((p) => [p.product_code, p.sku, p.name, p.unit_code, p.hsn_sac_code, p.gst_rate_pct, p.default_selling_price]),
+              })
+            }
+          >
+            <Download className="w-3.5 h-3.5" /> Export Excel
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setImportRows([]);
+              setImportOpen(true);
+            }}
+          >
+            <Upload className="w-3.5 h-3.5" /> Import Excel
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              exportToExcel({
+                filename: 'Product-Import-Template',
+                sheetName: 'Template',
+                headers: ['Product Code', 'SKU', 'Product Name', 'Unit', 'HSN/SAC', 'GST Rate %', 'Default Selling Price'],
+                rows: [['PRD-100', 'SKU-100', 'Sample Tomato', 'KG', '0702', 0, 40]],
+              })
+            }
+          >
+            <Download className="w-3.5 h-3.5" /> Sample Template
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setNewCatName('');
+              setNewCatDesc('');
+              setCatModalOpen(true);
+            }}
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Category
+          </Button>
+          <Button size="sm" onClick={openNew}>
+            <Plus className="w-3.5 h-3.5" /> Add Product
+          </Button>
+        </div>
+      </div>
+
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 flex-1">
+            <div className="relative w-full sm:w-64">
+              <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search product or SKU..." className="pl-9" />
+            </div>
+            <Select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="w-44">
+              <option value="all">All Categories</option>
+              {tenantCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+            <label className="inline-flex items-center gap-1.5 text-xs text-[#64748B]">
+              <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+              Show Archived
+            </label>
+          </div>
+          <div className="inline-flex border border-[#E2E8F0] rounded-lg p-0.5">
+            <button onClick={() => setView('table')} className={`p-1.5 rounded ${view === 'table' ? 'bg-[#15803D] text-white' : 'text-[#64748B]'}`}><List className="w-4 h-4" /></button>
+            <button onClick={() => setView('grid')} className={`p-1.5 rounded ${view === 'grid' ? 'bg-[#15803D] text-white' : 'text-[#64748B]'}`}><Grid className="w-4 h-4" /></button>
+          </div>
+        </div>
+      </Card>
+
+      {view === 'table' ? (
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Code</th>
+                  <th className="px-4 py-3 font-semibold">Product Name</th>
+                  <th className="px-4 py-3 font-semibold">Category</th>
+                  <th className="px-4 py-3 font-semibold">Unit</th>
+                  <th className="px-4 py-3 font-semibold">HSN / GST</th>
+                  <th className="px-4 py-3 font-semibold text-right">Default Rate</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {filtered.map((p) => (
+                  <tr key={p.id} className="hover:bg-[#F8FAFC]">
+                    <td className="px-4 py-3 font-mono text-[11px]">{p.product_code}</td>
+                    <td className="px-4 py-3 font-medium text-[#0F172A] flex items-center gap-2">
+                      {p.image_url ? (
+                        <img src={p.image_url} alt={p.name} className="w-7 h-7 rounded object-cover border border-[#E2E8F0]" />
+                      ) : (
+                        <div className="w-7 h-7 rounded bg-emerald-50 text-[#15803D] flex items-center justify-center"><Package className="w-3.5 h-3.5" /></div>
+                      )}
+                      {p.name}
+                    </td>
+                    <td className="px-4 py-3 text-[#64748B]">{p.category_name ?? '—'}</td>
+                    <td className="px-4 py-3">{p.unit_code}</td>
+                    <td className="px-4 py-3">{p.hsn_sac_code || '—'} ({p.gst_rate_pct}%)</td>
+                    <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatINR(p.default_selling_price)}</td>
+                    <td className="px-4 py-3">
+                      <Badge variant={p.is_archived ? 'neutral' : p.is_available ? 'success' : 'warning'}>
+                        {p.is_archived ? 'Archived' : p.is_available ? 'Available' : 'Out of Stock'}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 text-right space-x-2">
+                      <button onClick={() => openEdit(p)} className="text-[#15803D] font-medium hover:underline">Edit</button>
+                      <button
+                        onClick={() => toggleProductArchive(tenantId, p.id, !p.is_archived)}
+                        className="text-[#64748B] hover:text-[#DC2626]"
+                      >
+                        {p.is_archived ? 'Restore' : 'Archive'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {filtered.map((p) => (
+            <Card key={p.id} className="overflow-hidden flex flex-col justify-between">
+              <div>
+                <div className="relative h-36 w-full bg-[#F1F5F9] flex items-center justify-center overflow-hidden">
+                  {p.image_url ? (
+                    <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="flex flex-col items-center gap-1 text-[#94A3B8]">
+                      <Package className="w-8 h-8" />
+                      <span className="text-[10px]">No image</span>
+                    </div>
+                  )}
+                  <div className="absolute top-2 right-2">
+                    <Badge variant={p.is_available ? 'success' : 'warning'}>{p.is_available ? 'Available' : 'Paused'}</Badge>
+                  </div>
+                </div>
+                <div className="p-4 pb-0">
+                  <span className="text-[11px] font-mono text-[#64748B]">{p.product_code}</span>
+                  <h4 className="text-sm font-semibold text-[#0F172A] mt-0.5 line-clamp-1">{p.name}</h4>
+                  <p className="text-xs text-[#64748B] mt-0.5">{p.category_name || 'Uncategorized'} • {p.unit_code}</p>
+                </div>
+              </div>
+              <div className="p-4 pt-3 mt-3 border-t border-[#E2E8F0] flex items-center justify-between">
+                <span className="text-base font-bold tabular-nums text-[#15803D]">{formatINR(p.default_selling_price)}</span>
+                <Button variant="outline" size="sm" onClick={() => openEdit(p)}>Edit</Button>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Product' : 'Add Product'}>
+        <form onSubmit={handleSave} className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>Product Code</Label><Input required value={form.product_code} onChange={(e) => setForm({ ...form, product_code: e.target.value })} /></div>
+            <div><Label>SKU</Label><Input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} /></div>
+          </div>
+          <div><Label>Product Name</Label><Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Potato (Agra)" /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <div className="flex items-center justify-between">
+                <Label>Category</Label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewCatName('');
+                    setNewCatDesc('');
+                    setCatModalOpen(true);
+                  }}
+                  className="text-[11px] font-medium text-[#15803D] hover:underline mb-1"
+                >
+                  + Add Category
+                </button>
+              </div>
+              <Select value={form.category_id} onChange={(e) => setForm({ ...form, category_id: e.target.value })}>
+                <option value="">{tenantCats.length ? 'Select Category' : 'No categories yet — click + Add'}</option>
+                {tenantCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            </div>
+            <div>
+              <Label>Unit</Label>
+              <Select value={form.unit_code} onChange={(e) => setForm({ ...form, unit_code: e.target.value as UnitCode })}>
+                {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+              </Select>
+              <p className="text-[10px] text-[#94A3B8] mt-1">10 standard B2B units pre-configured</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div><Label>Default Price (₹)</Label><Input type="number" step="0.01" required value={form.default_selling_price} onChange={(e) => setForm({ ...form, default_selling_price: e.target.value })} /></div>
+            <div><Label>HSN/SAC</Label><Input value={form.hsn_sac_code} onChange={(e) => setForm({ ...form, hsn_sac_code: e.target.value })} /></div>
+            <div><Label>GST Rate (%)</Label><Input type="number" step="0.01" value={form.gst_rate_pct} onChange={(e) => setForm({ ...form, gst_rate_pct: e.target.value })} /></div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>Min Order Qty</Label><Input type="number" step="0.1" value={form.min_order_qty} onChange={(e) => setForm({ ...form, min_order_qty: e.target.value })} /></div>
+            <div><Label>Qty Increment</Label><Input type="number" step="0.1" value={form.qty_increment} onChange={(e) => setForm({ ...form, qty_increment: e.target.value })} /></div>
+          </div>
+          <div>
+            <Label>Product Image (File or Camera)</Label>
+            <div className="flex items-center gap-3">
+              {form.image_url ? (
+                <img
+                  src={form.image_url}
+                  alt="Preview"
+                  className="w-12 h-12 rounded-lg object-cover border border-[#E2E8F0]"
+                />
+              ) : (
+                <div className="w-12 h-12 rounded-lg bg-[#F1F5F9] border border-[#E2E8F0] flex items-center justify-center text-[#94A3B8]">
+                  <Package className="w-5 h-5" />
+                </div>
+              )}
+              <div className="flex-1">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  capture="environment"
+                  disabled={uploadingImage}
+                  onChange={handleImageFile}
+                  className="text-xs"
+                />
+                {uploadingImage && (
+                  <p className="text-[11px] text-[#15803D] mt-1">Uploading to Supabase Storage...</p>
+                )}
+              </div>
+            </div>
+          </div>
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={form.is_available} onChange={(e) => setForm({ ...form, is_available: e.target.checked })} />
+            Available for Customer Ordering
+          </label>
+          <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+            <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={uploadingImage}>
+              {uploadingImage ? 'Uploading Image...' : editing ? 'Save Changes' : 'Create Product'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={catModalOpen} onClose={() => setCatModalOpen(false)} title="Add Product Category">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSavingCat(true);
+            const res = await createCategory(tenantId, newCatName, newCatDesc);
+            setSavingCat(false);
+            if (!res.ok || !res.category) {
+              toast.error(res.error ?? 'Failed to create category.');
+              return;
+            }
+            setForm((prev) => ({ ...prev, category_id: res.category!.id }));
+            toast.success(`Category "${res.category.name}" added`);
+            setCatModalOpen(false);
+          }}
+          className="space-y-3"
+        >
+          <div>
+            <Label>Category Name</Label>
+            <Input
+              required
+              value={newCatName}
+              onChange={(e) => setNewCatName(e.target.value)}
+              placeholder="e.g. Vegetables, Fruits, Dairy"
+            />
+          </div>
+          <div>
+            <Label>Description (Optional)</Label>
+            <Input
+              value={newCatDesc}
+              onChange={(e) => setNewCatDesc(e.target.value)}
+              placeholder="Short description"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+            <Button type="button" variant="outline" onClick={() => setCatModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={savingCat}>{savingCat ? 'Saving...' : 'Create Category'}</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Bulk Import Products (Excel)" maxWidth="max-w-2xl">
+        <div className="space-y-4 text-xs">
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <Label>Upload .xlsx File</Label>
+              <input
+                type="file"
+                accept=".xlsx"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  const buf = await f.arrayBuffer();
+                  const wb = new ExcelJS.Workbook();
+                  await wb.xlsx.load(buf);
+                  const ws = wb.worksheets[0];
+                  const parsed: typeof importRows = [];
+                  ws?.eachRow((row, idx) => {
+                    if (idx === 1) return;
+                    const code = String(row.getCell(1).value ?? '').trim();
+                    const sku = String(row.getCell(2).value ?? code).trim();
+                    const name = String(row.getCell(3).value ?? '').trim();
+                    const unitRaw = String(row.getCell(4).value ?? 'KG').trim().toUpperCase();
+                    const unit = UNITS.includes(unitRaw as UnitCode) ? (unitRaw as UnitCode) : 'KG';
+                    const hsn = String(row.getCell(5).value ?? '').trim();
+                    const gst = Number(row.getCell(6).value ?? 0);
+                    const price = Number(row.getCell(7).value ?? 0);
+                    const isDup = products.some((p) => p.tenant_id === tenantId && p.product_code === code);
+                    parsed.push({
+                      code,
+                      sku,
+                      name,
+                      unit,
+                      hsn,
+                      gst,
+                      price,
+                      status: !code || !name ? 'invalid' : isDup ? 'duplicate' : 'ready',
+                    });
+                  });
+                  setImportRows(parsed);
+                }}
+              />
+            </div>
+            <div>
+              <Label>Duplicate Handling</Label>
+              <Select value={dupMode} onChange={(e) => setDupMode(e.target.value as 'skip' | 'update' | 'reject')}>
+                <option value="skip">Skip Duplicates</option>
+                <option value="update">Update Existing</option>
+                <option value="reject">Reject Import if Duplicates</option>
+              </Select>
+            </div>
+          </div>
+
+          {importRows.length > 0 && (
+            <div className="border border-[#E2E8F0] rounded-lg max-h-56 overflow-y-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0]">
+                  <tr><th className="px-3 py-2">Code</th><th className="px-3 py-2">Name</th><th className="px-3 py-2">Unit</th><th className="px-3 py-2 text-right">Price</th><th className="px-3 py-2">Validation</th></tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {importRows.map((r, i) => (
+                    <tr key={i}>
+                      <td className="px-3 py-1.5 font-mono">{r.code}</td>
+                      <td className="px-3 py-1.5">{r.name}</td>
+                      <td className="px-3 py-1.5">{r.unit}</td>
+                      <td className="px-3 py-1.5 text-right">{formatINR(r.price)}</td>
+                      <td className="px-3 py-1.5"><Badge variant={r.status === 'ready' ? 'success' : r.status === 'duplicate' ? 'warning' : 'danger'}>{r.status}</Badge></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+            <Button variant="outline" onClick={() => setImportOpen(false)}>Cancel</Button>
+            <Button
+              disabled={!importRows.length}
+              onClick={() => {
+                if (dupMode === 'reject' && importRows.some((r) => r.status === 'duplicate')) {
+                  toast.error('Import rejected due to duplicate product codes.');
+                  return;
+                }
+                let imported = 0;
+                for (const r of importRows) {
+                  if (r.status === 'invalid') continue;
+                  const existing = products.find((p) => p.tenant_id === tenantId && p.product_code === r.code);
+                  if (existing && dupMode === 'skip') continue;
+                  upsertProduct(tenantId, {
+                    id: existing?.id,
+                    product_code: r.code,
+                    sku: r.sku,
+                    name: r.name,
+                    category_id: tenantCats[0]?.id ?? '',
+                    category_name: tenantCats[0]?.name,
+                    unit_code: r.unit,
+                    hsn_sac_code: r.hsn,
+                    gst_rate_pct: r.gst,
+                    default_selling_price: r.price,
+                    min_order_qty: 1,
+                    qty_increment: 1,
+                    is_available: true,
+                    is_archived: false,
+                  });
+                  imported++;
+                }
+                toast.success(`Imported ${imported} products`);
+                setImportOpen(false);
+              }}
+            >
+              Confirm Import
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+

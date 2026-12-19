@@ -1,0 +1,250 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  BarChart3,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  CreditCard,
+  IndianRupee,
+  MessageSquareWarning,
+  Plus,
+  Receipt,
+  Truck,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { Card, CardHeader, StatCard, Badge, Button } from '@/components/ui/primitives';
+import { useAppStore } from '@/services/engine';
+import { computeAgeingBuckets } from '@/services/businessRules';
+import { formatDateIN, formatINR } from '@/utils/formatters';
+
+export function SupplierDashboardPage() {
+  const [range, setRange] = useState<'today' | '7d' | '30d'>('30d');
+  const { session, orders, deliveries, invoices, payments, customers, issues, subscriptions } = useAppStore();
+  const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
+
+  const tOrders = useMemo(() => orders.filter((o) => o.tenant_id === tenantId), [orders, tenantId]);
+  const tDeliveries = useMemo(() => deliveries.filter((d) => d.tenant_id === tenantId), [deliveries, tenantId]);
+  const tInvoices = useMemo(() => invoices.filter((i) => i.tenant_id === tenantId), [invoices, tenantId]);
+  const tPayments = useMemo(() => payments.filter((p) => p.tenant_id === tenantId && p.status === 'posted'), [payments, tenantId]);
+  const tCustomers = useMemo(() => customers.filter((c) => c.tenant_id === tenantId), [customers, tenantId]);
+  const tIssues = useMemo(() => issues.filter((i) => i.tenant_id === tenantId), [issues, tenantId]);
+  const sub = subscriptions.find((s) => s.tenant_id === tenantId);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const todaysOrders = tOrders.filter((o) => o.order_date === today).length;
+  const pendingOrders = tOrders.filter((o) => o.status === 'pending').length;
+  const acceptedOrders = tOrders.filter((o) => o.status === 'accepted').length;
+  const pendingDeliveries = tOrders.filter((o) => ['accepted', 'processing', 'partially_delivered'].includes(o.status)).length;
+  const todaysDeliveredVal = tDeliveries
+    .filter((d) => d.delivery_date === today)
+    .reduce((s, d) => s + d.items.reduce((a, it) => a + it.delivered_qty * it.billing_rate, 0), 0);
+  const todaysInvoiced = tInvoices.filter((i) => i.invoice_date === today).reduce((s, i) => s + i.grand_total, 0);
+  const monthlyInvoiced = tInvoices.reduce((s, i) => s + i.grand_total, 0);
+  const totalOutstanding = tInvoices.reduce((s, i) => s + i.outstanding_amount, 0);
+  const ageing = computeAgeingBuckets(tInvoices);
+  const overdueAmount = ageing.days1to30 + ageing.days31to60 + ageing.days61to90 + ageing.above90;
+  const todaysCollections = tPayments.filter((p) => p.payment_date === today).reduce((s, p) => s + p.amount, 0);
+  const openComplaints = tIssues.filter((i) => ['open', 'under_review', 'information_required'].includes(i.status)).length;
+
+  // Trend chart data from actual invoices/orders
+  const salesTrend = useMemo(() => {
+    const map = new Map<string, { date: string; sales: number; collections: number }>();
+    tInvoices.forEach((inv) => {
+      const cur = map.get(inv.invoice_date) ?? { date: inv.invoice_date, sales: 0, collections: 0 };
+      cur.sales += inv.grand_total;
+      map.set(inv.invoice_date, cur);
+    });
+    tPayments.forEach((p) => {
+      const cur = map.get(p.payment_date) ?? { date: p.payment_date, sales: 0, collections: 0 };
+      cur.collections += p.amount;
+      map.set(p.payment_date, cur);
+    });
+    return Array.from(map.values())
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(range === 'today' ? -1 : range === '7d' ? -7 : -14);
+  }, [tInvoices, tPayments, range]);
+
+  const topProducts = useMemo(() => {
+    const map = new Map<string, number>();
+    tOrders.forEach((o) => o.items.forEach((it) => map.set(it.product_name_snapshot, (map.get(it.product_name_snapshot) ?? 0) + it.line_total)));
+    return Array.from(map.entries())
+      .map(([name, value]) => ({ name: name.slice(0, 14), value: Math.round(value) }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 5);
+  }, [tOrders]);
+
+  const orderDist = [
+    { name: 'Pending', value: pendingOrders, color: '#D97706' },
+    { name: 'Accepted', value: acceptedOrders, color: '#2563EB' },
+    { name: 'Delivered', value: tOrders.filter((o) => o.status === 'delivered').length, color: '#16A34A' },
+    { name: 'Partial', value: tOrders.filter((o) => o.status === 'partially_delivered').length, color: '#0EA5E9' },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-[#0F172A]">Supplier Dashboard</h1>
+          <p className="text-xs text-[#64748B]">Real-time distribution, billing, and collections overview</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex bg-white border border-[#E2E8F0] rounded-lg p-0.5">
+            {(['today', '7d', '30d'] as const).map((r) => (
+              <button
+                key={r}
+                onClick={() => setRange(r)}
+                className={`px-3 py-1 text-xs font-medium rounded-md ${range === r ? 'bg-[#15803D] text-white' : 'text-[#64748B]'}`}
+              >
+                {r === 'today' ? 'Today' : r === '7d' ? '7 Days' : '30 Days'}
+              </button>
+            ))}
+          </div>
+          <Link to="/app/demand"><Button variant="outline" size="sm"><BarChart3 className="w-3.5 h-3.5" /> View Demand</Button></Link>
+          <Link to="/app/invoices?new=1"><Button size="sm"><Plus className="w-3.5 h-3.5" /> Generate Invoice</Button></Link>
+        </div>
+      </div>
+
+      {sub && sub.status === 'trial' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-xs">
+          <div className="flex items-center gap-2 text-amber-900">
+            <AlertTriangle className="w-4 h-4 text-[#D97706]" />
+            <span>You are on the 14-day Free Trial (ends {formatDateIN(sub.trial_ends_at)}).</span>
+          </div>
+          <Link to="/app/subscription" className="font-semibold text-[#15803D] hover:underline">Upgrade Plan →</Link>
+        </div>
+      )}
+
+      {/* KPI Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
+        <StatCard label="Today's Orders" value={todaysOrders} icon={<ClipboardList className="w-4 h-4" />} />
+        <StatCard label="Pending Orders" value={pendingOrders} tone="warning" icon={<Clock className="w-4 h-4" />} />
+        <StatCard label="Accepted Orders" value={acceptedOrders} tone="info" icon={<CheckCircle2 className="w-4 h-4" />} />
+        <StatCard label="Pending Deliveries" value={pendingDeliveries} tone="warning" icon={<Truck className="w-4 h-4" />} />
+        <StatCard label="Today's Delivered" value={formatINR(todaysDeliveredVal)} icon={<Truck className="w-4 h-4" />} />
+        <StatCard label="Today's Invoiced" value={formatINR(todaysInvoiced)} icon={<Receipt className="w-4 h-4" />} />
+        <StatCard label="Monthly Invoiced" value={formatINR(monthlyInvoiced)} tone="success" icon={<IndianRupee className="w-4 h-4" />} />
+        <StatCard label="Active Customers" value={`${tCustomers.filter((c) => c.status === 'active').length} / ${tCustomers.length}`} icon={<Users className="w-4 h-4" />} />
+        <StatCard label="Total Outstanding" value={formatINR(totalOutstanding)} tone="warning" icon={<CreditCard className="w-4 h-4" />} />
+        <StatCard label="Overdue Amount" value={formatINR(overdueAmount)} tone="danger" icon={<AlertTriangle className="w-4 h-4" />} />
+        <StatCard label="Today's Collections" value={formatINR(todaysCollections)} tone="success" icon={<Wallet className="w-4 h-4" />} />
+        <StatCard label="Open Complaints" value={openComplaints} tone={openComplaints > 0 ? 'danger' : 'default'} icon={<MessageSquareWarning className="w-4 h-4" />} />
+      </div>
+
+      {/* Quick Actions */}
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-[#64748B] mr-2">Quick Actions:</span>
+          {[
+            { to: '/app/orders?new=1', label: 'New Order' },
+            { to: '/app/customers?new=1', label: 'Add Customer' },
+            { to: '/app/products?new=1', label: 'Add Product' },
+            { to: '/app/pricing', label: 'Update Rates' },
+            { to: '/app/demand', label: 'Procurement Demand' },
+            { to: '/app/deliveries', label: 'Record Delivery' },
+            { to: '/app/invoices', label: 'Generate Invoice' },
+            { to: '/app/payments', label: 'Record Payment' },
+          ].map((qa) => (
+            <Link key={qa.to} to={qa.to} className="px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-medium text-[#0F172A] hover:border-[#15803D] hover:text-[#15803D]">
+              {qa.label}
+            </Link>
+          ))}
+        </div>
+      </Card>
+
+      {/* Charts */}
+      <div className="grid lg:grid-cols-3 gap-5">
+        <Card className="lg:col-span-2">
+          <CardHeader title="Sales & Collection Trend" subtitle="Invoiced sales vs received payments" />
+          <div className="p-4 h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={salesTrend}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 11 }} />
+                <Tooltip formatter={(v: number) => formatINR(v)} />
+                <Area type="monotone" dataKey="sales" stroke="#15803D" fill="#22C55E" fillOpacity={0.18} name="Invoiced Sales" />
+                <Area type="monotone" dataKey="collections" stroke="#2563EB" fill="#2563EB" fillOpacity={0.1} name="Collections" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader title="Order Status Distribution" subtitle="Current pipeline" />
+          <div className="p-4 h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={orderDist} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={48} outerRadius={78} paddingAngle={3}>
+                  {orderDist.map((d) => <Cell key={d.name} fill={d.color} />)}
+                </Pie>
+                <Tooltip />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-5">
+        <Card>
+          <CardHeader title="Top Selling Products" subtitle="By order value" />
+          <div className="p-4 h-60">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={topProducts} layout="vertical">
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                <XAxis type="number" tick={{ fontSize: 11 }} />
+                <YAxis dataKey="name" type="category" width={100} tick={{ fontSize: 11 }} />
+                <Tooltip formatter={(v: number) => formatINR(v)} />
+                <Bar dataKey="value" fill="#15803D" radius={[0, 6, 6, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Recent Orders"
+            subtitle="Latest customer orders"
+            action={<Link to="/app/orders" className="text-xs font-medium text-[#15803D] inline-flex items-center gap-1">View all <ArrowUpRight className="w-3.5 h-3.5" /></Link>}
+          />
+          <div className="divide-y divide-[#E2E8F0]">
+            {tOrders.slice(0, 6).map((o) => {
+              const c = tCustomers.find((x) => x.id === o.customer_id);
+              return (
+                <div key={o.id} className="px-5 py-3 flex items-center justify-between text-xs">
+                  <div>
+                    <p className="font-semibold text-[#0F172A]">{o.order_number} • {c?.business_name}</p>
+                    <p className="text-[#64748B]">{formatDateIN(o.order_date)} • {o.items.length} items</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-semibold tabular-nums">{formatINR(o.total_amount)}</p>
+                    <Badge variant={o.status === 'delivered' ? 'success' : o.status === 'pending' ? 'warning' : 'info'}>
+                      {o.status.replace('_', ' ')}
+                    </Badge>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}

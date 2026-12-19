@@ -1,0 +1,983 @@
+import React, { useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  BookOpen,
+  Building2,
+  ClipboardList,
+  CreditCard,
+  Download,
+  FileDown,
+  FileText,
+  MapPin,
+  MessageSquareWarning,
+  Minus,
+  Package,
+  Plus,
+  RotateCcw,
+  Search,
+  ShoppingCart,
+  Truck,
+} from 'lucide-react';
+import { Badge, Button, Card, Input, Label, Modal, Select, StatCard } from '@/components/ui/primitives';
+import { useAppStore } from '@/services/engine';
+import {
+  calculateCreditSummary,
+  calculateGSTLine,
+  computeLedgerWithRunningBalance,
+  resolveEffectiveDiscountPct,
+  resolveEffectivePrice,
+} from '@/services/businessRules';
+import { formatDateIN, formatINR } from '@/utils/formatters';
+import {
+  downloadChallanPDF,
+  downloadInvoicePDF,
+  downloadLedgerStatementPDF,
+  exportToExcel,
+} from '@/services/documents';
+import { Issue, Order } from '@/types/database';
+import { toast } from 'sonner';
+
+function useBuyerContext() {
+  const store = useAppStore();
+  const buyerOrgId = store.session?.account.buyerOrgId;
+  const allowedSiteIds = store.session?.account.allowedSiteIds;
+  const connected = store.customers.filter((c) => c.buyer_org_id === buyerOrgId);
+  const activeTenantId = store.session?.activeBuyerSupplierTenantId ?? connected[0]?.tenant_id ?? '';
+  const activeSupplier = store.tenants.find((t) => t.id === activeTenantId);
+  const activeCustomer = connected.find((c) => c.tenant_id === activeTenantId);
+  const allSites = store.sites.filter((s) => s.tenant_id === activeTenantId && s.customer_id === activeCustomer?.id);
+  const availableSites = allowedSiteIds ? allSites.filter((s) => allowedSiteIds.includes(s.id)) : allSites;
+
+  const cartKey = activeCustomer ? store.getCartKey(activeTenantId, activeCustomer.id) : '';
+  const cart = cartKey ? store.carts[cartKey] : undefined;
+  const selectedSiteId = cart?.site_id || availableSites[0]?.id || '';
+
+  return {
+    ...store,
+    connected,
+    activeTenantId,
+    activeSupplier,
+    activeCustomer,
+    availableSites,
+    cart,
+    selectedSiteId,
+  };
+}
+
+export function BuyerHomePage() {
+  const navigate = useNavigate();
+  const {
+    connected,
+    tenants,
+    activeTenantId,
+    activeSupplier,
+    activeCustomer,
+    availableSites,
+    selectedSiteId,
+    orders,
+    ledgerEntries,
+    products,
+    customerPrices,
+    sitePrices,
+    switchBuyerSupplier,
+    updateCartMeta,
+    setCartItems,
+  } = useBuyerContext();
+
+  if (!activeCustomer || !activeSupplier) {
+    return <Card className="p-8 text-center text-sm text-[#64748B]">No supplier connections found.</Card>;
+  }
+
+  const credit = calculateCreditSummary({
+    creditLimit: activeCustomer.credit_limit,
+    creditLimitEnabled: activeCustomer.credit_limit_enabled,
+    ledgerEntries: ledgerEntries.filter((l) => l.tenant_id === activeTenantId),
+    orders: orders.filter((o) => o.tenant_id === activeTenantId),
+    customerId: activeCustomer.id,
+  });
+
+  const myOrders = orders.filter((o) => o.tenant_id === activeTenantId && o.customer_id === activeCustomer.id);
+  const pendingOrders = myOrders.filter((o) => ['pending', 'accepted', 'processing'].includes(o.status)).length;
+  const frequentProducts = products.filter((p) => p.tenant_id === activeTenantId && !p.is_archived).slice(0, 6);
+
+  const handleRepeatLastOrder = () => {
+    const last = myOrders[0];
+    if (!last) {
+      toast.info('No previous order to repeat.');
+      return;
+    }
+    setCartItems(
+      activeTenantId,
+      activeCustomer.id,
+      selectedSiteId,
+      last.items.map((it) => ({ product_id: it.product_id, quantity: it.ordered_qty }))
+    );
+    toast.success(`Loaded items from ${last.order_number} into cart`);
+    navigate('/buyer/cart');
+  };
+
+  return (
+    <div className="space-y-5">
+      <Card className="p-4 sm:p-5 bg-gradient-to-r from-[#14532D] to-[#15803D] text-white border-0">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-xs text-emerald-100">Welcome, {activeCustomer.business_name}</p>
+            <h1 className="text-xl font-bold mt-0.5">{activeSupplier.name}</h1>
+            <p className="text-xs text-emerald-100 mt-1">{activeSupplier.business_type} • {activeSupplier.city}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Select
+              aria-label="Switch Supplier"
+              value={activeTenantId}
+              onChange={(e) => switchBuyerSupplier(e.target.value)}
+              className="w-48 text-[#0F172A] h-9 text-xs"
+            >
+              {connected.map((c) => (
+                <option key={c.tenant_id} value={c.tenant_id}>
+                  {tenants.find((t) => t.id === c.tenant_id)?.name}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label="Select Delivery Site"
+              value={selectedSiteId}
+              onChange={(e) => updateCartMeta(activeTenantId, activeCustomer.id, { site_id: e.target.value })}
+              className="w-48 text-[#0F172A] h-9 text-xs"
+            >
+              {availableSites.map((s) => (
+                <option key={s.id} value={s.id}>{s.site_name}</option>
+              ))}
+            </Select>
+          </div>
+        </div>
+      </Card>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <StatCard label="Available Credit" value={formatINR(credit.available)} tone="success" icon={<CreditCard className="w-4 h-4" />} />
+        <StatCard label="Outstanding Balance" value={formatINR(credit.outstanding)} tone="warning" />
+        <StatCard label="Pending Orders" value={pendingOrders} tone="info" icon={<ClipboardList className="w-4 h-4" />} />
+        <StatCard label="Connected Suppliers" value={connected.length} icon={<Building2 className="w-4 h-4" />} />
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Link to="/buyer/products"><Button><Package className="w-4 h-4" /> Browse Catalogue</Button></Link>
+        <Button variant="outline" onClick={handleRepeatLastOrder}><RotateCcw className="w-4 h-4" /> Repeat Last Order</Button>
+        <Link to="/buyer/orders?tab=challans"><Button variant="outline"><Truck className="w-4 h-4" /> Challans</Button></Link>
+        <Link to="/buyer/orders?tab=invoices"><Button variant="outline"><FileText className="w-4 h-4" /> Invoices</Button></Link>
+        <Link to="/buyer/orders?tab=ledger"><Button variant="outline"><BookOpen className="w-4 h-4" /> Ledger</Button></Link>
+      </div>
+
+      <div>
+        <h2 className="text-sm font-bold text-[#0F172A] mb-3">Frequently Ordered Products ({availableSites.find((s) => s.id === selectedSiteId)?.site_name})</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {frequentProducts.map((p) => {
+            const { rate, source } = resolveEffectivePrice({
+              product: p,
+              customerId: activeCustomer.id,
+              siteId: selectedSiteId,
+              customerPrices,
+              sitePrices,
+            });
+            return (
+              <Card key={p.id} className="p-3 flex flex-col justify-between">
+                <div>
+                  <p className="text-xs font-semibold text-[#0F172A] line-clamp-2">{p.name}</p>
+                  <p className="text-[11px] text-[#64748B] mt-0.5">{p.unit_code}</p>
+                </div>
+                <div className="mt-3">
+                  <p className="text-sm font-bold text-[#15803D] tabular-nums">{formatINR(rate)}</p>
+                  {source !== 'default' && <span className="text-[10px] text-[#15803D] capitalize">{source} rate</span>}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function BuyerCataloguePage() {
+  const {
+    activeTenantId,
+    activeCustomer,
+    availableSites,
+    selectedSiteId,
+    products,
+    categories,
+    customerPrices,
+    sitePrices,
+    cart,
+    updateCartItem,
+    updateCartMeta,
+  } = useBuyerContext();
+
+  const [search, setSearch] = useState('');
+  const [catId, setCatId] = useState('all');
+
+  const tCats = categories.filter((c) => c.tenant_id === activeTenantId);
+  const tProds = useMemo(
+    () =>
+      products
+        .filter((p) => p.tenant_id === activeTenantId && !p.is_archived && p.is_available)
+        .filter((p) => (catId === 'all' ? true : p.category_id === catId))
+        .filter((p) => `${p.name} ${p.product_code}`.toLowerCase().includes(search.toLowerCase())),
+    [products, activeTenantId, catId, search]
+  );
+
+  if (!activeCustomer) return null;
+
+  const getQty = (pid: string) => cart?.items.find((i) => i.product_id === pid)?.quantity ?? 0;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-bold text-[#0F172A]">Quick Order Catalogue</h1>
+          <p className="text-xs text-[#64748B]">Enter quantities directly for rapid multi-item ordering</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <MapPin className="w-4 h-4 text-[#15803D]" />
+          <Select
+            aria-label="Delivery Site"
+            value={selectedSiteId}
+            onChange={(e) => updateCartMeta(activeTenantId, activeCustomer.id, { site_id: e.target.value })}
+            className="w-48 text-xs"
+          >
+            {availableSites.map((s) => <option key={s.id} value={s.id}>{s.site_name}</option>)}
+          </Select>
+        </div>
+      </div>
+
+      <Card className="p-3 flex flex-wrap gap-2">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products..." className="pl-9" />
+        </div>
+        <Select value={catId} onChange={(e) => setCatId(e.target.value)} className="w-44">
+          <option value="all">All Categories</option>
+          {tCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+      </Card>
+
+      <Card className="overflow-hidden">
+        <div className="divide-y divide-[#E2E8F0]">
+          {tProds.map((p) => {
+            const { rate, source } = resolveEffectivePrice({
+              product: p,
+              customerId: activeCustomer.id,
+              siteId: selectedSiteId,
+              customerPrices,
+              sitePrices,
+            });
+            const qty = getQty(p.id);
+            return (
+              <div key={p.id} className="p-3 sm:px-4 flex items-center justify-between gap-3 hover:bg-[#F8FAFC]">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#0F172A] truncate">{p.name}</p>
+                  <p className="text-xs text-[#64748B]">
+                    {p.unit_code} • <span className="font-bold text-[#15803D] tabular-nums">{formatINR(rate)}</span>
+                    {source !== 'default' && <Badge variant="default" className="ml-1.5 text-[10px]">{source} price</Badge>}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    aria-label={`Decrease ${p.name}`}
+                    onClick={() => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, p.id, Math.max(0, qty - p.qty_increment))}
+                    className="w-8 h-8 rounded-lg border border-[#E2E8F0] flex items-center justify-center hover:bg-[#F1F5F9]"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    aria-label={`Quantity for ${p.name}`}
+                    value={qty || ''}
+                    placeholder="0"
+                    onChange={(e) => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, p.id, Number(e.target.value) || 0)}
+                    className="w-16 h-8 text-center border border-[#E2E8F0] rounded-lg text-xs font-semibold tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Increase ${p.name}`}
+                    onClick={() => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, p.id, qty + p.qty_increment)}
+                    className="w-8 h-8 rounded-lg bg-[#15803D] text-white flex items-center justify-center hover:bg-[#14532D]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+export function BuyerCartPage() {
+  const navigate = useNavigate();
+  const {
+    activeTenantId,
+    activeSupplier,
+    activeCustomer,
+    availableSites,
+    selectedSiteId,
+    products,
+    customerPrices,
+    sitePrices,
+    orders,
+    ledgerEntries,
+    cart,
+    updateCartItem,
+    updateCartMeta,
+    clearCart,
+    placeOrder,
+  } = useBuyerContext();
+
+  if (!activeCustomer || !activeSupplier) return null;
+
+  const site = availableSites.find((s) => s.id === selectedSiteId);
+  const { discountPct } = resolveEffectiveDiscountPct({
+    customerDiscountPct: activeCustomer.default_discount_pct,
+    siteDiscountPct: site?.site_discount_pct,
+  });
+  const isInter = activeSupplier.state_code !== activeCustomer.state_code;
+
+  let subtotal = 0;
+  let discount = 0;
+  let tax = 0;
+  let total = 0;
+
+  const lines = (cart?.items ?? []).map((ci) => {
+    const prod = products.find((p) => p.id === ci.product_id)!;
+    const { rate } = resolveEffectivePrice({
+      product: prod,
+      customerId: activeCustomer.id,
+      siteId: selectedSiteId,
+      customerPrices,
+      sitePrices,
+    });
+    const calc = calculateGSTLine({
+      quantity: ci.quantity,
+      rate,
+      discountPct,
+      gstRatePct: prod.gst_rate_pct,
+      isInterState: isInter,
+      gstRegistered: activeSupplier.gst_registered,
+    });
+    subtotal += calc.grossAmount;
+    discount += calc.discountAmount;
+    tax += calc.taxAmount;
+    total += calc.lineTotal;
+    return { prod, quantity: ci.quantity, rate, lineTotal: calc.lineTotal };
+  });
+
+  const credit = calculateCreditSummary({
+    creditLimit: activeCustomer.credit_limit,
+    creditLimitEnabled: activeCustomer.credit_limit_enabled,
+    ledgerEntries: ledgerEntries.filter((l) => l.tenant_id === activeTenantId),
+    orders: orders.filter((o) => o.tenant_id === activeTenantId),
+    customerId: activeCustomer.id,
+  });
+
+  const handlePlaceOrder = () => {
+    const res = placeOrder({
+      tenantId: activeTenantId,
+      customerId: activeCustomer.id,
+      siteId: selectedSiteId,
+      deliveryDate: cart?.delivery_date || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+      items: lines.map((l) => ({ product_id: l.prod.id, quantity: l.quantity })),
+      remarks: cart?.remarks,
+      source: 'customer_portal',
+      idempotencyKey: `buyer_${activeTenantId}_${Date.now()}`,
+    });
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    clearCart(activeTenantId, activeCustomer.id);
+    toast.success(`Order ${res.order?.order_number} placed successfully!`);
+    navigate('/buyer/orders');
+  };
+
+  return (
+    <div className="space-y-5 max-w-4xl mx-auto">
+      <div>
+        <h1 className="text-lg font-bold text-[#0F172A]">Shopping Cart — {activeSupplier.name}</h1>
+        <p className="text-xs text-[#64748B]">Delivering to: {site?.site_name} • Independent supplier cart</p>
+      </div>
+
+      {lines.length === 0 ? (
+        <Card className="p-8 text-center space-y-3">
+          <ShoppingCart className="w-8 h-8 text-[#94A3B8] mx-auto" />
+          <p className="text-sm font-semibold">Your cart for {activeSupplier.name} is empty</p>
+          <Link to="/buyer/products"><Button size="sm">Browse Products</Button></Link>
+        </Card>
+      ) : (
+        <div className="grid lg:grid-cols-3 gap-5">
+          <Card className="lg:col-span-2 divide-y divide-[#E2E8F0]">
+            {lines.map(({ prod, quantity, rate, lineTotal }) => (
+              <div key={prod.id} className="p-4 flex items-center justify-between gap-3 text-xs">
+                <div>
+                  <p className="font-semibold text-[#0F172A]">{prod.name}</p>
+                  <p className="text-[#64748B]">{formatINR(rate)} / {prod.unit_code}</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={quantity}
+                    onChange={(e) => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, prod.id, Number(e.target.value) || 0)}
+                    className="w-16 h-8 text-center border border-[#E2E8F0] rounded-lg font-semibold"
+                  />
+                  <span className="font-bold tabular-nums w-20 text-right">{formatINR(lineTotal)}</span>
+                </div>
+              </div>
+            ))}
+          </Card>
+
+          <Card className="p-5 space-y-4 h-fit">
+            <h3 className="text-sm font-bold">Order Summary</h3>
+            <div className="space-y-1.5 text-xs">
+              <div className="flex justify-between"><span className="text-[#64748B]">Subtotal</span><span className="tabular-nums">{formatINR(subtotal)}</span></div>
+              <div className="flex justify-between"><span className="text-[#64748B]">Discount ({discountPct}%)</span><span className="tabular-nums text-[#16A34A]">-{formatINR(discount)}</span></div>
+              <div className="flex justify-between"><span className="text-[#64748B]">Estimated GST</span><span className="tabular-nums">{formatINR(tax)}</span></div>
+              <div className="flex justify-between pt-2 border-t border-[#E2E8F0] text-sm font-bold">
+                <span>Estimated Total</span><span className="tabular-nums text-[#15803D]">{formatINR(total)}</span>
+              </div>
+            </div>
+            <div className="p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11px]">
+              Available Credit: <strong className="text-[#15803D]">{formatINR(credit.available)}</strong>
+            </div>
+            <div>
+              <Label>Delivery Date</Label>
+              <Input
+                type="date"
+                value={cart?.delivery_date || new Date(Date.now() + 86400000).toISOString().slice(0, 10)}
+                onChange={(e) => updateCartMeta(activeTenantId, activeCustomer.id, { delivery_date: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label>Order Remarks</Label>
+              <Input
+                value={cart?.remarks || ''}
+                onChange={(e) => updateCartMeta(activeTenantId, activeCustomer.id, { remarks: e.target.value })}
+                placeholder="Morning 6 AM slot"
+              />
+            </div>
+            <Button className="w-full" onClick={handlePlaceOrder}>Place Order</Button>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type BuyerDocTab = 'orders' | 'challans' | 'invoices' | 'ledger';
+
+export function BuyerOrdersPage() {
+  const {
+    session,
+    activeTenantId,
+    activeSupplier,
+    activeCustomer,
+    availableSites,
+    sites,
+    orders,
+    deliveries,
+    invoices,
+    ledgerEntries,
+    businessSettings,
+    submitComplaint,
+  } = useBuyerContext();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const activeTab: BuyerDocTab =
+    rawTab === 'challans' || rawTab === 'invoices' || rawTab === 'ledger' ? rawTab : 'orders';
+
+  const setActiveTab = (tab: BuyerDocTab) => {
+    setSearchParams({ tab }, { replace: true });
+  };
+
+  const [complaintOrder, setComplaintOrder] = useState<Order | null>(null);
+  const [cat, setCat] = useState<Issue['category']>('damaged_product');
+  const [desc, setDesc] = useState('');
+  const [claimQty, setClaimQty] = useState('1');
+  const [evidence, setEvidence] = useState<string[]>([]);
+
+  const allowedSiteIds = session?.account.allowedSiteIds;
+  const isSiteScoped = Boolean(allowedSiteIds && allowedSiteIds.length > 0);
+  const allowedSiteSet = useMemo(
+    () => new Set(availableSites.map((s) => s.id)),
+    [availableSites]
+  );
+
+  const myOrders = useMemo(() => {
+    if (!activeCustomer) return [];
+    return orders.filter(
+      (o) =>
+        o.tenant_id === activeTenantId &&
+        o.customer_id === activeCustomer.id &&
+        (!isSiteScoped || allowedSiteSet.has(o.site_id))
+    );
+  }, [orders, activeTenantId, activeCustomer, isSiteScoped, allowedSiteSet]);
+
+  const myChallans = useMemo(() => {
+    if (!activeCustomer) return [];
+    return deliveries.filter(
+      (d) =>
+        d.tenant_id === activeTenantId &&
+        d.customer_id === activeCustomer.id &&
+        Boolean(d.challan_number) &&
+        (!isSiteScoped || allowedSiteSet.has(d.site_id))
+    );
+  }, [deliveries, activeTenantId, activeCustomer, isSiteScoped, allowedSiteSet]);
+
+  const myInvoices = useMemo(() => {
+    if (!activeCustomer) return [];
+    return invoices.filter(
+      (i) =>
+        i.tenant_id === activeTenantId &&
+        i.customer_id === activeCustomer.id &&
+        (!isSiteScoped || !i.site_id || allowedSiteSet.has(i.site_id))
+    );
+  }, [invoices, activeTenantId, activeCustomer, isSiteScoped, allowedSiteSet]);
+
+  const myLedger = useMemo(() => {
+    if (!activeCustomer) return [];
+    const raw = ledgerEntries
+      .filter((l) => l.tenant_id === activeTenantId && l.customer_id === activeCustomer.id)
+      .sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.created_at.localeCompare(b.created_at));
+    return computeLedgerWithRunningBalance(raw);
+  }, [ledgerEntries, activeTenantId, activeCustomer]);
+
+  if (!activeCustomer || !activeSupplier) return null;
+
+  const settings = businessSettings.find((b) => b.tenant_id === activeTenantId);
+  const totalDebit = myLedger.reduce((s, e) => s + e.debit, 0);
+  const totalCredit = myLedger.reduce((s, e) => s + e.credit, 0);
+  const closingBalance = myLedger.length ? myLedger[myLedger.length - 1].running_balance : 0;
+
+  const handleSubmitComplaint = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!complaintOrder) return;
+    const firstItem = complaintOrder.items[0];
+    const res = submitComplaint({
+      tenantId: activeTenantId,
+      customerId: activeCustomer.id,
+      orderId: complaintOrder.id,
+      category: cat,
+      description: desc,
+      items: [
+        {
+          product_id: firstItem.product_id,
+          claimed_qty: Number(claimQty) || 1,
+          unit_rate: firstItem.unit_rate,
+          gst_rate_pct: firstItem.gst_rate_pct,
+        },
+      ],
+      evidenceUrls: evidence,
+    });
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(`Complaint ${res.issue?.issue_number} submitted!`);
+    setComplaintOrder(null);
+    setDesc('');
+    setEvidence([]);
+  };
+
+  const tabs: { id: BuyerDocTab; label: string; count?: number; icon: React.ReactNode }[] = [
+    { id: 'orders', label: 'Orders', count: myOrders.length, icon: <ClipboardList className="w-3.5 h-3.5" /> },
+    { id: 'challans', label: 'Challans', count: myChallans.length, icon: <Truck className="w-3.5 h-3.5" /> },
+    { id: 'invoices', label: 'Invoices', count: myInvoices.length, icon: <FileText className="w-3.5 h-3.5" /> },
+    { id: 'ledger', label: 'Ledger', count: myLedger.length, icon: <BookOpen className="w-3.5 h-3.5" /> },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-bold text-[#0F172A]">
+            Orders, Challans, Invoices &amp; Ledger — {activeSupplier.name}
+          </h1>
+          <p className="text-xs text-[#64748B]">
+            Download supplier-issued Delivery Challans, Tax Invoices, and Account Ledger statements
+            {isSiteScoped ? ' • Filtered to your authorized site(s)' : ''}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-2">
+        {tabs.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                isActive
+                  ? 'bg-[#15803D] text-white'
+                  : 'bg-white border border-[#E2E8F0] text-[#475569] hover:bg-[#F1F5F9]'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+                  isActive ? 'bg-white/20 text-white' : 'bg-[#F1F5F9] text-[#64748B]'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === 'orders' && (
+        <Card className="overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#E2E8F0] font-semibold text-sm">
+            My Orders ({myOrders.length})
+          </div>
+          {myOrders.length === 0 ? (
+            <div className="p-8 text-center text-xs text-[#64748B]">No orders found for {activeSupplier.name}.</div>
+          ) : (
+            <div className="divide-y divide-[#E2E8F0]">
+              {myOrders.slice(0, 40).map((o) => {
+                const site = sites.find((s) => s.id === o.site_id);
+                return (
+                  <div key={o.id} className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <p className="font-mono font-semibold text-[#0F172A]">{o.order_number}</p>
+                      <p className="text-[#64748B]">
+                        {formatDateIN(o.order_date)} • {o.items.length} items{site ? ` • ${site.site_name}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-bold tabular-nums">{formatINR(o.total_amount)}</span>
+                      <Badge variant={o.status === 'delivered' ? 'success' : 'info'}>{o.status.replace('_', ' ')}</Badge>
+                      {['delivered', 'partially_delivered'].includes(o.status) && (
+                        <Button size="sm" variant="outline" onClick={() => setComplaintOrder(o)}>
+                          <MessageSquareWarning className="w-3.5 h-3.5" /> Raise Issue
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {activeTab === 'challans' && (
+        <Card className="overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-semibold text-sm">Delivery Challans ({myChallans.length})</h2>
+              <p className="text-[11px] text-[#64748B]">Download A4 Delivery Challans with or without rates</p>
+            </div>
+          </div>
+          {myChallans.length === 0 ? (
+            <div className="p-8 text-center text-xs text-[#64748B]">
+              No delivery challans issued yet by {activeSupplier.name}.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Challan #</th>
+                    <th className="px-4 py-3 font-semibold">Date</th>
+                    <th className="px-4 py-3 font-semibold">Order #</th>
+                    <th className="px-4 py-3 font-semibold">Delivery Site</th>
+                    <th className="px-4 py-3 font-semibold text-right">Download</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {myChallans.slice(0, 50).map((d) => {
+                    const site = sites.find((s) => s.id === d.site_id);
+                    return (
+                      <tr key={d.id} className="hover:bg-[#F8FAFC]">
+                        <td className="px-4 py-3 font-mono font-semibold text-[#0F172A]">{d.challan_number}</td>
+                        <td className="px-4 py-3">{formatDateIN(d.delivery_date)}</td>
+                        <td className="px-4 py-3 font-mono">{d.order_number}</td>
+                        <td className="px-4 py-3">{site?.site_name ?? '—'}</td>
+                        <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              downloadChallanPDF({
+                                delivery: d,
+                                tenant: activeSupplier,
+                                customer: activeCustomer,
+                                site,
+                                showRates: false,
+                              })
+                            }
+                          >
+                            <FileDown className="w-3.5 h-3.5" /> Without Rates
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              downloadChallanPDF({
+                                delivery: d,
+                                tenant: activeSupplier,
+                                customer: activeCustomer,
+                                site,
+                                showRates: true,
+                              })
+                            }
+                          >
+                            <FileDown className="w-3.5 h-3.5" /> With Rates
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {activeTab === 'invoices' && (
+        <Card className="overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#E2E8F0] font-semibold text-sm">
+            My Invoices ({myInvoices.length})
+          </div>
+          {myInvoices.length === 0 ? (
+            <div className="p-8 text-center text-xs text-[#64748B]">
+              No invoices issued yet by {activeSupplier.name}.
+            </div>
+          ) : (
+            <div className="divide-y divide-[#E2E8F0]">
+              {myInvoices.slice(0, 50).map((inv) => (
+                <div key={inv.id} className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div>
+                    <p className="font-mono font-semibold text-[#0F172A]">{inv.invoice_number}</p>
+                    <p className="text-[#64748B]">
+                      {formatDateIN(inv.invoice_date)} • Due {formatDateIN(inv.due_date)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-bold tabular-nums">{formatINR(inv.grand_total)}</span>
+                    <Badge variant={inv.status === 'paid' ? 'success' : inv.status === 'overdue' ? 'danger' : 'info'}>
+                      {inv.status.replace('_', ' ')}
+                    </Badge>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        downloadInvoicePDF({
+                          invoice: inv,
+                          tenant: activeSupplier,
+                          customer: activeCustomer,
+                          settings,
+                        })
+                      }
+                    >
+                      <FileDown className="w-3.5 h-3.5" /> PDF
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {activeTab === 'ledger' && (
+        <div className="space-y-4">
+          <Card className="p-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap gap-6 text-xs">
+              <div>
+                <span className="text-[#64748B] block">Total Debit</span>
+                <span className="font-bold text-sm tabular-nums">{formatINR(totalDebit)}</span>
+              </div>
+              <div>
+                <span className="text-[#64748B] block">Total Credit</span>
+                <span className="font-bold text-sm tabular-nums text-[#16A34A]">{formatINR(totalCredit)}</span>
+              </div>
+              <div>
+                <span className="text-[#64748B] block">Closing Balance</span>
+                <span className="font-bold text-sm tabular-nums text-[#15803D]">{formatINR(closingBalance)}</span>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  downloadLedgerStatementPDF({
+                    entries: myLedger,
+                    tenant: activeSupplier,
+                    customer: activeCustomer,
+                  })
+                }
+              >
+                <FileDown className="w-3.5 h-3.5" /> Statement PDF
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  exportToExcel({
+                    filename: `Ledger-${activeSupplier.slug}-${activeCustomer.customer_code}`,
+                    sheetName: 'Ledger',
+                    headers: ['Date', 'Doc No', 'Particulars', 'Debit', 'Credit', 'Balance'],
+                    rows: myLedger.map((e) => [
+                      e.entry_date,
+                      e.doc_number,
+                      e.particulars,
+                      e.debit,
+                      e.credit,
+                      e.running_balance,
+                    ]),
+                  })
+                }
+              >
+                <Download className="w-3.5 h-3.5" /> Excel
+              </Button>
+            </div>
+          </Card>
+
+          <Card className="overflow-hidden">
+            {myLedger.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#64748B]">
+                No ledger entries found for {activeSupplier.name}.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">Date</th>
+                      <th className="px-4 py-3 font-semibold">Document #</th>
+                      <th className="px-4 py-3 font-semibold">Particulars</th>
+                      <th className="px-4 py-3 font-semibold text-right">Debit</th>
+                      <th className="px-4 py-3 font-semibold text-right">Credit</th>
+                      <th className="px-4 py-3 font-semibold text-right">Running Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E8F0]">
+                    {myLedger.map((e) => (
+                      <tr key={e.id} className="hover:bg-[#F8FAFC]">
+                        <td className="px-4 py-3 whitespace-nowrap">{formatDateIN(e.entry_date)}</td>
+                        <td className="px-4 py-3 font-mono">{e.doc_number}</td>
+                        <td className="px-4 py-3 font-medium">{e.particulars}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          {e.debit > 0 ? formatINR(e.debit) : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums text-[#16A34A]">
+                          {e.credit > 0 ? formatINR(e.credit) : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums font-bold">
+                          {formatINR(e.running_balance)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      <Modal open={Boolean(complaintOrder)} onClose={() => setComplaintOrder(null)} title={`Submit Complaint — ${complaintOrder?.order_number}`}>
+        {complaintOrder && (
+          <form onSubmit={handleSubmitComplaint} className="space-y-3">
+            <div>
+              <Label>Category</Label>
+              <Select value={cat} onChange={(e) => setCat(e.target.value as Issue['category'])}>
+                <option value="damaged_product">Damaged Product</option>
+                <option value="missing_product">Missing Product</option>
+                <option value="short_quantity">Short Quantity</option>
+                <option value="poor_quality">Poor Quality</option>
+                <option value="pricing_issue">Pricing Issue</option>
+              </Select>
+            </div>
+            <div>
+              <Label>Affected Quantity ({complaintOrder.items[0]?.product_name_snapshot})</Label>
+              <Input type="number" step="0.5" min="0.5" value={claimQty} onChange={(e) => setClaimQty(e.target.value)} required />
+            </div>
+            <div>
+              <Label>Description</Label>
+              <Input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Describe the issue..." required />
+            </div>
+            <div>
+              <Label>Upload Evidence Photo</Label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  const r = new FileReader();
+                  r.onload = () => setEvidence([String(r.result)]);
+                  r.readAsDataURL(f);
+                }}
+                className="text-xs"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+              <Button type="button" variant="outline" onClick={() => setComplaintOrder(null)}>Cancel</Button>
+              <Button type="submit">Submit Complaint</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+export function BuyerAccountPage() {
+  const { activeCustomer, activeSupplier, availableSites, activeTenantId, ledgerEntries, orders } = useBuyerContext();
+  if (!activeCustomer || !activeSupplier) return null;
+
+  const credit = calculateCreditSummary({
+    creditLimit: activeCustomer.credit_limit,
+    creditLimitEnabled: activeCustomer.credit_limit_enabled,
+    ledgerEntries: ledgerEntries.filter((l) => l.tenant_id === activeTenantId),
+    orders: orders.filter((o) => o.tenant_id === activeTenantId),
+    customerId: activeCustomer.id,
+  });
+
+  return (
+    <div className="space-y-5 max-w-3xl">
+      <h1 className="text-lg font-bold text-[#0F172A]">Account & Credit Summary</h1>
+      <Card className="p-5 space-y-3 text-xs">
+        <div className="flex justify-between"><span className="text-[#64748B]">Buyer Organization</span><span className="font-semibold">{activeCustomer.business_name}</span></div>
+        <div className="flex justify-between"><span className="text-[#64748B]">Active Supplier</span><span className="font-semibold">{activeSupplier.name}</span></div>
+        <div className="flex justify-between"><span className="text-[#64748B]">Credit Limit</span><span className="font-semibold tabular-nums">{formatINR(credit.creditLimit)}</span></div>
+        <div className="flex justify-between"><span className="text-[#64748B]">Outstanding</span><span className="font-semibold tabular-nums">{formatINR(credit.outstanding)}</span></div>
+        <div className="flex justify-between"><span className="text-[#64748B]">Reserved (Open Orders)</span><span className="font-semibold tabular-nums">{formatINR(credit.reserved)}</span></div>
+        <div className="flex justify-between pt-2 border-t border-[#E2E8F0]"><span className="font-bold">Available Credit</span><span className="font-bold text-[#15803D] tabular-nums">{formatINR(credit.available)}</span></div>
+      </Card>
+      <Card className="p-5">
+        <h3 className="text-sm font-bold mb-3">Authorized Delivery Sites ({availableSites.length})</h3>
+        <div className="space-y-2 text-xs">
+          {availableSites.map((s) => (
+            <div key={s.id} className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+              <p className="font-semibold">{s.site_name} ({s.site_code})</p>
+              <p className="text-[#64748B]">{s.address}</p>
+            </div>
+          ))}
+        </div>
+      </Card>
+    </div>
+  );
+}
