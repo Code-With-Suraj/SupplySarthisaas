@@ -9,6 +9,7 @@ import {
   Delivery,
   Invoice,
   LedgerEntry,
+  Order,
   Payment,
   SupplierCustomer,
   Tenant,
@@ -118,59 +119,253 @@ export function downloadInvoicePDF(params: {
 }
 
 /**
- * Generate A4 Delivery Challan PDF (with or without rates)
+ * Generate modern, compact A4 Delivery Challan PDF (with Order Qty, Delivered Qty & optional rates)
  */
 export function downloadChallanPDF(params: {
   delivery: Delivery;
   tenant: Tenant;
   customer: SupplierCustomer;
   site?: CustomerSite;
+  order?: Order;
   showRates: boolean;
 }) {
-  const { delivery, tenant, customer, site, showRates } = params;
+  const { delivery, tenant, customer, site, order, showRates } = params;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = 210;
+  const marginX = 10;
+  const contentW = pageW - marginX * 2; // 190mm
 
+  // Top accent bar
   doc.setFillColor(21, 128, 61);
-  doc.rect(0, 0, 210, 6, 'F');
-  doc.setFontSize(15);
-  doc.text(tenant.name, 14, 18);
-  doc.setFontSize(9);
-  doc.setTextColor(100, 116, 139);
-  doc.text(`${tenant.address} | GSTIN: ${tenant.gstin}`, 14, 24);
+  doc.rect(0, 0, pageW, 4, 'F');
 
+  // Compact Header (Left: Supplier, Right: Challan meta)
+  doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
-  doc.setTextColor(21, 128, 61);
-  doc.text('DELIVERY CHALLAN', 196, 18, { align: 'right' });
-  doc.setFontSize(9);
   doc.setTextColor(15, 23, 42);
-  doc.text(`Challan No: ${delivery.challan_number ?? 'DC-DRAFT'}`, 196, 25, { align: 'right' });
-  doc.text(`Date: ${formatDateIN(delivery.delivery_date)}`, 196, 30, { align: 'right' });
-  doc.text(`Order Ref: ${delivery.order_number}`, 196, 35, { align: 'right' });
+  doc.text(tenant.name, marginX, 12);
 
-  doc.text(`Deliver To: ${customer.business_name} (${site?.site_name ?? ''})`, 14, 46);
-  doc.text(`Address: ${site?.address ?? customer.billing_address}`, 14, 51);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(71, 85, 105);
+  const supAddress = [tenant.address, tenant.city, tenant.state, tenant.pin_code].filter(Boolean).join(', ');
+  if (supAddress) {
+    doc.text(supAddress, marginX, 16.5, { maxWidth: 112 });
+  }
+  const supMeta = [
+    tenant.gstin ? `GSTIN: ${tenant.gstin}` : 'GST Unregistered',
+    tenant.mobile ? `Ph: ${tenant.mobile}` : '',
+  ]
+    .filter(Boolean)
+    .join('  |  ');
+  doc.text(supMeta, marginX, 23);
 
-  const head = showRates
-    ? [['#', 'Product', 'Unit', 'Delivered Qty', 'Rate', 'Amount']]
-    : [['#', 'Product', 'Unit', 'Delivered Qty']];
+  // Right title & key-value block
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(21, 128, 61);
+  doc.text('DELIVERY CHALLAN', pageW - marginX, 11.5, { align: 'right' });
 
-  const body = delivery.items.map((it, idx) =>
-    showRates
-      ? [idx + 1, it.product_name, it.unit_code, formatQty(it.delivered_qty), formatINR(it.billing_rate, false), formatINR(it.delivered_qty * it.billing_rate, false)]
-      : [idx + 1, it.product_name, it.unit_code, formatQty(it.delivered_qty)]
-  );
+  doc.setFontSize(7.5);
+  doc.setTextColor(15, 23, 42);
+  doc.setFont('helvetica', 'bold');
+  doc.text(delivery.challan_number ?? 'DC-DRAFT', pageW - marginX, 16, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(71, 85, 105);
+  doc.text(`Date: ${formatDateIN(delivery.delivery_date)}`, pageW - marginX, 19.8, { align: 'right' });
+  doc.text(`Order Ref: ${delivery.order_number}`, pageW - marginX, 23.6, { align: 'right' });
 
-  autoTable(doc, {
-    startY: 58,
-    head,
-    body,
-    styles: { fontSize: 9 },
-    headStyles: { fillColor: [21, 128, 61], textColor: 255 },
+  // Compact 2-card info strip (Deliver To + Dispatch Info)
+  const cardY = 26.5;
+  const cardH = 15.5;
+  const gap = 3;
+  const leftW = 114;
+  const rightW = contentW - leftW - gap;
+
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.25);
+  doc.roundedRect(marginX, cardY, leftW, cardH, 1.5, 1.5, 'FD');
+  doc.roundedRect(marginX + leftW + gap, cardY, rightW, cardH, 1.5, 1.5, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.5);
+  doc.setTextColor(21, 128, 61);
+  doc.text('DELIVER TO', marginX + 3, cardY + 4);
+
+  doc.setFontSize(8.5);
+  doc.setTextColor(15, 23, 42);
+  const custTitle = site?.site_name ? `${customer.business_name} — ${site.site_name}` : customer.business_name;
+  doc.text(custTitle, marginX + 3, cardY + 8, { maxWidth: leftW - 6 });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  doc.setTextColor(71, 85, 105);
+  const delAddr = site?.address || customer.billing_address || '';
+  if (delAddr) doc.text(delAddr, marginX + 3, cardY + 11.4, { maxWidth: leftW - 6 });
+  const custContact = [
+    site?.mobile || customer.mobile ? `Ph: ${site?.mobile || customer.mobile}` : '',
+    customer.gstin ? `GSTIN: ${customer.gstin}` : '',
+  ]
+    .filter(Boolean)
+    .join('  |  ');
+  if (custContact) doc.text(custContact, marginX + 3, cardY + 14.3, { maxWidth: leftW - 6 });
+
+  // Dispatch Card
+  const rx = marginX + leftW + gap + 3;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.5);
+  doc.setTextColor(21, 128, 61);
+  doc.text('DISPATCH SUMMARY', rx, cardY + 4);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  doc.setTextColor(51, 65, 85);
+  doc.text(`Order Date: ${order ? formatDateIN(order.order_date) : '—'}`, rx, cardY + 7.8);
+  doc.text(`Items: ${delivery.items.length}`, rx, cardY + 11.1);
+  doc.text(`Receiver: ${delivery.receiver_name || '—'}`, rx, cardY + 14.3, { maxWidth: rightW - 6 });
+
+  // Map order item quantities for quick lookup
+  const orderQtyByItemId = new Map<string, number>();
+  const orderQtyByProductId = new Map<string, number>();
+  if (order) {
+    for (const oi of order.items) {
+      orderQtyByItemId.set(oi.id, oi.ordered_qty);
+      orderQtyByProductId.set(oi.product_id, (orderQtyByProductId.get(oi.product_id) ?? 0) + oi.ordered_qty);
+    }
+  }
+
+  let totalOrderQty = 0;
+  let totalDeliveredQty = 0;
+  let totalAmount = 0;
+
+  const body = delivery.items.map((it, idx) => {
+    const ordQty = orderQtyByItemId.get(it.order_item_id) ?? orderQtyByProductId.get(it.product_id) ?? it.delivered_qty;
+    const delQty = it.delivered_qty;
+    const amount = delQty * it.billing_rate;
+    totalOrderQty += ordQty;
+    totalDeliveredQty += delQty;
+    totalAmount += amount;
+
+    if (showRates) {
+      return [
+        idx + 1,
+        it.product_name,
+        it.unit_code,
+        formatQty(ordQty),
+        formatQty(delQty),
+        formatINR(it.billing_rate, false),
+        formatINR(amount, false),
+      ];
+    }
+    return [idx + 1, it.product_name, it.unit_code, formatQty(ordQty), formatQty(delQty)];
   });
 
-  const finalY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 20;
-  doc.text(`Receiver Signature (${delivery.receiver_name ?? '____________'})`, 14, finalY);
-  doc.text('Authorized Signatory', 196, finalY, { align: 'right' });
+  const head = showRates
+    ? [['#', 'Product', 'Unit', 'Ord. Qty', 'Del. Qty', 'Rate (INR)', 'Amount (INR)']]
+    : [['#', 'Product', 'Unit', 'Ord. Qty', 'Del. Qty']];
+
+  const foot = showRates
+    ? [['', 'TOTAL', `${delivery.items.length} items`, formatQty(totalOrderQty), formatQty(totalDeliveredQty), '', formatINR(totalAmount, false)]]
+    : [['', 'TOTAL', `${delivery.items.length} items`, formatQty(totalOrderQty), formatQty(totalDeliveredQty)]];
+
+  autoTable(doc, {
+    startY: cardY + cardH + 3.5,
+    margin: { left: marginX, right: marginX, bottom: 26 },
+    head,
+    body,
+    foot,
+    theme: 'grid',
+    styles: {
+      fontSize: 7.5,
+      cellPadding: { top: 1.5, right: 2, bottom: 1.5, left: 2 },
+      textColor: [15, 23, 42],
+      lineColor: [226, 232, 240],
+      lineWidth: 0.2,
+      valign: 'middle',
+    },
+    headStyles: {
+      fillColor: [21, 128, 61],
+      textColor: 255,
+      fontStyle: 'bold',
+      fontSize: 7.5,
+      cellPadding: { top: 1.8, right: 2, bottom: 1.8, left: 2 },
+    },
+    footStyles: {
+      fillColor: [241, 245, 249],
+      textColor: [15, 23, 42],
+      fontStyle: 'bold',
+      fontSize: 7.5,
+    },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    columnStyles: showRates
+      ? {
+          0: { halign: 'center', cellWidth: 9 },
+          1: { halign: 'left' },
+          2: { halign: 'center', cellWidth: 16 },
+          3: { halign: 'right', cellWidth: 20 },
+          4: { halign: 'right', cellWidth: 20 },
+          5: { halign: 'right', cellWidth: 24 },
+          6: { halign: 'right', cellWidth: 26 },
+        }
+      : {
+          0: { halign: 'center', cellWidth: 10 },
+          1: { halign: 'left' },
+          2: { halign: 'center', cellWidth: 20 },
+          3: { halign: 'right', cellWidth: 28 },
+          4: { halign: 'right', cellWidth: 28 },
+        },
+  });
+
+  const lastY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+  let footerY = lastY + (delivery.remarks ? 6 : 8);
+
+  if (footerY > 274) {
+    doc.addPage();
+    footerY = 18;
+  }
+
+  if (delivery.remarks) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7);
+    doc.setTextColor(71, 85, 105);
+    doc.text(`Remarks: ${delivery.remarks}`, marginX, lastY + 4, { maxWidth: contentW });
+    footerY += 4;
+  }
+
+  // Compact signature strip
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.25);
+  doc.line(marginX, footerY + 10, marginX + 58, footerY + 10);
+  doc.line(pageW - marginX - 58, footerY + 10, pageW - marginX, footerY + 10);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`Receiver Signature${delivery.receiver_name ? ` (${delivery.receiver_name})` : ''}`, marginX, footerY + 14);
+  doc.text(`For ${tenant.name}`, pageW - marginX, footerY + 14, { align: 'right' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text('Received goods in good condition', marginX, footerY + 17.5);
+  doc.text('Authorized Signatory', pageW - marginX, footerY + 17.5, { align: 'right' });
+
+  // Bottom brand note
+  const pageCount = doc.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i += 1) {
+    doc.setPage(i);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.5);
+    doc.setTextColor(148, 163, 184);
+    doc.text(
+      `Generated via SupplySarthi  •  ${showRates ? 'With Rates' : 'Without Rates'}  •  Page ${i} of ${pageCount}`,
+      pageW / 2,
+      292,
+      { align: 'center' }
+    );
+  }
+
   doc.save(`${delivery.challan_number ?? delivery.id}.pdf`);
 }
 

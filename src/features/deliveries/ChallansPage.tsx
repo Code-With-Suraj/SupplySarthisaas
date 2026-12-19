@@ -1,20 +1,22 @@
 import { FileDown } from 'lucide-react';
 import { Button, Card } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
-import { formatDateIN } from '@/utils/formatters';
+import { formatDateIN, formatQty } from '@/utils/formatters';
 import { downloadChallanPDF } from '@/services/documents';
 
 export function ChallansPage() {
-  const { session, deliveries, customers, sites, tenants } = useAppStore();
+  const { session, deliveries, orders, customers, sites, tenants } = useAppStore();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
-  const tenant = tenants.find((t) => t.id === tenantId)!;
+  const tenant = tenants.find((t) => t.id === tenantId);
   const challans = deliveries.filter((d) => d.tenant_id === tenantId && d.challan_number);
 
   return (
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-bold text-[#0F172A]">Delivery Challans</h1>
-        <p className="text-xs text-[#64748B]">Download A4 Delivery Challans with or without rates</p>
+        <p className="text-xs text-[#64748B]">
+          Compact A4 Delivery Challans with Order Qty &amp; Delivered Qty (with or without rates)
+        </p>
       </div>
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
@@ -24,31 +26,76 @@ export function ChallansPage() {
                 <th className="px-4 py-3 font-semibold">Challan #</th>
                 <th className="px-4 py-3 font-semibold">Date</th>
                 <th className="px-4 py-3 font-semibold">Order #</th>
-                <th className="px-4 py-3 font-semibold">Customer & Site</th>
+                <th className="px-4 py-3 font-semibold">Customer &amp; Site</th>
+                <th className="px-4 py-3 font-semibold text-right">Order Qty</th>
+                <th className="px-4 py-3 font-semibold text-right">Delivered Qty</th>
                 <th className="px-4 py-3 font-semibold text-right">Download</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E2E8F0]">
-              {challans.slice(0, 40).map((d) => {
-                const cust = customers.find((c) => c.id === d.customer_id)!;
-                const site = sites.find((s) => s.id === d.site_id);
-                return (
-                  <tr key={d.id} className="hover:bg-[#F8FAFC]">
-                    <td className="px-4 py-3 font-mono font-medium">{d.challan_number}</td>
-                    <td className="px-4 py-3">{formatDateIN(d.delivery_date)}</td>
-                    <td className="px-4 py-3 font-mono">{d.order_number}</td>
-                    <td className="px-4 py-3">{cust?.business_name} ({site?.site_name})</td>
-                    <td className="px-4 py-3 text-right space-x-2">
-                      <Button size="sm" variant="outline" onClick={() => downloadChallanPDF({ delivery: d, tenant, customer: cust, site, showRates: false })}>
-                        <FileDown className="w-3.5 h-3.5" /> Without Rates
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => downloadChallanPDF({ delivery: d, tenant, customer: cust, site, showRates: true })}>
-                        <FileDown className="w-3.5 h-3.5" /> With Rates
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
+              {challans.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-8 text-center text-[#64748B]">
+                    No delivery challans generated yet.
+                  </td>
+                </tr>
+              ) : (
+                challans.slice(0, 40).map((d) => {
+                  const cust = customers.find((c) => c.id === d.customer_id);
+                  const site = sites.find((s) => s.id === d.site_id);
+                  const order = orders.find((o) => o.id === d.order_id);
+                  const orderQty = order
+                    ? order.items.reduce((s, it) => s + it.ordered_qty, 0)
+                    : d.items.reduce((s, it) => s + it.delivered_qty, 0);
+                  const deliveredQty = d.items.reduce((s, it) => s + it.delivered_qty, 0);
+                  const isShort = deliveredQty < orderQty;
+                  return (
+                    <tr key={d.id} className="hover:bg-[#F8FAFC]">
+                      <td className="px-4 py-3 font-mono font-semibold text-[#0F172A]">{d.challan_number}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">{formatDateIN(d.delivery_date)}</td>
+                      <td className="px-4 py-3 font-mono">{d.order_number}</td>
+                      <td className="px-4 py-3">
+                        <span className="font-medium text-[#0F172A]">{cust?.business_name ?? '—'}</span>
+                        {site?.site_name && (
+                          <span className="block text-[11px] text-[#64748B]">{site.site_name}</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums font-medium">{formatQty(orderQty)}</td>
+                      <td
+                        className={`px-4 py-3 text-right tabular-nums font-semibold ${
+                          isShort ? 'text-[#D97706]' : 'text-[#15803D]'
+                        }`}
+                      >
+                        {formatQty(deliveredQty)}
+                      </td>
+                      <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={!tenant || !cust}
+                          onClick={() => {
+                            if (!tenant || !cust) return;
+                            downloadChallanPDF({ delivery: d, tenant, customer: cust, site, order, showRates: false });
+                          }}
+                        >
+                          <FileDown className="w-3.5 h-3.5" /> Without Rates
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={!tenant || !cust}
+                          onClick={() => {
+                            if (!tenant || !cust) return;
+                            downloadChallanPDF({ delivery: d, tenant, customer: cust, site, order, showRates: true });
+                          }}
+                        >
+                          <FileDown className="w-3.5 h-3.5" /> With Rates
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

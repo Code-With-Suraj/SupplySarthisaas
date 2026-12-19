@@ -27,7 +27,7 @@ import {
   resolveEffectiveDiscountPct,
   resolveEffectivePrice,
 } from '@/services/businessRules';
-import { formatDateIN, formatINR } from '@/utils/formatters';
+import { formatDateIN, formatINR, formatQty } from '@/utils/formatters';
 import {
   downloadChallanPDF,
   downloadInvoicePDF,
@@ -699,18 +699,34 @@ export function BuyerOrdersPage() {
                     <th className="px-4 py-3 font-semibold">Date</th>
                     <th className="px-4 py-3 font-semibold">Order #</th>
                     <th className="px-4 py-3 font-semibold">Delivery Site</th>
+                    <th className="px-4 py-3 font-semibold text-right">Order Qty</th>
+                    <th className="px-4 py-3 font-semibold text-right">Delivered Qty</th>
                     <th className="px-4 py-3 font-semibold text-right">Download</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]">
                   {myChallans.slice(0, 50).map((d) => {
                     const site = sites.find((s) => s.id === d.site_id);
+                    const order = orders.find((o) => o.id === d.order_id);
+                    const orderQty = order
+                      ? order.items.reduce((s, it) => s + it.ordered_qty, 0)
+                      : d.items.reduce((s, it) => s + it.delivered_qty, 0);
+                    const deliveredQty = d.items.reduce((s, it) => s + it.delivered_qty, 0);
+                    const isShort = deliveredQty < orderQty;
                     return (
                       <tr key={d.id} className="hover:bg-[#F8FAFC]">
                         <td className="px-4 py-3 font-mono font-semibold text-[#0F172A]">{d.challan_number}</td>
-                        <td className="px-4 py-3">{formatDateIN(d.delivery_date)}</td>
+                        <td className="px-4 py-3 whitespace-nowrap">{formatDateIN(d.delivery_date)}</td>
                         <td className="px-4 py-3 font-mono">{d.order_number}</td>
                         <td className="px-4 py-3">{site?.site_name ?? '—'}</td>
+                        <td className="px-4 py-3 text-right tabular-nums font-medium">{formatQty(orderQty)}</td>
+                        <td
+                          className={`px-4 py-3 text-right tabular-nums font-semibold ${
+                            isShort ? 'text-[#D97706]' : 'text-[#15803D]'
+                          }`}
+                        >
+                          {formatQty(deliveredQty)}
+                        </td>
                         <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
                           <Button
                             size="sm"
@@ -721,6 +737,7 @@ export function BuyerOrdersPage() {
                                 tenant: activeSupplier,
                                 customer: activeCustomer,
                                 site,
+                                order,
                                 showRates: false,
                               })
                             }
@@ -736,6 +753,7 @@ export function BuyerOrdersPage() {
                                 tenant: activeSupplier,
                                 customer: activeCustomer,
                                 site,
+                                order,
                                 showRates: true,
                               })
                             }
