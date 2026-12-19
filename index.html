@@ -12,6 +12,62 @@
     <meta name="apple-mobile-web-app-title" content="SupplySarthi" />
     <meta name="format-detection" content="telephone=no" />
 
+    <!-- Catch stale hashed CSS/JS failures before main module executes (e.g. mobile SW cache after deploy) -->
+    <script>
+      (function () {
+        var KEY = 'ss_asset_reload_once';
+        function recover() {
+          try {
+            if (window.sessionStorage.getItem(KEY) === '1') return;
+            window.sessionStorage.setItem(KEY, '1');
+          } catch (e) {
+            return;
+          }
+          var jobs = [];
+          try {
+            if ('caches' in window && window.caches.keys) {
+              jobs.push(
+                window.caches.keys().then(function (keys) {
+                  return Promise.all(keys.map(function (k) { return window.caches.delete(k); }));
+                })
+              );
+            }
+            if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+              jobs.push(
+                navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  return Promise.all(regs.map(function (r) { return r.unregister(); }));
+                })
+              );
+            }
+          } catch (e) {}
+          Promise.all(jobs).then(
+            function () { window.location.reload(); },
+            function () { window.location.reload(); }
+          );
+        }
+        window.__ssRecoverAssets = recover;
+        window.addEventListener('error', function (event) {
+          var target = event && event.target;
+          if (!target || !target.tagName) return;
+          if (target.tagName === 'LINK' && target.rel === 'stylesheet' && (target.href || '').indexOf('/assets/') !== -1) {
+            recover();
+          } else if (target.tagName === 'SCRIPT' && (target.src || '').indexOf('/assets/') !== -1) {
+            recover();
+          }
+        }, true);
+        window.addEventListener('load', function () {
+          var links = document.querySelectorAll('link[rel="stylesheet"][href*="/assets/"]');
+          for (var i = 0; i < links.length; i++) {
+            if (!links[i].sheet) {
+              recover();
+              return;
+            }
+          }
+          try { window.sessionStorage.removeItem(KEY); } catch (e) {}
+        });
+      })();
+    </script>
+
     <title>SupplySarthi | B2B Order, Delivery &amp; GST Billing Software</title>
     <meta
       name="description"

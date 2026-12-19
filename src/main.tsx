@@ -3,10 +3,17 @@ import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import './index.css';
 
-// Recover once if a mobile browser has a stale cached HTML referencing a missing hashed CSS/JS chunk after a deploy
+declare global {
+  interface Window {
+    __ssRecoverAssets?: () => void;
+  }
+}
+
+// Recover once if a mobile browser has a stale cached HTML referencing a missing hashed CSS/JS chunk after a deploy.
+// Early <link>/<script> failures are caught in index.html before this module runs; vite:preloadError is caught here.
 const RECOVERY_KEY = 'ss_asset_reload_once';
 
-async function clearCachesAndReload() {
+async function clearCachesAndReload(resetGuard = false): Promise<void> {
   try {
     if ('caches' in window) {
       const keys = await window.caches.keys();
@@ -16,14 +23,20 @@ async function clearCachesAndReload() {
       const regs = await navigator.serviceWorker.getRegistrations();
       await Promise.all(regs.map((r) => r.unregister()));
     }
-    window.sessionStorage.removeItem(RECOVERY_KEY);
+    if (resetGuard) {
+      window.sessionStorage.removeItem(RECOVERY_KEY);
+    }
   } catch {
     // Ignore cleanup errors and still reload
   }
   window.location.reload();
 }
 
-function recoverFromStaleAssets() {
+function recoverFromStaleAssets(): void {
+  if (typeof window.__ssRecoverAssets === 'function') {
+    window.__ssRecoverAssets();
+    return;
+  }
   try {
     if (window.sessionStorage.getItem(RECOVERY_KEY) === '1') return;
     window.sessionStorage.setItem(RECOVERY_KEY, '1');
@@ -37,20 +50,6 @@ window.addEventListener('vite:preloadError', (event) => {
   event.preventDefault();
   recoverFromStaleAssets();
 });
-
-window.addEventListener(
-  'error',
-  (event) => {
-    const target = event.target as HTMLElement | null;
-    if (target && target.tagName === 'LINK') {
-      const link = target as HTMLLinkElement;
-      if (link.rel === 'stylesheet' && link.href.includes('/assets/')) {
-        recoverFromStaleAssets();
-      }
-    }
-  },
-  true
-);
 
 class RootErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -109,7 +108,7 @@ class RootErrorBoundary extends React.Component<
           </p>
           <button
             type="button"
-            onClick={() => void clearCachesAndReload()}
+            onClick={() => void clearCachesAndReload(true)}
             style={{
               height: '44px',
               padding: '0 20px',

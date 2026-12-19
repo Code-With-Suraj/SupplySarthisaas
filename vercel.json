@@ -12,6 +12,15 @@
   ],
   "headers": [
     {
+      "source": "/((?!assets/|icons/|rest/|auth/v1/|functions/v1/|.*\\..*).*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        }
+      ]
+    },
+    {
       "source": "/index.html",
       "headers": [
         {
