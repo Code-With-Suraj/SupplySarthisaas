@@ -61,6 +61,50 @@ function parseCsvLine(line: string): string[] {
   return cells;
 }
 
+function parseNumericCell(raw: string | undefined, fallback = 0): number {
+  if (!raw) return fallback;
+  const cleaned = raw.replace(/[₹%,\s]/g, '').trim();
+  if (!cleaned) return fallback;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+interface ImportColumnMap {
+  code?: number;
+  sku?: number;
+  name?: number;
+  description?: number;
+  category?: number;
+  unit?: number;
+  hsn?: number;
+  gst?: number;
+  price?: number;
+  minOrderQty?: number;
+  qtyIncrement?: number;
+  available?: number;
+}
+
+function resolveImportColumnMap(headerCells: string[]): ImportColumnMap | null {
+  const map: ImportColumnMap = {};
+  const norm = headerCells.map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  norm.forEach((h, idx) => {
+    if (!h) return;
+    if (map.code === undefined && (h === 'code' || h === 'productcode' || h === 'itemcode')) map.code = idx;
+    else if (map.sku === undefined && h === 'sku') map.sku = idx;
+    else if (map.name === undefined && (h === 'name' || h === 'productname' || h === 'itemname')) map.name = idx;
+    else if (map.description === undefined && (h === 'description' || h === 'desc' || h === 'productdescription')) map.description = idx;
+    else if (map.category === undefined && (h === 'category' || h === 'categoryname')) map.category = idx;
+    else if (map.unit === undefined && (h === 'unit' || h === 'unitcode' || h === 'uom')) map.unit = idx;
+    else if (map.hsn === undefined && (h.includes('hsn') || h.includes('sac'))) map.hsn = idx;
+    else if (map.gst === undefined && (h.includes('gst') || h === 'tax' || h === 'taxrate' || h === 'taxpct')) map.gst = idx;
+    else if (map.price === undefined && (h.includes('price') || h.includes('rate'))) map.price = idx;
+    else if (map.minOrderQty === undefined && (h.includes('minorder') || h === 'moq')) map.minOrderQty = idx;
+    else if (map.qtyIncrement === undefined && (h.includes('increment') || h.includes('step'))) map.qtyIncrement = idx;
+    else if (map.available === undefined && (h.includes('avail') || h === 'status' || h === 'active')) map.available = idx;
+  });
+  return map.code !== undefined || map.name !== undefined ? map : null;
+}
+
 interface ParsedImportRow {
   code: string;
   sku: string;
@@ -647,22 +691,51 @@ export function ProductsPage() {
                 onChange={async (e) => {
                   const f = e.target.files?.[0];
                   if (!f) return;
-                  const toParsedRow = (cells: string[]): ParsedImportRow => {
+                  const toParsedRow = (cells: string[], colMap: ImportColumnMap | null): ParsedImportRow => {
                     const isNewFormat = cells.length >= 9;
-                    const code = (cells[0] ?? '').trim();
-                    const sku = (cells[1] ?? code).trim() || code;
-                    const name = (cells[2] ?? '').trim();
-                    const description = isNewFormat ? (cells[3] ?? '').trim() : '';
-                    const category = isNewFormat ? (cells[4] ?? '').trim() : '';
-                    const unitRaw = (cells[isNewFormat ? 5 : 3] ?? 'KG').trim().toUpperCase();
+                    const get = (mappedIdx: number | undefined, fallbackIdx: number) =>
+                      cells[mappedIdx !== undefined ? mappedIdx : fallbackIdx] ?? '';
+
+                    const code = (colMap ? get(colMap.code, 0) : cells[0] ?? '').trim();
+                    const sku = (colMap ? get(colMap.sku, 1) : cells[1] ?? code).trim() || code;
+                    const name = (colMap ? get(colMap.name, 2) : cells[2] ?? '').trim();
+                    const description = colMap
+                      ? (colMap.description !== undefined ? cells[colMap.description] ?? '' : '').trim()
+                      : isNewFormat
+                        ? (cells[3] ?? '').trim()
+                        : '';
+                    const category = colMap
+                      ? (colMap.category !== undefined ? cells[colMap.category] ?? '' : '').trim()
+                      : isNewFormat
+                        ? (cells[4] ?? '').trim()
+                        : '';
+                    const unitRaw = (colMap ? get(colMap.unit, isNewFormat ? 5 : 3) : cells[isNewFormat ? 5 : 3] ?? 'KG').trim().toUpperCase();
                     const unit = UNITS.includes(unitRaw as UnitCode) ? (unitRaw as UnitCode) : 'KG';
-                    const hsn = (cells[isNewFormat ? 6 : 4] ?? '').trim();
-                    const gst = Number(cells[isNewFormat ? 7 : 5] ?? 0) || 0;
-                    const price = Number(cells[isNewFormat ? 8 : 6] ?? 0) || 0;
-                    const minOrderQty = isNewFormat ? Math.max(0.1, Number(cells[9] ?? 1) || 1) : 1;
-                    const qtyIncrement = isNewFormat ? Math.max(0.1, Number(cells[10] ?? 1) || 1) : 1;
-                    const availRaw = isNewFormat ? (cells[11] ?? 'TRUE').trim().toLowerCase() : 'true';
-                    const isAvailable = !['false', '0', 'no', 'n'].includes(availRaw);
+                    const hsn = (colMap ? (colMap.hsn !== undefined ? cells[colMap.hsn] ?? '' : '') : cells[isNewFormat ? 6 : 4] ?? '').trim();
+                    const gst = colMap
+                      ? (colMap.gst !== undefined ? parseNumericCell(cells[colMap.gst], 0) : 0)
+                      : parseNumericCell(cells[isNewFormat ? 7 : 5], 0);
+                    const price = colMap
+                      ? (colMap.price !== undefined ? parseNumericCell(cells[colMap.price], 0) : 0)
+                      : parseNumericCell(cells[isNewFormat ? 8 : 6], 0);
+                    const minOrderQty = colMap
+                      ? Math.max(0.1, colMap.minOrderQty !== undefined ? parseNumericCell(cells[colMap.minOrderQty], 1) : 1)
+                      : isNewFormat
+                        ? Math.max(0.1, parseNumericCell(cells[9], 1))
+                        : 1;
+                    const qtyIncrement = colMap
+                      ? Math.max(0.1, colMap.qtyIncrement !== undefined ? parseNumericCell(cells[colMap.qtyIncrement], 1) : 1)
+                      : isNewFormat
+                        ? Math.max(0.1, parseNumericCell(cells[10], 1))
+                        : 1;
+                    const availRaw = (
+                      colMap
+                        ? (colMap.available !== undefined ? cells[colMap.available] ?? 'TRUE' : 'TRUE')
+                        : isNewFormat
+                          ? cells[11] ?? 'TRUE'
+                          : 'TRUE'
+                    ).trim().toLowerCase();
+                    const isAvailable = !['false', '0', 'no', 'n', 'inactive', 'paused'].includes(availRaw);
                     const isDup = products.some((p) => p.tenant_id === tenantId && p.product_code === code);
                     return {
                       code,
@@ -687,7 +760,9 @@ export function ProductsPage() {
                       .replace(/^\uFEFF/, '')
                       .split(/\r?\n/)
                       .filter((l) => l.trim().length > 0);
-                    const parsed = lines.slice(1).map((line) => toParsedRow(parseCsvLine(line)));
+                    const headerCells = lines[0] ? parseCsvLine(lines[0]) : [];
+                    const colMap = resolveImportColumnMap(headerCells);
+                    const parsed = lines.slice(1).map((line) => toParsedRow(parseCsvLine(line), colMap));
                     setImportRows(parsed);
                     return;
                   }
@@ -696,15 +771,20 @@ export function ProductsPage() {
                   const wb = new ExcelJS.Workbook();
                   await wb.xlsx.load(buf);
                   const ws = wb.worksheets[0];
+                  let colMap: ImportColumnMap | null = null;
                   const parsed: ParsedImportRow[] = [];
                   ws?.eachRow((row, idx) => {
-                    if (idx === 1) return;
+                    const maxCol = Math.max(12, row.cellCount);
                     const cells: string[] = [];
-                    for (let col = 1; col <= 12; col++) {
+                    for (let col = 1; col <= maxCol; col++) {
                       const val = row.getCell(col).value;
                       cells.push(val == null ? '' : String(val));
                     }
-                    parsed.push(toParsedRow(cells));
+                    if (idx === 1) {
+                      colMap = resolveImportColumnMap(cells);
+                      return;
+                    }
+                    parsed.push(toParsedRow(cells, colMap));
                   });
                   setImportRows(parsed);
                 }}
@@ -729,6 +809,7 @@ export function ProductsPage() {
                     <th className="px-3 py-2">Name</th>
                     <th className="px-3 py-2">Category</th>
                     <th className="px-3 py-2">Unit</th>
+                    <th className="px-3 py-2">GST%</th>
                     <th className="px-3 py-2 text-right">Price</th>
                     <th className="px-3 py-2">MOQ</th>
                     <th className="px-3 py-2">Validation</th>
@@ -744,6 +825,7 @@ export function ProductsPage() {
                       </td>
                       <td className="px-3 py-1.5 text-[#64748B]">{r.category || '—'}</td>
                       <td className="px-3 py-1.5">{r.unit}</td>
+                      <td className="px-3 py-1.5 font-medium">{r.gst}%</td>
                       <td className="px-3 py-1.5 text-right">{formatINR(r.price)}</td>
                       <td className="px-3 py-1.5">{r.minOrderQty}</td>
                       <td className="px-3 py-1.5"><Badge variant={r.status === 'ready' ? 'success' : r.status === 'duplicate' ? 'warning' : 'danger'}>{r.status}</Badge></td>

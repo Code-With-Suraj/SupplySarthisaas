@@ -154,18 +154,52 @@ export function BusinessSettingsPage() {
     }));
   };
 
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!profileForm.name.trim()) {
       toast.error('Business name is required.');
       return;
     }
+    const cleanGstin = profileForm.gstin.trim().toUpperCase();
+    const cleanPan = profileForm.pan.trim().toUpperCase();
+
+    if (profileForm.gst_registered) {
+      if (!cleanGstin) {
+        toast.error('GSTIN is mandatory for GST registered businesses.');
+        return;
+      }
+      if (!GSTIN_REGEX.test(cleanGstin)) {
+        toast.error('Please enter a valid 15-character GSTIN (e.g. 07ABCDE1234F1Z5).');
+        return;
+      }
+      if (!cleanPan) {
+        toast.error('PAN is mandatory for GST registered businesses.');
+        return;
+      }
+      if (!PAN_REGEX.test(cleanPan)) {
+        toast.error('Please enter a valid 10-character PAN (e.g. ABCDE1234F).');
+        return;
+      }
+    } else {
+      if (!cleanPan) {
+        toast.error('PAN is mandatory for unregistered businesses.');
+        return;
+      }
+      if (!PAN_REGEX.test(cleanPan)) {
+        toast.error('Please enter a valid 10-character PAN (e.g. ABCDE1234F).');
+        return;
+      }
+    }
+
     updateTenantProfile(tenantId, {
       ...profileForm,
       name: profileForm.name.trim(),
       owner_name: profileForm.owner_name.trim(),
-      gstin: profileForm.gst_registered ? profileForm.gstin.trim().toUpperCase() : '',
-      pan: profileForm.pan.trim().toUpperCase(),
+      gstin: profileForm.gst_registered ? cleanGstin : '',
+      pan: cleanPan,
       email: profileForm.email.trim(),
       mobile: profileForm.mobile.trim(),
       address: profileForm.address.trim(),
@@ -244,20 +278,36 @@ export function BusinessSettingsPage() {
               </Select>
             </div>
             <div>
-              <Label>GSTIN</Label>
+              <Label>GSTIN {profileForm.gst_registered && <span className="text-[#DC2626]">*</span>}</Label>
               <Input
                 value={profileForm.gstin}
+                required={profileForm.gst_registered}
                 disabled={!profileForm.gst_registered}
+                maxLength={15}
                 placeholder="07ABCDE1234F1Z5"
-                onChange={(e) => setProfileForm({ ...profileForm, gstin: e.target.value.toUpperCase() })}
+                onChange={(e) => {
+                  const nextGstin = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15);
+                  setProfileForm((prev) => ({
+                    ...prev,
+                    gstin: nextGstin,
+                    pan: !prev.pan && nextGstin.length === 15 ? nextGstin.slice(2, 12) : prev.pan,
+                  }));
+                }}
               />
             </div>
             <div>
-              <Label>PAN</Label>
+              <Label>PAN <span className="text-[#DC2626]">*</span></Label>
               <Input
                 value={profileForm.pan}
+                required
+                maxLength={10}
                 placeholder="ABCDE1234F"
-                onChange={(e) => setProfileForm({ ...profileForm, pan: e.target.value.toUpperCase() })}
+                onChange={(e) =>
+                  setProfileForm({
+                    ...profileForm,
+                    pan: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10),
+                  })
+                }
               />
             </div>
 
