@@ -1,40 +1,35 @@
 # SupplySarthi 2.0
 
-> Multi-Tenant B2B Supply Chain, Distribution, Customer Ordering, GST Billing, and Receivables SaaS Platform for India — built by Suraj Automation.
+> B2B Supply, Distribution, Customer Ordering, Procurement, Delivery, GST Billing and Receivables Management Software for Indian suppliers and distributors — built by Suraj Automation.
 
-SupplySarthi 2.0 helps Indian wholesalers, vegetable & fruit suppliers, grocery & FMCG distributors, dairy distributors, HORECA suppliers, corporate caterers, and packaging suppliers replace WhatsApp order chaos and manual Excel billing with one cloud platform.
+## Verified Product Capabilities
 
-## Core Capabilities
+- **Customer Ordering Portal**: Buyers browse approved products, enter quantities, manage carts, place orders, and view order history.
+- **Customer-Wise & Site-Wise Pricing**: Priority resolution is Site-Specific Rate > Customer-Specific Rate > Default Product Rate. Customer-wise pricing is included on all plans; site-wise dynamic pricing is included on Growth and Business plans.
+- **Procurement Planning**: Item-wise demand consolidation across active customer orders (excluding cancelled/rejected orders).
+- **Purchases & Vendors**: Purchase orders (POs), goods receipt (GRN), vendor payments, vendor notes, and vendor ledgers.
+- **Inventory & Stock Control (Growth & Business plans)**: Stock movements, wastage/spoilage, adjustments, low-stock alerts, and stock ledger.
+- **Delivery Management & Challans**: Delivered quantities, statuses, delivered rate adjustment before invoicing, and digital delivery challans.
+- **Daily & Monthly Consolidated GST Billing**: Combine eligible unbilled delivery records into daily or monthly GST invoices (CGST/SGST or IGST), printable layouts, and PDF download.
+- **Payments, Ledgers & Ageing**: Receipt recording, FIFO allocation, running customer ledgers, debit/credit notes, and receivables ageing buckets.
+- **Tally XML Export**: Configurable ledger names and downloadable XML files for Sales, Receipt, Credit Note, and Debit Note vouchers for import into TallyPrime / Tally.ERP 9 (file export workflow, not live two-way sync).
+- **25 Built-In Reports**: Sales, orders, deliveries, demand, procurement, GST summary, customer ledgers, outstanding ageing, and delivered rate reports.
 
-- **Multi-Supplier Buyer Self-Service Portal**: One buyer login connects to multiple suppliers seamlessly without mixing carts, contracted site pricing, or credit ledgers.
-- **Dynamic 3-Level Pricing Engine**: Strict backend-enforced priority resolution: Site-Specific Price > Customer-Specific Price > Default Product Price, with effective dates and bulk spreadsheet editing.
-- **Demand Consolidation & Procurement Planning**: Automatically combines incoming orders across all customers and delivery sites into a single morning procurement sheet.
-- **Partial Deliveries & Digital Delivery Challans**: Logs actual delivered quantities, supports daily market rate adjustments, and prints A4 Delivery Challans.
-- **Monthly Consolidated GST Invoicing (31→1)**: Consolidates up to a full month of unbilled daily delivery challans into one GST Tax Invoice (CGST/SGST or IGST) while preserving line-level daily rate differences and preventing duplicate billing.
-- **Credit Limits, FIFO Payment Settlement & Ageing Ledger**: Real-time credit limit checks, FIFO receipt allocation, 0–30 / 31–60 / 60+ ageing buckets, and Issue Box credit notes.
-- **Tally XML Voucher Export**: Generates import-ready Tally Prime / ERP 9 XML vouchers (`Import of Data > Vouchers`).
-- **Indian Compliance & Formatting**: INR (`₹`, `en-IN`), `DD-MM-YYYY` dates, `Asia/Kolkata` timezone, April–March financial years, HSN codes, and CGST/SGST/IGST logic.
-- **Multi-Tenant Security**: Tenant data is isolated via PostgreSQL Row-Level Security (RLS). Financial calculations run strictly on the backend.
+## Verified Pricing Plans (INR)
 
-## Pricing Plans (INR)
+- **14-Day Free Trial**: ₹0 (up to 25 customers, 300 monthly orders, 2 staff seats; customer-wise pricing; no Inventory & Stock Control).
+- **Starter**: ₹499/month or ₹4,999/year (up to 25 customers, 300 monthly orders, 1 staff seat; customer-wise pricing; no Inventory & Stock Control).
+- **Growth (Recommended)**: ₹999/month or ₹9,999/year (up to 100 customers, 1,500 monthly orders, 5 staff seats; includes site-wise pricing and Inventory & Stock Control).
+- **Business**: ₹1,999/month or ₹19,999/year (up to 500 customers, 5,000 monthly orders, 15 staff seats; includes site-wise pricing and Inventory & Stock Control).
 
-All paid plans start with a **14-Day Free Trial** (no credit card required). Yearly billing gives 2 months free.
+## Public Pages
 
-- **Starter**: ₹499/month or ₹4,999/year — Up to 25 Customers, 300 Monthly Orders, 1 Staff Seat.
-- **Growth (Most Popular)**: ₹999/month or ₹9,999/year — Up to 100 Customers, 1,500 Monthly Orders, 5 Staff Seats.
-- **Business**: ₹1,999/month or ₹19,999/year — Up to 500 Customers, 5,000 Monthly Orders, 15 Staff Seats.
-- **Enterprise / Custom**: Custom quote available for 500+ customers via Suraj Automation.
-
-Every plan includes 3-level site pricing, multi-supplier buyer portal, delivery challans, monthly consolidated GST invoicing, FIFO ageing ledger, credit notes, and Tally XML export. Historical accounting records are never deleted if a subscription expires.
-
-## Public Pages & Guides
-
-- [Homepage](https://supplysarthi.in/)
-- [Resources Hub](https://supplysarthi.in/resources)
-- [Replace WhatsApp B2B Orders with Portals](https://supplysarthi.in/resources/replace-whatsapp-b2b-orders)
-- [Multi-Site B2B Pricing Engine Guide](https://supplysarthi.in/resources/multi-site-b2b-pricing-engine)
-- [Monthly Consolidated GST Invoicing Guide](https://supplysarthi.in/resources/monthly-consolidated-gst-invoicing)
-- [B2B Credit Limit & Ageing Management India](https://supplysarthi.in/resources/b2b-credit-limit-and-ageing-india)
+- [Home](https://supplysarthi.in/)
+- [Resources](https://supplysarthi.in/resources)
+- [Replace WhatsApp B2B Orders](https://supplysarthi.in/resources/replace-whatsapp-b2b-orders)
+- [Multi-Site B2B Pricing Engine](https://supplysarthi.in/resources/multi-site-b2b-pricing-engine)
+- [Monthly Consolidated GST Invoicing](https://supplysarthi.in/resources/monthly-consolidated-gst-invoicing)
+- [B2B Credit Limit & Ageing India](https://supplysarthi.in/resources/b2b-credit-limit-and-ageing-india)
 - [Privacy Policy](https://supplysarthi.in/legal/privacy)
 - [Terms & Conditions](https://supplysarthi.in/legal/terms)
 - [Refund Policy](https://supplysarthi.in/legal/refund)
@@ -42,6 +37,5 @@ Every plan includes 3-level site pricing, multi-supplier buyer portal, delivery 
 ## Contact
 
 - **Vendor**: Suraj Automation
-- **Support / Demo WhatsApp**: +91 88516 66208 (Mon–Sat, 9 AM–6 PM IST, English & Hindi)
+- **WhatsApp / Phone**: +91 88516 66208 (Mon–Sat, 9:00 AM–6:00 PM IST)
 - **Email**: suraj.gasdeveloper@gmail.com
-

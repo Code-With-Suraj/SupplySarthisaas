@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Plus,
   Printer,
+  RotateCcw,
   ShoppingBag,
   Users,
   Wallet,
@@ -175,7 +176,11 @@ const CATALOG_OPTIONS = [
   { label: 'Pure Cow Ghee (15L Tin) — ₹7,800', name: 'Pure Cow Ghee (15L Tin)', rate: 7800 },
 ];
 
-export function InteractiveSandbox() {
+export interface InteractiveSandboxProps {
+  onOpenDemo?: (planName?: string) => void;
+}
+
+export function InteractiveSandbox({ onOpenDemo }: InteractiveSandboxProps = {}) {
   const [activeTab, setActiveTab] = useState<SandboxTab>('dashboard');
   const [orders, setOrders] = useState<DemoOrder[]>(INITIAL_DEMO_ORDERS);
   const [showOrderForm, setShowOrderForm] = useState(false);
@@ -293,6 +298,19 @@ export function InteractiveSandbox() {
     setShowComplaintForm(false);
   }
 
+  function handleResetDemo() {
+    setOrders(INITIAL_DEMO_ORDERS);
+    setLedger(INITIAL_LEDGER);
+    setComplaints(INITIAL_COMPLAINTS);
+    setPreviewInvoice(null);
+    setSelectedSupplierId(BUYER_SUPPLIERS[0].id);
+    setShowOrderForm(false);
+    setShowPaymentForm(false);
+    setShowComplaintForm(false);
+    setXmlGenerated(false);
+    setXmlCopied(false);
+  }
+
   async function handleCopyXml() {
     try {
       await navigator.clipboard.writeText(tallyXmlSample);
@@ -304,37 +322,62 @@ export function InteractiveSandbox() {
   }
 
   return (
-    <section id="sandbox" className="py-16 md:py-24 bg-slate-50 border-y border-slate-200">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto mb-10">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1 text-xs font-semibold text-indigo-700">
-            Live Product Simulator
-          </span>
-          <h2 className="mt-3 font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-950">
-            See SupplySarthi 2.0 in Action
-          </h2>
-          <p className="mt-2.5 text-sm sm:text-base text-slate-600">
-            Click through every workflow below — add orders, preview consolidated GST invoices, test the multi-supplier buyer portal, record FIFO payments, and generate Tally XML.
-          </p>
+    <section id="sandbox" className="py-16 sm:py-24 bg-[#F8FAFC] border-y border-[#E2E8F0]">
+      <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-10">
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#15803D]">
+              Interactive Product Sandbox
+            </p>
+            <h2 className="mt-2 font-display text-[clamp(1.85rem,3.2vw,2.6rem)] font-bold tracking-[-0.025em] leading-[1.15] text-[#0F172A]">
+              Experience SupplySarthi Before You Buy
+            </h2>
+            <p className="mt-2.5 text-sm sm:text-base text-[#475569]">
+              Explore a sample supply business and see how orders, deliveries, billing and payments work together.
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <button
+              id="sandbox-reset-btn"
+              type="button"
+              onClick={handleResetDemo}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-semibold text-[#334155] hover:border-[#15803D] hover:text-[#15803D] transition-colors"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Reset Demo
+            </button>
+            {onOpenDemo && (
+              <button
+                type="button"
+                onClick={() => onOpenDemo()}
+                className="rounded-lg bg-[#15803D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#14532D] transition-colors"
+              >
+                Book Guided Demo
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+        <div className="overflow-hidden rounded-[14px] border border-[#E2E8F0] bg-white shadow-sm">
           {/* Simulated app window header */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-900 px-4 py-3 text-white">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] bg-[#052E16] px-4 py-3 text-white">
             <div className="flex items-center gap-2">
-              <span className="h-3 w-3 rounded-full bg-red-400" />
-              <span className="h-3 w-3 rounded-full bg-amber-400" />
-              <span className="h-3 w-3 rounded-full bg-emerald-400" />
-              <span className="ml-2 font-mono text-xs text-slate-300">app.supplysarthi.in / owner-workspace</span>
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-300/60" aria-hidden="true" />
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-300/60" aria-hidden="true" />
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-300/60" aria-hidden="true" />
+              <span className="ml-2 font-mono text-xs text-emerald-100">SupplySarthi Demo Workspace</span>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              Interactive Demo Session (Simulated Data)
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
+              Sample Demonstration Data
             </span>
           </div>
 
           {/* 8 interactive tabs */}
-          <div className="flex overflow-x-auto border-b border-slate-200 bg-slate-50 px-2 py-2 gap-1">
+          <div
+            role="tablist"
+            aria-label="Interactive product simulator tabs"
+            className="flex overflow-x-auto border-b border-[#E2E8F0] bg-[#F8FAFC] px-2 py-2 gap-1"
+          >
             {TABS.map((t) => {
               const Icon = t.icon;
               const active = activeTab === t.id;
@@ -342,15 +385,17 @@ export function InteractiveSandbox() {
                 <button
                   key={t.id}
                   id={`tab-btn-${t.id}`}
+                  role="tab"
+                  aria-selected={active}
                   type="button"
                   onClick={() => setActiveTab(t.id)}
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
                     active
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-slate-600 hover:bg-white hover:text-indigo-700'
+                      ? 'bg-[#15803D] text-white'
+                      : 'text-[#475569] hover:bg-white hover:text-[#15803D]'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                   {t.label}
                 </button>
               );
@@ -369,7 +414,7 @@ export function InteractiveSandbox() {
                   <button
                     type="button"
                     onClick={() => setActiveTab('tally')}
-                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                    className="rounded-lg border border-[#DCFCE7] bg-[#F0FDF4] px-3 py-1.5 text-xs font-semibold text-[#15803D] hover:bg-[#DCFCE7]"
                   >
                     Generate Tally XML →
                   </button>
@@ -395,7 +440,7 @@ export function InteractiveSandbox() {
                     <p className="mt-1 font-mono text-2xl font-bold text-slate-950 tabular-nums">
                       {complaints.length} Claims
                     </p>
-                    <p className="mt-1 text-[11px] font-medium text-indigo-600">Auto-linked to ledger</p>
+                    <p className="mt-1 text-[11px] font-medium text-[#15803D]">Auto-linked to ledger</p>
                   </div>
                 </div>
 
@@ -417,7 +462,7 @@ export function InteractiveSandbox() {
                     ].map((b) => (
                       <div key={b.d} className="flex flex-col items-center gap-1.5 h-full justify-end">
                         <div
-                          className="w-full max-w-[44px] rounded-t-md bg-gradient-to-t from-indigo-600 to-indigo-400 transition-all"
+                          className="w-full max-w-[44px] rounded-t-md bg-gradient-to-t from-[#15803D] to-[#22C55E] transition-all"
                           style={{ height: `${b.h}%` }}
                         />
                         <span className="text-[10px] font-medium text-slate-500">{b.d}</span>
@@ -439,7 +484,7 @@ export function InteractiveSandbox() {
                     id="order-add-btn"
                     type="button"
                     onClick={() => setShowOrderForm(!showOrderForm)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#15803D] px-3 py-2 text-xs font-semibold text-white hover:bg-[#14532D]"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add Demo Order
@@ -449,7 +494,7 @@ export function InteractiveSandbox() {
                 {showOrderForm && (
                   <form
                     onSubmit={handleAddOrder}
-                    className="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-4"
+                    className="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded-xl border border-[#DCFCE7] bg-[#F0FDF4] p-4"
                   >
                     <input
                       value={orderCustomer}
@@ -482,7 +527,7 @@ export function InteractiveSandbox() {
                       />
                       <button
                         type="submit"
-                        className="flex-1 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                        className="flex-1 rounded-lg bg-[#15803D] px-3 py-2 text-xs font-semibold text-white hover:bg-[#14532D]"
                       >
                         Save
                       </button>
@@ -505,7 +550,7 @@ export function InteractiveSandbox() {
                     <tbody className="divide-y divide-slate-100">
                       {orders.map((o) => (
                         <tr key={o.id} className="hover:bg-slate-50/70">
-                          <td className="px-3.5 py-2.5 font-mono font-semibold text-indigo-700">{o.id}</td>
+                          <td className="px-3.5 py-2.5 font-mono font-semibold text-[#15803D]">{o.id}</td>
                           <td className="px-3.5 py-2.5">
                             <div className="font-semibold text-slate-900">{o.customer}</div>
                             <div className="text-[11px] text-slate-500">{o.site} • {o.date}</div>
@@ -559,7 +604,7 @@ export function InteractiveSandbox() {
                     <tbody className="divide-y divide-slate-100">
                       {DEMO_INVOICES.map((inv) => (
                         <tr key={inv.no}>
-                          <td className="px-3.5 py-3 font-mono font-semibold text-indigo-700">{inv.no}</td>
+                          <td className="px-3.5 py-3 font-mono font-semibold text-[#15803D]">{inv.no}</td>
                           <td className="px-3.5 py-3">
                             <div className="font-semibold text-slate-900">{inv.customer}</div>
                             <div className="text-[11px] text-slate-500">{inv.site}</div>
@@ -574,7 +619,7 @@ export function InteractiveSandbox() {
                             <button
                               type="button"
                               onClick={() => setPreviewInvoice(inv)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:border-[#15803D] hover:text-[#15803D]"
                             >
                               <Printer className="h-3.5 w-3.5" />
                               Print View
@@ -587,10 +632,10 @@ export function InteractiveSandbox() {
                 </div>
 
                 {previewInvoice && (
-                  <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/40 p-5">
-                    <div className="flex items-start justify-between gap-4 border-b border-indigo-200 pb-3">
+                  <div className="rounded-xl border-2 border-[#DCFCE7] bg-[#F0FDF4] p-5">
+                    <div className="flex items-start justify-between gap-4 border-b border-[#DCFCE7] pb-3">
                       <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">Sample Tax Invoice Preview</p>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#15803D]">Sample Tax Invoice Preview</p>
                         <p className="font-mono text-sm font-bold text-slate-950">{previewInvoice.no}</p>
                         <p className="text-xs text-slate-600">Bill To: {previewInvoice.customer} ({previewInvoice.site})</p>
                       </div>
@@ -607,7 +652,7 @@ export function InteractiveSandbox() {
                       <div><span className="text-slate-500 block">Challans Merged</span><strong>{previewInvoice.challans}</strong></div>
                       <div><span className="text-slate-500 block">Taxable Subtotal</span><strong className="font-mono">{formatINR(previewInvoice.taxable)}</strong></div>
                       <div><span className="text-slate-500 block">{previewInvoice.taxType}</span><strong className="font-mono">{formatINR(previewInvoice.taxAmount)}</strong></div>
-                      <div><span className="text-slate-500 block">Grand Total</span><strong className="font-mono text-indigo-700">{formatINR(previewInvoice.taxable + previewInvoice.taxAmount)}</strong></div>
+                      <div><span className="text-slate-500 block">Grand Total</span><strong className="font-mono text-[#15803D]">{formatINR(previewInvoice.taxable + previewInvoice.taxAmount)}</strong></div>
                     </div>
                   </div>
                 )}
@@ -656,7 +701,7 @@ export function InteractiveSandbox() {
                     <div key={`${c.name}-${c.site}`} className="rounded-xl border border-slate-200 p-4 space-y-2.5">
                       <div>
                         <p className="font-semibold text-sm text-slate-950">{c.name}</p>
-                        <p className="text-xs text-indigo-700 font-medium">{c.site}</p>
+                        <p className="text-xs text-[#15803D] font-medium">{c.site}</p>
                         <p className="font-mono text-[10px] text-slate-500 mt-0.5">GSTIN: {c.gstin}</p>
                       </div>
                       <div className="rounded-lg bg-slate-50 border border-slate-100 p-2.5 text-[11px] space-y-1">
@@ -683,7 +728,7 @@ export function InteractiveSandbox() {
                   <div>
                     <h3 className="font-display text-lg font-bold text-slate-900">Real-Time Running Ledger & FIFO Settlement</h3>
                     <p className="text-xs text-slate-500">
-                      Current Outstanding: <strong className="font-mono text-indigo-700">{formatINR(runningBalance)}</strong>
+                      Current Outstanding: <strong className="font-mono text-[#15803D]">{formatINR(runningBalance)}</strong>
                     </p>
                   </div>
                   <button
@@ -740,7 +785,7 @@ export function InteractiveSandbox() {
                         <tr key={r.id}>
                           <td className="px-3.5 py-2.5 text-slate-500">{r.date}</td>
                           <td className="px-3.5 py-2.5 font-medium text-slate-900">{r.desc}</td>
-                          <td className="px-3.5 py-2.5 font-mono text-indigo-700">{r.ref}</td>
+                          <td className="px-3.5 py-2.5 font-mono text-[#15803D]">{r.ref}</td>
                           <td className="px-3.5 py-2.5 text-right font-mono tabular-nums text-red-600">
                             {r.debit ? formatINR(r.debit) : '—'}
                           </td>
@@ -769,7 +814,7 @@ export function InteractiveSandbox() {
                       onClick={() => setSelectedSupplierId(sup.id)}
                       className={`rounded-xl border px-3.5 py-2 text-left text-xs transition-colors ${
                         selectedSupplierId === sup.id
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-900 font-semibold'
+                          ? 'border-[#15803D] bg-[#F0FDF4] text-[#14532D] font-semibold'
                           : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                       }`}
                     >
@@ -784,7 +829,7 @@ export function InteractiveSandbox() {
                     <p className="mt-1 text-base font-bold text-slate-950">{selectedSupplier.name}</p>
                     <p className="text-xs text-slate-600 mt-0.5">Category: {selectedSupplier.category}</p>
                     <div className="mt-3 flex gap-4 text-xs">
-                      <div><span className="text-slate-500 block">Outstanding Due</span><strong className="font-mono text-indigo-700">{formatINR(selectedSupplier.due)}</strong></div>
+                      <div><span className="text-slate-500 block">Outstanding Due</span><strong className="font-mono text-[#15803D]">{formatINR(selectedSupplier.due)}</strong></div>
                       <div><span className="text-slate-500 block">Open Orders</span><strong className="font-mono">{selectedSupplier.pending}</strong></div>
                     </div>
                   </div>
@@ -800,7 +845,7 @@ export function InteractiveSandbox() {
                     <button
                       type="button"
                       onClick={() => setActiveTab('orders')}
-                      className="self-start rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                      className="self-start rounded-lg bg-[#15803D] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#14532D]"
                     >
                       Open Booking Sheet →
                     </button>
@@ -819,7 +864,7 @@ export function InteractiveSandbox() {
                   <button
                     type="button"
                     onClick={() => setShowComplaintForm(!showComplaintForm)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#15803D] px-3 py-2 text-xs font-semibold text-white hover:bg-[#14532D]"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     File Claim & Issue Credit Note
@@ -827,7 +872,7 @@ export function InteractiveSandbox() {
                 </div>
 
                 {showComplaintForm && (
-                  <form onSubmit={handleAddComplaint} className="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-4">
+                  <form onSubmit={handleAddComplaint} className="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded-xl border border-[#DCFCE7] bg-[#F0FDF4] p-4">
                     <input
                       value={compSite}
                       onChange={(e) => setCompSite(e.target.value)}
@@ -867,7 +912,7 @@ export function InteractiveSandbox() {
                   {complaints.map((c) => (
                     <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 text-xs">
                       <div>
-                        <span className="font-mono font-semibold text-indigo-700 mr-2">{c.id}</span>
+                        <span className="font-mono font-semibold text-[#15803D] mr-2">{c.id}</span>
                         <strong className="text-slate-900">{c.type}</strong>
                         <span className="text-slate-500 ml-2">({c.site})</span>
                         <p className="text-slate-600 mt-1">{c.remarks}</p>
@@ -899,7 +944,7 @@ export function InteractiveSandbox() {
                     <button
                       type="button"
                       onClick={() => setXmlGenerated(true)}
-                      className="rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                      className="rounded-lg bg-[#15803D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#14532D]"
                     >
                       Compile & Generate XML
                     </button>

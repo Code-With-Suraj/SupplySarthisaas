@@ -1,0 +1,71 @@
+export type MarketingEventName =
+  | 'hero_demo_click'
+  | 'navigation_demo_click'
+  | 'interactive_demo_open'
+  | 'interactive_demo_action'
+  | 'pricing_view'
+  | 'billing_cycle_change'
+  | 'plan_selected'
+  | 'plan_recommended'
+  | 'demo_form_started'
+  | 'demo_form_validated'
+  | 'whatsapp_request_click'
+  | 'login_click'
+  | 'faq_open'
+  | 'resource_click'
+  | 'footer_demo_click';
+
+export type MarketingEventPayload = Record<string, string | number | boolean>;
+
+declare global {
+  interface Window {
+    dataLayer?: Array<Record<string, unknown>>;
+    __SUPPLYSARTHI_ANALYTICS_CONSENT__?: boolean;
+  }
+}
+
+const DISALLOWED_PII_KEYS = new Set([
+  'name',
+  'fullName',
+  'phone',
+  'mobile',
+  'whatsapp',
+  'email',
+  'businessName',
+  'company',
+  'address',
+  'gstin',
+]);
+
+function sanitizePayload(payload?: MarketingEventPayload): MarketingEventPayload {
+  if (!payload) return {};
+  const clean: MarketingEventPayload = {};
+  for (const [key, value] of Object.entries(payload)) {
+    if (DISALLOWED_PII_KEYS.has(key)) continue;
+    clean[key] = value;
+  }
+  return clean;
+}
+
+/**
+ * Lightweight, consent-aware marketing event tracker.
+ * - Never sends personal form data (names, phones, emails).
+ * - Never throws when analytics scripts are absent or blocked.
+ * - Does NOT treat a WhatsApp click as a confirmed booking.
+ */
+export function trackMarketingEvent(event: MarketingEventName, payload?: MarketingEventPayload): void {
+  if (typeof window === 'undefined') return;
+  const safePayload = sanitizePayload(payload);
+
+  // Respect explicit opt-out or absent consent flag if configured
+  if (window.__SUPPLYSARTHI_ANALYTICS_CONSENT__ === false) return;
+
+  if (Array.isArray(window.dataLayer)) {
+    window.dataLayer.push({
+      event,
+      ...safePayload,
+      timestamp: new Date().toISOString(),
+    });
+  }
+}
+
