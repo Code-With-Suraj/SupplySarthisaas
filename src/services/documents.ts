@@ -401,6 +401,106 @@ export function downloadPaymentReceiptPDF(params: {
 }
 
 /**
+ * Generate Credit Note or Debit Note PDF
+ */
+export function downloadCreditDebitNotePDF(params: {
+  type: 'credit_note' | 'debit_note';
+  noteNumber: string;
+  noteDate: string;
+  reason: string;
+  remarks?: string;
+  subtotalAmount: number;
+  taxAmount: number;
+  totalAmount: number;
+  tenant: Tenant;
+  customer: SupplierCustomer;
+}) {
+  const {
+    type,
+    noteNumber,
+    noteDate,
+    reason,
+    remarks,
+    subtotalAmount,
+    taxAmount,
+    totalAmount,
+    tenant,
+    customer,
+  } = params;
+  const isCredit = type === 'credit_note';
+  const title = isCredit ? 'CREDIT NOTE' : 'DEBIT NOTE';
+  const accent: [number, number, number] = isCredit ? [21, 128, 61] : [217, 119, 6];
+
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  doc.setFillColor(accent[0], accent[1], accent[2]);
+  doc.rect(0, 0, 210, 6, 'F');
+
+  doc.setFontSize(15);
+  doc.setTextColor(15, 23, 42);
+  doc.text(tenant.name, 14, 18);
+  doc.setFontSize(8.5);
+  doc.setTextColor(100, 116, 139);
+  const sellerLine = [tenant.address, tenant.city, tenant.state].filter(Boolean).join(', ');
+  if (sellerLine) doc.text(sellerLine, 14, 24);
+  const taxIds = [
+    tenant.gst_registered && tenant.gstin ? `GSTIN: ${tenant.gstin}` : 'Unregistered',
+    tenant.pan ? `PAN: ${tenant.pan}` : '',
+  ]
+    .filter(Boolean)
+    .join('  |  ');
+  if (taxIds) doc.text(taxIds, 14, 29);
+
+  doc.setFontSize(14);
+  doc.setTextColor(accent[0], accent[1], accent[2]);
+  doc.text(title, 196, 18, { align: 'right' });
+
+  doc.setDrawColor(226, 232, 240);
+  doc.line(14, 34, 196, 34);
+
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`Note No: ${noteNumber}`, 14, 42);
+  doc.text(`Date: ${formatDateIN(noteDate)}`, 14, 48);
+  doc.text(`Customer: ${customer.business_name} (${customer.customer_code})`, 14, 54);
+  if (customer.gstin) doc.text(`Customer GSTIN: ${customer.gstin}`, 14, 60);
+
+  autoTable(doc, {
+    startY: customer.gstin ? 68 : 62,
+    head: [['Description', 'Reason', 'Subtotal (INR)', 'Tax (INR)', 'Total (INR)']],
+    body: [
+      [
+        remarks?.trim() || `${isCredit ? 'Credit' : 'Debit'} adjustment`,
+        reason.replace(/_/g, ' '),
+        formatINR(subtotalAmount, false),
+        formatINR(taxAmount, false),
+        formatINR(totalAmount, false),
+      ],
+    ],
+    headStyles: { fillColor: accent, textColor: [255, 255, 255], fontSize: 9 },
+    bodyStyles: { fontSize: 9, textColor: [15, 23, 42] },
+    columnStyles: {
+      2: { halign: 'right' },
+      3: { halign: 'right' },
+      4: { halign: 'right', fontStyle: 'bold' },
+    },
+  });
+
+  const finalY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 100;
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`Amount in Words: ${amountToWordsINR(totalAmount)}`, 14, finalY + 10);
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(
+    `This is a computer-generated ${title.toLowerCase()} issued by ${tenant.name}.`,
+    14,
+    finalY + 20
+  );
+
+  doc.save(`${noteNumber}.pdf`);
+}
+
+/**
  * Generate Customer Ledger Statement PDF
  */
 export function downloadLedgerStatementPDF(params: {

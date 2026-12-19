@@ -2809,7 +2809,54 @@ export const useAppStore = create<AppState>((set, get) => ({
       return { ...ii, approved_qty: qty };
     });
 
-    const cn = get().createCreditNote(params.tenantId, issue.customer_id, totalCredit, 'complaint_resolution', params.remarks);
+    let cn: CreditNote;
+    if (state.dataSource === 'supabase') {
+      // Only create a single authoritative Credit Note in Postgres via sbApproveComplaint RPC.
+      // Previously calling createCreditNote() here also invoked sbCreateCreditNote(), causing 2 duplicate CNs.
+      const settings = state.businessSettings.find((b) => b.tenant_id === params.tenantId);
+      const { num, nextCounters } = nextNumber(state.docCounters, settings?.credit_note_prefix ?? 'CN');
+      const today = new Date().toISOString().slice(0, 10);
+      cn = {
+        id: `cn-${crypto.randomUUID().slice(0, 8)}`,
+        tenant_id: params.tenantId,
+        credit_note_number: num,
+        customer_id: issue.customer_id,
+        note_date: today,
+        reason: 'complaint_resolution',
+        subtotal_amount: totalCredit,
+        tax_amount: 0,
+        total_amount: totalCredit,
+        status: 'posted',
+        remarks: params.remarks,
+        created_at: today,
+      };
+      set({
+        creditNotes: [cn, ...get().creditNotes],
+        docCounters: nextCounters,
+        issues: get().issues.map((i) =>
+          i.id === issue.id
+            ? {
+                ...i,
+                status: 'approved',
+                supplier_remarks: params.remarks,
+                approved_credit_amount: totalCredit,
+                credit_note_id: cn.id,
+                items: updatedItems,
+              }
+            : i
+        ),
+      });
+      void sbApproveComplaint(params.tenantId, params.issueId, params.approvedItems, params.remarks)
+        .then(() => get().syncFromSupabase(params.tenantId))
+        .catch((err: unknown) => {
+          const message = err instanceof Error ? err.message : 'Failed to approve complaint in Supabase.';
+          console.error('Failed to approve complaint in Supabase:', message);
+          set({ syncStatus: 'error', lastSyncError: message });
+        });
+      return { ok: true, creditNote: cn };
+    }
+
+    cn = get().createCreditNote(params.tenantId, issue.customer_id, totalCredit, 'complaint_resolution', params.remarks);
 
     set({
       issues: get().issues.map((i) =>
@@ -2825,12 +2872,6 @@ export const useAppStore = create<AppState>((set, get) => ({
           : i
       ),
     });
-
-    if (state.dataSource === 'supabase') {
-      void sbApproveComplaint(params.tenantId, params.issueId, params.approvedItems, params.remarks).then(() =>
-        get().syncFromSupabase(params.tenantId)
-      );
-    }
 
     return { ok: true, creditNote: cn };
   },

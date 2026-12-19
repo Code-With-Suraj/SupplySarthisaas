@@ -3,6 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
   Building2,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   CreditCard,
   Download,
@@ -32,6 +34,7 @@ import {
 import { formatDateIN, formatINR, formatQty } from '@/utils/formatters';
 import {
   downloadChallanPDF,
+  downloadCreditDebitNotePDF,
   downloadInvoicePDF,
   downloadLedgerStatementPDF,
   exportToExcel,
@@ -652,7 +655,7 @@ export function BuyerCartPage() {
   );
 }
 
-type BuyerDocTab = 'orders' | 'challans' | 'invoices' | 'ledger';
+type BuyerDocTab = 'orders' | 'challans' | 'invoices' | 'notes' | 'ledger';
 
 export function BuyerOrdersPage() {
   const {
@@ -665,6 +668,9 @@ export function BuyerOrdersPage() {
     orders,
     deliveries,
     invoices,
+    creditNotes,
+    debitNotes,
+    issues,
     ledgerEntries,
     businessSettings,
     submitComplaint,
@@ -672,12 +678,13 @@ export function BuyerOrdersPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab');
   const activeTab: BuyerDocTab =
-    rawTab === 'challans' || rawTab === 'invoices' || rawTab === 'ledger' ? rawTab : 'orders';
+    rawTab === 'challans' || rawTab === 'invoices' || rawTab === 'notes' || rawTab === 'ledger' ? rawTab : 'orders';
 
   const setActiveTab = (tab: BuyerDocTab) => {
     setSearchParams({ tab }, { replace: true });
   };
 
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [complaintOrder, setComplaintOrder] = useState<Order | null>(null);
   const [cat, setCat] = useState<Issue['category']>('damaged_product');
   const [desc, setDesc] = useState('');
@@ -721,6 +728,21 @@ export function BuyerOrdersPage() {
         (!isSiteScoped || !i.site_id || allowedSiteSet.has(i.site_id))
     );
   }, [invoices, activeTenantId, activeCustomer, isSiteScoped, allowedSiteSet]);
+
+  const myCreditNotes = useMemo(() => {
+    if (!activeCustomer) return [];
+    return creditNotes.filter((cn) => cn.tenant_id === activeTenantId && cn.customer_id === activeCustomer.id);
+  }, [creditNotes, activeTenantId, activeCustomer]);
+
+  const myDebitNotes = useMemo(() => {
+    if (!activeCustomer) return [];
+    return debitNotes.filter((dn) => dn.tenant_id === activeTenantId && dn.customer_id === activeCustomer.id);
+  }, [debitNotes, activeTenantId, activeCustomer]);
+
+  const myIssues = useMemo(() => {
+    if (!activeCustomer) return [];
+    return issues.filter((iss) => iss.tenant_id === activeTenantId && iss.customer_id === activeCustomer.id);
+  }, [issues, activeTenantId, activeCustomer]);
 
   const myLedger = useMemo(() => {
     if (!activeCustomer) return [];
@@ -771,6 +793,7 @@ export function BuyerOrdersPage() {
     { id: 'orders', label: 'Orders', count: myOrders.length, icon: <ClipboardList className="w-3.5 h-3.5" /> },
     { id: 'challans', label: 'Challans', count: myChallans.length, icon: <Truck className="w-3.5 h-3.5" /> },
     { id: 'invoices', label: 'Invoices', count: myInvoices.length, icon: <FileText className="w-3.5 h-3.5" /> },
+    { id: 'notes', label: 'Credit / Debit Notes', count: myCreditNotes.length + myDebitNotes.length, icon: <FileDown className="w-3.5 h-3.5" /> },
     { id: 'ledger', label: 'Ledger', count: myLedger.length, icon: <BookOpen className="w-3.5 h-3.5" /> },
   ];
 
@@ -818,8 +841,9 @@ export function BuyerOrdersPage() {
 
       {activeTab === 'orders' && (
         <Card className="overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#E2E8F0] font-semibold text-sm">
-            My Orders ({myOrders.length})
+          <div className="px-4 py-3 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-sm">My Orders ({myOrders.length})</span>
+            <span className="text-[11px] text-[#64748B]">Click any order to download Challan, Invoice, Credit &amp; Debit Notes</span>
           </div>
           {myOrders.length === 0 ? (
             <div className="p-8 text-center text-xs text-[#64748B]">No orders found for {activeSupplier.name}.</div>
@@ -827,23 +851,184 @@ export function BuyerOrdersPage() {
             <div className="divide-y divide-[#E2E8F0]">
               {myOrders.slice(0, 40).map((o) => {
                 const site = sites.find((s) => s.id === o.site_id);
+                const isExpanded = expandedOrderId === o.id;
+                const orderChallans = myChallans.filter((d) => d.order_id === o.id);
+                const challanNums = new Set(orderChallans.map((d) => d.challan_number).filter((n): n is string => Boolean(n)));
+                const deliveryIds = new Set(orderChallans.map((d) => d.id));
+                const orderInvoices = myInvoices.filter((inv) => {
+                  const byDelivery = inv.delivery_ids.some((id) => deliveryIds.has(id));
+                  const byChallanRef = inv.items.some((it) => it.challan_ref && challanNums.has(it.challan_ref));
+                  return byDelivery || byChallanRef;
+                });
+                const orderInvoiceIds = new Set(orderInvoices.map((inv) => inv.id));
+                const orderIssueCnIds = new Set(
+                  myIssues
+                    .filter((iss) => iss.order_id === o.id && iss.credit_note_id)
+                    .map((iss) => iss.credit_note_id as string)
+                );
+                const orderCreditNotes = myCreditNotes.filter(
+                  (cn) => orderIssueCnIds.has(cn.id) || (cn.invoice_id && orderInvoiceIds.has(cn.invoice_id))
+                );
+                const orderDebitNotes = myDebitNotes.filter(
+                  (dn) => dn.invoice_id && orderInvoiceIds.has(dn.invoice_id)
+                );
+
                 return (
-                  <div key={o.id} className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div>
-                      <p className="font-mono font-semibold text-[#0F172A]">{o.order_number}</p>
-                      <p className="text-[#64748B]">
-                        {formatDateIN(o.order_date)} • {o.items.length} items{site ? ` • ${site.site_name}` : ''}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-bold tabular-nums">{formatINR(o.total_amount)}</span>
-                      <Badge variant={o.status === 'delivered' ? 'success' : 'info'}>{o.status.replace('_', ' ')}</Badge>
-                      {['delivered', 'partially_delivered'].includes(o.status) && (
-                        <Button size="sm" variant="outline" onClick={() => setComplaintOrder(o)}>
-                          <MessageSquareWarning className="w-3.5 h-3.5" /> Raise Issue
-                        </Button>
-                      )}
-                    </div>
+                  <div key={o.id} className="text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedOrderId(isExpanded ? null : o.id)}
+                      className="w-full p-4 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-[#F8FAFC] transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-mono font-semibold text-[#0F172A] flex items-center gap-1.5">
+                          <span>{o.order_number}</span>
+                          {orderInvoices.length > 0 && (
+                            <Badge variant="success" className="text-[9px]">Invoiced</Badge>
+                          )}
+                          {orderCreditNotes.length > 0 && (
+                            <Badge variant="warning" className="text-[9px]">CN ({orderCreditNotes.length})</Badge>
+                          )}
+                          {orderDebitNotes.length > 0 && (
+                            <Badge variant="danger" className="text-[9px]">DN ({orderDebitNotes.length})</Badge>
+                          )}
+                        </p>
+                        <p className="text-[#64748B] mt-0.5">
+                          {formatDateIN(o.order_date)} • {o.items.length} items{site ? ` • ${site.site_name}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="font-bold tabular-nums">{formatINR(o.total_amount)}</span>
+                        <Badge variant={o.status === 'delivered' ? 'success' : 'info'}>{o.status.replace('_', ' ')}</Badge>
+                        {isExpanded ? (
+                          <ChevronUp className="w-4 h-4 text-[#64748B]" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4 text-[#64748B]" />
+                        )}
+                      </div>
+                    </button>
+
+                    {isExpanded && (
+                      <div className="px-4 pb-4 pt-1 bg-[#F8FAFC] border-t border-[#E2E8F0] space-y-3">
+                        <div className="flex flex-wrap gap-2 pt-2">
+                          {orderChallans.map((d) => (
+                            <React.Fragment key={d.id}>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  downloadChallanPDF({
+                                    delivery: d,
+                                    tenant: activeSupplier,
+                                    customer: activeCustomer,
+                                    site,
+                                    order: o,
+                                    showRates: false,
+                                  })
+                                }
+                              >
+                                <Truck className="w-3.5 h-3.5" /> Challan {d.challan_number}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  downloadChallanPDF({
+                                    delivery: d,
+                                    tenant: activeSupplier,
+                                    customer: activeCustomer,
+                                    site,
+                                    order: o,
+                                    showRates: true,
+                                  })
+                                }
+                              >
+                                <FileDown className="w-3.5 h-3.5" /> Challan (Rates)
+                              </Button>
+                            </React.Fragment>
+                          ))}
+
+                          {orderInvoices.map((inv) => (
+                            <Button
+                              key={inv.id}
+                              size="sm"
+                              onClick={() =>
+                                downloadInvoicePDF({
+                                  invoice: inv,
+                                  tenant: activeSupplier,
+                                  customer: activeCustomer,
+                                  settings,
+                                })
+                              }
+                            >
+                              <FileText className="w-3.5 h-3.5" /> Invoice {inv.invoice_number}
+                            </Button>
+                          ))}
+
+                          {orderCreditNotes.map((cn) => (
+                            <Button
+                              key={cn.id}
+                              size="sm"
+                              variant="outline"
+                              className="border-[#15803D]/40 text-[#15803D]"
+                              onClick={() =>
+                                downloadCreditDebitNotePDF({
+                                  type: 'credit_note',
+                                  noteNumber: cn.credit_note_number,
+                                  noteDate: cn.note_date,
+                                  reason: cn.reason,
+                                  remarks: cn.remarks,
+                                  subtotalAmount: cn.subtotal_amount,
+                                  taxAmount: cn.tax_amount,
+                                  totalAmount: cn.total_amount,
+                                  tenant: activeSupplier,
+                                  customer: activeCustomer,
+                                })
+                              }
+                            >
+                              <FileDown className="w-3.5 h-3.5" /> Credit Note {cn.credit_note_number}
+                            </Button>
+                          ))}
+
+                          {orderDebitNotes.map((dn) => (
+                            <Button
+                              key={dn.id}
+                              size="sm"
+                              variant="outline"
+                              className="border-[#D97706]/40 text-[#B45309]"
+                              onClick={() =>
+                                downloadCreditDebitNotePDF({
+                                  type: 'debit_note',
+                                  noteNumber: dn.debit_note_number,
+                                  noteDate: dn.note_date,
+                                  reason: dn.reason,
+                                  remarks: dn.remarks,
+                                  subtotalAmount: dn.subtotal_amount,
+                                  taxAmount: dn.tax_amount,
+                                  totalAmount: dn.total_amount,
+                                  tenant: activeSupplier,
+                                  customer: activeCustomer,
+                                })
+                              }
+                            >
+                              <FileDown className="w-3.5 h-3.5" /> Debit Note {dn.debit_note_number}
+                            </Button>
+                          ))}
+
+                          {['delivered', 'partially_delivered'].includes(o.status) && (
+                            <Button size="sm" variant="outline" onClick={() => setComplaintOrder(o)}>
+                              <MessageSquareWarning className="w-3.5 h-3.5" /> Raise Issue
+                            </Button>
+                          )}
+                        </div>
+
+                        {orderChallans.length === 0 && orderInvoices.length === 0 && orderCreditNotes.length === 0 && orderDebitNotes.length === 0 && (
+                          <p className="text-[11px] text-[#64748B]">
+                            No challan, invoice, or credit/debit note generated for this order yet.
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -943,6 +1128,100 @@ export function BuyerOrdersPage() {
             </div>
           )}
         </Card>
+      )}
+
+      {activeTab === 'notes' && (
+        <div className="grid md:grid-cols-2 gap-4">
+          <Card className="overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#E2E8F0] font-semibold text-sm text-[#15803D]">
+              Credit Notes ({myCreditNotes.length})
+            </div>
+            {myCreditNotes.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#64748B]">No credit notes issued yet.</div>
+            ) : (
+              <div className="divide-y divide-[#E2E8F0]">
+                {myCreditNotes.map((cn) => (
+                  <div key={cn.id} className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <p className="font-mono font-semibold text-[#0F172A]">{cn.credit_note_number}</p>
+                      <p className="text-[#64748B]">
+                        {formatDateIN(cn.note_date)} • {cn.reason.replace(/_/g, ' ')}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-[#15803D] tabular-nums">{formatINR(cn.total_amount)}</span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          downloadCreditDebitNotePDF({
+                            type: 'credit_note',
+                            noteNumber: cn.credit_note_number,
+                            noteDate: cn.note_date,
+                            reason: cn.reason,
+                            remarks: cn.remarks,
+                            subtotalAmount: cn.subtotal_amount,
+                            taxAmount: cn.tax_amount,
+                            totalAmount: cn.total_amount,
+                            tenant: activeSupplier,
+                            customer: activeCustomer,
+                          })
+                        }
+                      >
+                        <FileDown className="w-3.5 h-3.5" /> PDF
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card className="overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#E2E8F0] font-semibold text-sm text-[#B45309]">
+              Debit Notes ({myDebitNotes.length})
+            </div>
+            {myDebitNotes.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#64748B]">No debit notes issued yet.</div>
+            ) : (
+              <div className="divide-y divide-[#E2E8F0]">
+                {myDebitNotes.map((dn) => (
+                  <div key={dn.id} className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <p className="font-mono font-semibold text-[#0F172A]">{dn.debit_note_number}</p>
+                      <p className="text-[#64748B]">
+                        {formatDateIN(dn.note_date)} • {dn.reason.replace(/_/g, ' ')}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-[#B45309] tabular-nums">{formatINR(dn.total_amount)}</span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          downloadCreditDebitNotePDF({
+                            type: 'debit_note',
+                            noteNumber: dn.debit_note_number,
+                            noteDate: dn.note_date,
+                            reason: dn.reason,
+                            remarks: dn.remarks,
+                            subtotalAmount: dn.subtotal_amount,
+                            taxAmount: dn.tax_amount,
+                            totalAmount: dn.total_amount,
+                            tenant: activeSupplier,
+                            customer: activeCustomer,
+                          })
+                        }
+                      >
+                        <FileDown className="w-3.5 h-3.5" /> PDF
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
       )}
 
       {activeTab === 'invoices' && (

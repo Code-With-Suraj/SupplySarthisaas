@@ -1320,6 +1320,8 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
       orders: [] as Order[],
       deliveries: [] as Delivery[],
       invoices: [] as Invoice[],
+      creditNotes: [] as CreditNote[],
+      debitNotes: [] as DebitNote[],
       ledgerEntries: [] as LedgerEntry[],
       issues: [] as Issue[],
     };
@@ -1340,6 +1342,10 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
     chRes,
     invRes,
     iiRes,
+    cnRes,
+    dnRes,
+    issRes,
+    issiRes,
     ledRes,
   ] = await Promise.all([
     supabase.from('tenants').select('*').in('id', tenantIds),
@@ -1356,6 +1362,10 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
     supabase.from('delivery_challans').select('*').in('tenant_id', tenantIds),
     supabase.from('invoices').select('*').in('tenant_id', tenantIds).order('created_at', { ascending: false }),
     supabase.from('invoice_items').select('*').in('tenant_id', tenantIds),
+    supabase.from('credit_notes').select('*').in('tenant_id', tenantIds).order('created_at', { ascending: false }),
+    supabase.from('debit_notes').select('*').in('tenant_id', tenantIds).order('created_at', { ascending: false }),
+    supabase.from('issues').select('*').in('tenant_id', tenantIds).order('created_at', { ascending: false }),
+    supabase.from('issue_items').select('*').in('tenant_id', tenantIds),
     supabase.from('ledger_entries').select('*').in('tenant_id', tenantIds).order('entry_date', { ascending: true }),
   ]);
 
@@ -1593,7 +1603,68 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
       doc_type: le.doc_type, doc_id: le.doc_id ?? undefined, doc_number: le.doc_number,
       particulars: le.particulars, debit: num(le.debit), credit: num(le.credit), created_at: le.created_at,
     })),
-    issues: [] as Issue[],
+    creditNotes: (cnRes.data ?? []).map((cn) => ({
+      id: cn.id,
+      tenant_id: cn.tenant_id,
+      credit_note_number: cn.credit_note_number,
+      customer_id: cn.customer_id,
+      invoice_id: cn.invoice_id ?? undefined,
+      note_date: cn.note_date,
+      reason: cn.reason,
+      subtotal_amount: num(cn.subtotal_amount),
+      tax_amount: num(cn.tax_amount),
+      total_amount: num(cn.total_amount),
+      status: cn.status,
+      remarks: cn.remarks ?? undefined,
+      created_at: String(cn.created_at ?? '').slice(0, 10),
+    })),
+    debitNotes: (dnRes.data ?? []).map((dn) => ({
+      id: dn.id,
+      tenant_id: dn.tenant_id,
+      debit_note_number: dn.debit_note_number,
+      customer_id: dn.customer_id,
+      invoice_id: dn.invoice_id ?? undefined,
+      note_date: dn.note_date,
+      reason: dn.reason,
+      subtotal_amount: num(dn.subtotal_amount),
+      tax_amount: num(dn.tax_amount),
+      total_amount: num(dn.total_amount),
+      status: dn.status,
+      remarks: dn.remarks ?? undefined,
+      created_at: String(dn.created_at ?? '').slice(0, 10),
+    })),
+    issues: (issRes.data ?? []).map((iss) => {
+      const items = (issiRes.data ?? [])
+        .filter((ii) => ii.issue_id === iss.id)
+        .map((ii) => ({
+          id: ii.id,
+          product_id: ii.product_id,
+          product_name: prodNameMap.get(ii.product_id)?.name ?? 'Product',
+          unit_code: prodNameMap.get(ii.product_id)?.unit ?? 'KG',
+          claimed_qty: num(ii.claimed_qty),
+          approved_qty: num(ii.approved_qty),
+          unit_rate: num(ii.unit_rate),
+          gst_rate_pct: num(ii.gst_rate_pct),
+        }));
+      return {
+        id: iss.id,
+        tenant_id: iss.tenant_id,
+        issue_number: iss.issue_number,
+        customer_id: iss.customer_id,
+        order_id: iss.order_id,
+        order_number: orderNumMap.get(iss.order_id) ?? '—',
+        delivery_id: iss.delivery_id ?? undefined,
+        category: iss.category,
+        description: iss.description,
+        status: iss.status,
+        supplier_remarks: iss.supplier_remarks ?? undefined,
+        approved_credit_amount: num(iss.approved_credit_amount),
+        credit_note_id: iss.credit_note_id ?? undefined,
+        evidence_urls: Array.isArray(iss.evidence_urls) ? iss.evidence_urls : [],
+        created_at: String(iss.created_at ?? '').slice(0, 10),
+        items,
+      };
+    }),
   };
 }
 
