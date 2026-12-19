@@ -135,10 +135,12 @@ function AuthCallbackPage() {
 
 export function App() {
   const hydrateSupabaseSession = useAppStore((s) => s.hydrateSupabaseSession);
+  const fetchPublicPlans = useAppStore((s) => s.fetchPublicPlans);
 
   useEffect(() => {
+    void fetchPublicPlans();
     void hydrateSupabaseSession();
-  }, [hydrateSupabaseSession]);
+  }, [fetchPublicPlans, hydrateSupabaseSession]);
 
   return (
     <QueryClientProvider client={queryClient}>

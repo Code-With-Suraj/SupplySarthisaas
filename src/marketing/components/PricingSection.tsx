@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Minus } from 'lucide-react';
-import { INITIAL_PLANS } from '@/services/seedData';
+import { useAppStore } from '@/services/engine';
 import { formatINR } from '@/utils/formatters';
 import { getPlanFeatures } from '@/utils/planFeatures';
 import { trackMarketingEvent } from '../utils/marketingAnalytics';
@@ -12,9 +12,10 @@ interface PricingSectionProps {
 
 export function PricingSection({ onOpenDemo }: PricingSectionProps) {
   const [yearly, setYearly] = useState(false);
+  const plans = useAppStore((s) => s.plans);
 
-  const trialPlan = INITIAL_PLANS.find((p) => p.code === 'trial');
-  const paidPlans = INITIAL_PLANS.filter((p) => p.code !== 'trial' && p.is_active);
+  const trialPlan = plans.find((p) => p.code === 'trial');
+  const paidPlans = plans.filter((p) => p.code !== 'trial' && p.is_active);
   const trialDays = trialPlan?.trial_days ?? 14;
 
   function handleCycleChange(nextYearly: boolean) {

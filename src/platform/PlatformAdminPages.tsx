@@ -1,8 +1,9 @@
-import { Activity, Building2, CreditCard, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Activity, Building2, CreditCard, RotateCcw, Save, Users } from 'lucide-react';
 import { Badge, Button, Card, StatCard } from '@/components/ui/primitives';
 import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
-import { PlanCode, Subscription } from '@/types/database';
+import { Plan, PlanCode, Subscription } from '@/types/database';
 import { formatDateIN, formatDateTimeIN, formatINR } from '@/utils/formatters';
 import { toast } from 'sonner';
 
@@ -172,49 +173,240 @@ export function PlatformTenantsPage() {
   );
 }
 
+function PlanEditorCard({
+  plan,
+  onSave,
+}: {
+  plan: Plan;
+  onSave: (planCode: PlanCode, patch: Partial<Plan>) => Promise<{ ok: boolean; error?: string }>;
+}) {
+  const [draft, setDraft] = useState<Plan>(plan);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setDraft(plan);
+  }, [plan]);
+
+  const isDirty =
+    draft.name !== plan.name ||
+    draft.description !== plan.description ||
+    draft.monthly_price !== plan.monthly_price ||
+    draft.yearly_price !== plan.yearly_price ||
+    draft.trial_days !== plan.trial_days ||
+    draft.grace_period_days !== plan.grace_period_days ||
+    draft.max_customers !== plan.max_customers ||
+    draft.max_monthly_orders !== plan.max_monthly_orders ||
+    draft.max_staff_seats !== plan.max_staff_seats ||
+    draft.is_active !== plan.is_active;
+
+  const annualSavings = draft.monthly_price * 12 - draft.yearly_price;
+
+  const handleSave = async () => {
+    if (!draft.name.trim()) {
+      toast.error('Plan name cannot be empty.');
+      return;
+    }
+    if (draft.monthly_price < 0 || draft.yearly_price < 0) {
+      toast.error('Prices cannot be negative.');
+      return;
+    }
+    if (draft.trial_days < 0 || draft.grace_period_days < 0) {
+      toast.error('Trial and grace days cannot be negative.');
+      return;
+    }
+    if (draft.max_customers < 1 || draft.max_monthly_orders < 1 || draft.max_staff_seats < 1) {
+      toast.error('Limits must be at least 1.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await onSave(plan.code, {
+        name: draft.name.trim(),
+        description: draft.description.trim(),
+        monthly_price: Number(draft.monthly_price),
+        yearly_price: Number(draft.yearly_price),
+        trial_days: Number(draft.trial_days),
+        grace_period_days: Number(draft.grace_period_days),
+        max_customers: Number(draft.max_customers),
+        max_monthly_orders: Number(draft.max_monthly_orders),
+        max_staff_seats: Number(draft.max_staff_seats),
+        is_active: draft.is_active,
+      });
+      if (res.ok) {
+        toast.success(
+          `${draft.name} updated — synced automatically to Supplier Portal & Landing Page.`
+        );
+      } else {
+        toast.error(res.error ?? 'Failed to save plan changes.');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card className={`p-5 space-y-4 text-xs ${isDirty ? 'border-[#15803D] ring-1 ring-[#15803D]/20' : ''}`}>
+      <div className="flex flex-wrap justify-between items-center gap-2 border-b border-[#F1F5F9] pb-3">
+        <div className="flex items-center gap-2">
+          <h3 className="text-base font-bold text-[#0F172A]">{draft.name}</h3>
+          <Badge>{plan.code}</Badge>
+          {isDirty && <Badge variant="warning">Unsaved</Badge>}
+        </div>
+        <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#334155] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={draft.is_active}
+            onChange={(e) => setDraft({ ...draft, is_active: e.target.checked })}
+            className="h-4 w-4 rounded accent-[#15803D]"
+          />
+          Active on site
+        </label>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <span className="text-[#475569] font-medium block mb-1">Plan Name</span>
+          <input
+            type="text"
+            value={draft.name}
+            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+            className="w-full h-8 px-2.5 border border-[#CBD5E1] rounded-md text-[#0F172A]"
+          />
+        </div>
+        <div>
+          <span className="text-[#475569] font-medium block mb-1">Description</span>
+          <input
+            type="text"
+            value={draft.description}
+            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+            className="w-full h-8 px-2.5 border border-[#CBD5E1] rounded-md text-[#0F172A]"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div>
+          <span className="text-[#475569] font-medium block mb-1">Monthly (₹)</span>
+          <input
+            type="number"
+            min={0}
+            value={draft.monthly_price}
+            onChange={(e) => setDraft({ ...draft, monthly_price: Number(e.target.value) })}
+            className="w-full h-8 px-2 border border-[#CBD5E1] rounded-md font-mono text-[#0F172A]"
+          />
+        </div>
+        <div>
+          <span className="text-[#475569] font-medium block mb-1">Yearly (₹)</span>
+          <input
+            type="number"
+            min={0}
+            value={draft.yearly_price}
+            onChange={(e) => setDraft({ ...draft, yearly_price: Number(e.target.value) })}
+            className="w-full h-8 px-2 border border-[#CBD5E1] rounded-md font-mono text-[#0F172A]"
+          />
+        </div>
+        <div>
+          <span className="text-[#475569] font-medium block mb-1">Trial Days</span>
+          <input
+            type="number"
+            min={0}
+            value={draft.trial_days}
+            onChange={(e) => setDraft({ ...draft, trial_days: Number(e.target.value) })}
+            className="w-full h-8 px-2 border border-[#CBD5E1] rounded-md font-mono text-[#0F172A]"
+          />
+        </div>
+        <div>
+          <span className="text-[#475569] font-medium block mb-1">Grace Days</span>
+          <input
+            type="number"
+            min={0}
+            value={draft.grace_period_days}
+            onChange={(e) => setDraft({ ...draft, grace_period_days: Number(e.target.value) })}
+            className="w-full h-8 px-2 border border-[#CBD5E1] rounded-md font-mono text-[#0F172A]"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-3">
+        <div>
+          <span className="text-[#475569] font-medium block mb-1">Max Customers</span>
+          <input
+            type="number"
+            min={1}
+            value={draft.max_customers}
+            onChange={(e) => setDraft({ ...draft, max_customers: Number(e.target.value) })}
+            className="w-full h-8 px-2 border border-[#CBD5E1] rounded-md font-mono text-[#0F172A]"
+          />
+        </div>
+        <div>
+          <span className="text-[#475569] font-medium block mb-1">Max Orders / mo</span>
+          <input
+            type="number"
+            min={1}
+            value={draft.max_monthly_orders}
+            onChange={(e) => setDraft({ ...draft, max_monthly_orders: Number(e.target.value) })}
+            className="w-full h-8 px-2 border border-[#CBD5E1] rounded-md font-mono text-[#0F172A]"
+          />
+        </div>
+        <div>
+          <span className="text-[#475569] font-medium block mb-1">Max Staff Seats</span>
+          <input
+            type="number"
+            min={1}
+            value={draft.max_staff_seats}
+            onChange={(e) => setDraft({ ...draft, max_staff_seats: Number(e.target.value) })}
+            className="w-full h-8 px-2 border border-[#CBD5E1] rounded-md font-mono text-[#0F172A]"
+          />
+        </div>
+      </div>
+
+      {plan.code !== 'trial' && (
+        <p className="text-[11px] text-[#64748B]">
+          Annual savings preview:{' '}
+          <strong className={annualSavings >= 0 ? 'text-[#15803D]' : 'text-[#DC2626]'}>
+            {formatINR(annualSavings)}
+          </strong>{' '}
+          (Effective {formatINR(Math.round(draft.yearly_price / 12))}/month)
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#F1F5F9]">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!isDirty || saving}
+          onClick={() => setDraft(plan)}
+        >
+          <RotateCcw className="w-3.5 h-3.5" /> Reset
+        </Button>
+        <Button
+          size="sm"
+          disabled={!isDirty || saving}
+          onClick={() => void handleSave()}
+        >
+          <Save className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save Changes'}
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
 export function PlatformPlansPage() {
   const { plans, adminUpdatePlan } = useAppStore();
 
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-[#0F172A]">Subscription Plans & Limits</h1>
-        <p className="text-xs text-[#64748B]">Configure pricing, customer limits, order limits, and staff seats</p>
+        <h1 className="text-xl font-bold text-[#0F172A]">Subscription Plans &amp; Limits</h1>
+        <p className="text-xs text-[#64748B]">
+          Changes saved here automatically update the Landing Page, Pricing Page, Plan Finder,
+          Supplier Portal, and Cashfree checkout pricing.
+        </p>
       </div>
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid xl:grid-cols-2 gap-4">
         {plans.map((p) => (
-          <Card key={p.id} className="p-5 space-y-3 text-xs">
-            <div className="flex justify-between items-center">
-              <h3 className="text-base font-bold">{p.name}</h3>
-              <Badge>{p.code}</Badge>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <span className="text-[#64748B] block">Monthly Price (₹)</span>
-                <input
-                  type="number"
-                  defaultValue={p.monthly_price}
-                  onBlur={(e) => {
-                    adminUpdatePlan(p.code, { monthly_price: Number(e.target.value) });
-                    toast.success(`Updated ${p.name} monthly price`);
-                  }}
-                  className="mt-1 w-full h-8 px-2 border border-[#E2E8F0] rounded"
-                />
-              </div>
-              <div>
-                <span className="text-[#64748B] block">Max Customers</span>
-                <input
-                  type="number"
-                  defaultValue={p.max_customers}
-                  onBlur={(e) => {
-                    adminUpdatePlan(p.code, { max_customers: Number(e.target.value) });
-                    toast.success(`Updated ${p.name} customer limit`);
-                  }}
-                  className="mt-1 w-full h-8 px-2 border border-[#E2E8F0] rounded"
-                />
-              </div>
-            </div>
-          </Card>
+          <PlanEditorCard key={p.id} plan={p} onSave={adminUpdatePlan} />
         ))}
       </div>
     </div>

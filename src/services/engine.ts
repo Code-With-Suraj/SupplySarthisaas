@@ -54,6 +54,7 @@ import {
   fetchPlatformWorkspaceFromSupabase,
   fetchTenantWorkspaceFromSupabase,
   sbAdminUpdatePlan,
+  sbFetchPublicPlans,
   sbAdminUpdateSubscription,
   sbAcceptInvitation,
   sbApproveComplaint,
@@ -366,7 +367,8 @@ interface AppState {
   inviteStaff: (tenantId: string, email: string, role: TenantRole, mobile?: string) => Promise<{ ok: boolean; token?: string; error?: string }>;
   activateSubscriptionTest: (tenantId: string, planCode: PlanCode, cycle: 'monthly' | 'yearly', eventId: string) => { ok: boolean; alreadyProcessed?: boolean };
   adminUpdateSubscription: (tenantId: string, status: Subscription['status'], planCode?: PlanCode, extendDays?: number) => { ok: boolean; error?: string };
-  adminUpdatePlan: (planCode: PlanCode, patch: Partial<Plan>) => void;
+  adminUpdatePlan: (planCode: PlanCode, patch: Partial<Plan>) => Promise<{ ok: boolean; error?: string }>;
+  fetchPublicPlans: () => Promise<void>;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: (tenantId?: string) => void;
   pushNotification: (notif: Omit<AppNotification, 'id' | 'created_at' | 'is_read'> & { id?: string }) => void;
@@ -3032,13 +3034,58 @@ export const useAppStore = create<AppState>((set, get) => ({
     return { ok: true };
   },
 
-  adminUpdatePlan: (planCode, patch) => {
-    set({
-      plans: get().plans.map((p) => (p.code === planCode ? { ...p, ...patch } : p)),
-    });
-    if (get().dataSource === 'supabase') {
-      void sbAdminUpdatePlan(planCode, patch).then(() => get().syncPlatformFromSupabase());
+  fetchPublicPlans: async () => {
+    const livePlans = await sbFetchPublicPlans();
+    if (livePlans && livePlans.length > 0) {
+      set({ plans: livePlans });
     }
+  },
+
+  adminUpdatePlan: async (planCode, patch) => {
+    const prevPlans = get().plans;
+    const state = get();
+    if (state.dataSource === 'supabase') {
+      const res = await sbAdminUpdatePlan(planCode, patch);
+      if (!res.ok) {
+        return res;
+      }
+      set({
+        plans: prevPlans.map((p) => (p.code === planCode ? { ...p, ...patch } : p)),
+        auditLogs: state.session
+          ? [
+              {
+                id: `aud-${Date.now()}`,
+                actor_name: state.session.user.full_name,
+                action: 'platform.plan_updated',
+                entity_type: 'plan',
+                metadata: { planCode, ...patch },
+                created_at: new Date().toISOString(),
+              },
+              ...state.auditLogs,
+            ]
+          : state.auditLogs,
+      });
+      await get().syncPlatformFromSupabase();
+      return { ok: true };
+    }
+
+    set({
+      plans: prevPlans.map((p) => (p.code === planCode ? { ...p, ...patch } : p)),
+      auditLogs: state.session
+        ? [
+            {
+              id: `aud-${Date.now()}`,
+              actor_name: state.session.user.full_name,
+              action: 'platform.plan_updated',
+              entity_type: 'plan',
+              metadata: { planCode, ...patch },
+              created_at: new Date().toISOString(),
+            },
+            ...state.auditLogs,
+          ]
+        : state.auditLogs,
+    });
+    return { ok: true };
   },
 
   markNotificationRead: (id) => {

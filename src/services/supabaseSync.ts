@@ -1234,16 +1234,46 @@ export async function sbAdminUpdateSubscription(
   await supabase.from('subscriptions').update(patch).eq('tenant_id', tenantId);
 }
 
-export async function sbAdminUpdatePlan(planCode: PlanCode, patch: Partial<Plan>) {
-  if (!supabase) return;
+export async function sbFetchPublicPlans(): Promise<Plan[] | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.from('plans').select('*').order('sort_order');
+  if (error || !data || !data.length) return null;
+  return data.map((p) => ({
+    id: String(p.id),
+    code: p.code as PlanCode,
+    name: String(p.name),
+    description: String(p.description ?? ''),
+    monthly_price: Number(p.monthly_price ?? 0),
+    yearly_price: Number(p.yearly_price ?? 0),
+    trial_days: Number(p.trial_days ?? 14),
+    grace_period_days: Number(p.grace_period_days ?? 3),
+    max_customers: Number(p.max_customers ?? 25),
+    max_monthly_orders: Number(p.max_monthly_orders ?? 300),
+    max_staff_seats: Number(p.max_staff_seats ?? 2),
+    is_active: Boolean(p.is_active ?? true),
+  }));
+}
+
+export async function sbAdminUpdatePlan(
+  planCode: PlanCode,
+  patch: Partial<Plan>
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: true };
   const payload: Record<string, unknown> = {};
+  if (patch.name !== undefined) payload.name = patch.name.trim();
+  if (patch.description !== undefined) payload.description = patch.description.trim();
   if (patch.monthly_price !== undefined) payload.monthly_price = patch.monthly_price;
   if (patch.yearly_price !== undefined) payload.yearly_price = patch.yearly_price;
+  if (patch.trial_days !== undefined) payload.trial_days = patch.trial_days;
+  if (patch.grace_period_days !== undefined) payload.grace_period_days = patch.grace_period_days;
   if (patch.max_customers !== undefined) payload.max_customers = patch.max_customers;
   if (patch.max_monthly_orders !== undefined) payload.max_monthly_orders = patch.max_monthly_orders;
   if (patch.max_staff_seats !== undefined) payload.max_staff_seats = patch.max_staff_seats;
   if (patch.is_active !== undefined) payload.is_active = patch.is_active;
-  await supabase.from('plans').update(payload).eq('code', planCode);
+
+  const { error } = await supabase.from('plans').update(payload).eq('code', planCode);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
 }
 
 export async function sbUpdateStaffRole(tenantId: string, memberId: string, roleCode: TenantMember['role_code']) {

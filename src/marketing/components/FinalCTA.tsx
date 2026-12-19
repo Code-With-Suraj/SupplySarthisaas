@@ -1,5 +1,5 @@
 import { ArrowRight, PlayCircle } from 'lucide-react';
-import { INITIAL_PLANS } from '@/services/seedData';
+import { useAppStore } from '@/services/engine';
 import { formatINR } from '@/utils/formatters';
 import { trackMarketingEvent } from '../utils/marketingAnalytics';
 
@@ -8,8 +8,9 @@ interface FinalCTAProps {
 }
 
 export function FinalCTA({ onOpenDemo }: FinalCTAProps) {
-  const trialPlan = INITIAL_PLANS.find((p) => p.code === 'trial');
-  const starterPlan = INITIAL_PLANS.find((p) => p.code === 'starter');
+  const plans = useAppStore((s) => s.plans);
+  const trialPlan = plans.find((p) => p.code === 'trial');
+  const starterPlan = plans.find((p) => p.code === 'starter' && p.is_active) ?? plans.find((p) => p.code !== 'trial' && p.is_active);
   const trialDays = trialPlan?.trial_days ?? 14;
   const startingPrice = starterPlan?.monthly_price ?? 499;
 

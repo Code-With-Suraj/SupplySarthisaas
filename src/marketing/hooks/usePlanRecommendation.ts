@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { INITIAL_PLANS } from '@/services/seedData';
+import { useAppStore } from '@/services/engine';
 import { recommendSupplySarthiPlan, type PlanRecommendationResult } from '../utils/demoCalculations';
 
 export function usePlanRecommendation() {
+  const plans = useAppStore((s) => s.plans);
   const [customersInput, setCustomersInput] = useState('40');
   const [ordersInput, setOrdersInput] = useState('450');
   const [staffInput, setStaffInput] = useState('2');
@@ -10,8 +11,8 @@ export function usePlanRecommendation() {
   const [requiresInventoryControl, setRequiresInventoryControl] = useState(false);
 
   const paidPlans = useMemo(
-    () => INITIAL_PLANS.filter((p) => p.code !== 'trial' && p.is_active),
-    []
+    () => plans.filter((p) => p.code !== 'trial' && p.is_active),
+    [plans]
   );
 
   const customers = customersInput.trim() === '' ? NaN : Number(customersInput);
