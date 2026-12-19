@@ -34,8 +34,26 @@ describe('SupplySarthi 2.0 — Technical SEO, Structured Data & Private Route Pr
     const jsonLdMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     expect(jsonLdMatch).not.toBeNull();
     const parsed = JSON.parse(jsonLdMatch![1]);
-    expect(parsed['@graph'].some((n: { '@type': string }) => n['@type'] === 'SoftwareApplication')).toBe(true);
-    expect(parsed['@graph'].some((n: { '@type': string }) => n['@type'] === 'FAQPage')).toBe(true);
+    expect(parsed['@graph'].some((n: { '@type': string }) => n['@type'] === 'WebSite')).toBe(true);
+    expect(parsed['@graph'].some((n: { '@type': string }) => n['@type'] === 'Organization')).toBe(true);
+    const software = parsed['@graph'].find((n: { '@type': string }) => n['@type'] === 'SoftwareApplication');
+    expect(software).toBeDefined();
+    expect(software.offers.length).toBeGreaterThanOrEqual(6);
+    expect(software.offers.some((o: { price: string }) => o.price === '499')).toBe(true);
+    expect(software.offers.some((o: { price: string }) => o.price === '999')).toBe(true);
+    expect(software.offers.some((o: { price: string }) => o.price === '1999')).toBe(true);
+    const faq = parsed['@graph'].find((n: { '@type': string }) => n['@type'] === 'FAQPage');
+    expect(faq).toBeDefined();
+    expect(faq.mainEntity.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('provides llms.txt for AI search & answer engine discoverability with accurate pricing', () => {
+    const llms = fs.readFileSync(path.resolve(process.cwd(), 'public/llms.txt'), 'utf8');
+    expect(llms).toContain('SupplySarthi 2.0');
+    expect(llms).toContain('₹499/month');
+    expect(llms).toContain('₹999/month');
+    expect(llms).toContain('₹1,999/month');
+    expect(llms).toContain('Tally XML');
   });
 
   it('publishes 4 original articles with unique titles, meta descriptions, and no fabricated claims', () => {

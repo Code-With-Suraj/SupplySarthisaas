@@ -1,0 +1,47 @@
+# SupplySarthi 2.0
+
+> Multi-Tenant B2B Supply Chain, Distribution, Customer Ordering, GST Billing, and Receivables SaaS Platform for India — built by Suraj Automation.
+
+SupplySarthi 2.0 helps Indian wholesalers, vegetable & fruit suppliers, grocery & FMCG distributors, dairy distributors, HORECA suppliers, corporate caterers, and packaging suppliers replace WhatsApp order chaos and manual Excel billing with one cloud platform.
+
+## Core Capabilities
+
+- **Multi-Supplier Buyer Self-Service Portal**: One buyer login connects to multiple suppliers seamlessly without mixing carts, contracted site pricing, or credit ledgers.
+- **Dynamic 3-Level Pricing Engine**: Strict backend-enforced priority resolution: Site-Specific Price > Customer-Specific Price > Default Product Price, with effective dates and bulk spreadsheet editing.
+- **Demand Consolidation & Procurement Planning**: Automatically combines incoming orders across all customers and delivery sites into a single morning procurement sheet.
+- **Partial Deliveries & Digital Delivery Challans**: Logs actual delivered quantities, supports daily market rate adjustments, and prints A4 Delivery Challans.
+- **Monthly Consolidated GST Invoicing (31→1)**: Consolidates up to a full month of unbilled daily delivery challans into one GST Tax Invoice (CGST/SGST or IGST) while preserving line-level daily rate differences and preventing duplicate billing.
+- **Credit Limits, FIFO Payment Settlement & Ageing Ledger**: Real-time credit limit checks, FIFO receipt allocation, 0–30 / 31–60 / 60+ ageing buckets, and Issue Box credit notes.
+- **Tally XML Voucher Export**: Generates import-ready Tally Prime / ERP 9 XML vouchers (`Import of Data > Vouchers`).
+- **Indian Compliance & Formatting**: INR (`₹`, `en-IN`), `DD-MM-YYYY` dates, `Asia/Kolkata` timezone, April–March financial years, HSN codes, and CGST/SGST/IGST logic.
+- **Multi-Tenant Security**: Tenant data is isolated via PostgreSQL Row-Level Security (RLS). Financial calculations run strictly on the backend.
+
+## Pricing Plans (INR)
+
+All paid plans start with a **14-Day Free Trial** (no credit card required). Yearly billing gives 2 months free.
+
+- **Starter**: ₹499/month or ₹4,999/year — Up to 25 Customers, 300 Monthly Orders, 1 Staff Seat.
+- **Growth (Most Popular)**: ₹999/month or ₹9,999/year — Up to 100 Customers, 1,500 Monthly Orders, 5 Staff Seats.
+- **Business**: ₹1,999/month or ₹19,999/year — Up to 500 Customers, 5,000 Monthly Orders, 15 Staff Seats.
+- **Enterprise / Custom**: Custom quote available for 500+ customers via Suraj Automation.
+
+Every plan includes 3-level site pricing, multi-supplier buyer portal, delivery challans, monthly consolidated GST invoicing, FIFO ageing ledger, credit notes, and Tally XML export. Historical accounting records are never deleted if a subscription expires.
+
+## Public Pages & Guides
+
+- [Homepage](https://supplysarthi.in/)
+- [Resources Hub](https://supplysarthi.in/resources)
+- [Replace WhatsApp B2B Orders with Portals](https://supplysarthi.in/resources/replace-whatsapp-b2b-orders)
+- [Multi-Site B2B Pricing Engine Guide](https://supplysarthi.in/resources/multi-site-b2b-pricing-engine)
+- [Monthly Consolidated GST Invoicing Guide](https://supplysarthi.in/resources/monthly-consolidated-gst-invoicing)
+- [B2B Credit Limit & Ageing Management India](https://supplysarthi.in/resources/b2b-credit-limit-and-ageing-india)
+- [Privacy Policy](https://supplysarthi.in/legal/privacy)
+- [Terms & Conditions](https://supplysarthi.in/legal/terms)
+- [Refund Policy](https://supplysarthi.in/legal/refund)
+
+## Contact
+
+- **Vendor**: Suraj Automation
+- **Support / Demo WhatsApp**: +91 88516 66208 (Mon–Sat, 9 AM–6 PM IST, English & Hindi)
+- **Email**: suraj.gasdeveloper@gmail.com
+

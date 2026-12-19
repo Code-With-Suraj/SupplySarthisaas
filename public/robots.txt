@@ -2,6 +2,7 @@ User-agent: *
 Allow: /
 Allow: /resources
 Allow: /legal/
+Allow: /llms.txt
 
 # Protect private multi-tenant SaaS portals & auth callbacks
 Disallow: /app
@@ -9,5 +10,40 @@ Disallow: /buyer
 Disallow: /platform
 Disallow: /auth
 
-Sitemap: https://supplysarthi.in/sitemap.xml
+# Explicitly welcome AI search & answer engine crawlers on public pages
+User-agent: GPTBot
+Allow: /
+Disallow: /app
+Disallow: /buyer
+Disallow: /platform
+Disallow: /auth
 
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /app
+Disallow: /buyer
+Disallow: /platform
+Disallow: /auth
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /app
+Disallow: /buyer
+Disallow: /platform
+Disallow: /auth
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /app
+Disallow: /buyer
+Disallow: /platform
+Disallow: /auth
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /app
+Disallow: /buyer
+Disallow: /platform
+Disallow: /auth
+
+Sitemap: https://supplysarthi.in/sitemap.xml
