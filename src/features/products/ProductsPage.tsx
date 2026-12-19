@@ -105,6 +105,27 @@ function resolveImportColumnMap(headerCells: string[]): ImportColumnMap | null {
   return map.code !== undefined || map.name !== undefined ? map : null;
 }
 
+const UNIT_ALIASES: Record<string, UnitCode> = {
+  KG: 'KG', KGS: 'KG', KILO: 'KG', KILOGRAM: 'KG', KILOGRAMS: 'KG',
+  GM: 'GM', GMS: 'GM', G: 'GM', GRAM: 'GM', GRAMS: 'GM',
+  PCS: 'PCS', PC: 'PCS', PIECE: 'PCS', PIECES: 'PCS', UNIT: 'PCS', UNITS: 'PCS', EA: 'PCS', EACH: 'PCS', NO: 'PCS', NOS: 'PCS',
+  BOX: 'BOX', BOXES: 'BOX', BX: 'BOX', CARTON: 'BOX', CTN: 'BOX',
+  PACKET: 'PACKET', PACKETS: 'PACKET', PKT: 'PACKET', PKTS: 'PACKET', PACK: 'PACKET', PACKS: 'PACKET', POUCH: 'PACKET',
+  LTR: 'LTR', LTRS: 'LTR', L: 'LTR', LITER: 'LTR', LITERS: 'LTR', LITRE: 'LTR', LITRES: 'LTR',
+  BAG: 'BAG', BAGS: 'BAG', SACK: 'BAG',
+  DOZEN: 'DOZEN', DOZ: 'DOZEN', DZ: 'DOZEN',
+  CRATE: 'CRATE', CRATES: 'CRATE', CRT: 'CRATE',
+  BOTTLE: 'BOTTLE', BOTTLES: 'BOTTLE', BTL: 'BOTTLE', BTLS: 'BOTTLE',
+};
+
+function normalizeUnitCode(raw: string | undefined): { unit: UnitCode; valid: boolean; raw: string } {
+  const cleaned = (raw ?? '').trim().toUpperCase().replace(/[^A-Z]/g, '');
+  if (!cleaned) return { unit: 'KG', valid: true, raw: '' };
+  const mapped = UNIT_ALIASES[cleaned];
+  if (mapped) return { unit: mapped, valid: true, raw: cleaned };
+  return { unit: 'KG', valid: false, raw: (raw ?? '').trim() };
+}
+
 interface ParsedImportRow {
   code: string;
   sku: string;
@@ -112,6 +133,8 @@ interface ParsedImportRow {
   description: string;
   category: string;
   unit: UnitCode;
+  unitValid: boolean;
+  unitRaw: string;
   hsn: string;
   gst: number;
   price: number;
@@ -709,8 +732,8 @@ export function ProductsPage() {
                       : isNewFormat
                         ? (cells[4] ?? '').trim()
                         : '';
-                    const unitRaw = (colMap ? get(colMap.unit, isNewFormat ? 5 : 3) : cells[isNewFormat ? 5 : 3] ?? 'KG').trim().toUpperCase();
-                    const unit = UNITS.includes(unitRaw as UnitCode) ? (unitRaw as UnitCode) : 'KG';
+                    const unitInfo = normalizeUnitCode(colMap ? get(colMap.unit, isNewFormat ? 5 : 3) : cells[isNewFormat ? 5 : 3]);
+                    const unit = unitInfo.unit;
                     const hsn = (colMap ? (colMap.hsn !== undefined ? cells[colMap.hsn] ?? '' : '') : cells[isNewFormat ? 6 : 4] ?? '').trim();
                     const gst = colMap
                       ? (colMap.gst !== undefined ? parseNumericCell(cells[colMap.gst], 0) : 0)
@@ -744,6 +767,8 @@ export function ProductsPage() {
                       description,
                       category,
                       unit,
+                      unitValid: unitInfo.valid,
+                      unitRaw: unitInfo.raw,
                       hsn,
                       gst,
                       price,
@@ -823,8 +848,25 @@ export function ProductsPage() {
                         <div>{r.name}</div>
                         {r.description && <div className="text-[10px] text-[#64748B] truncate max-w-[180px]">{r.description}</div>}
                       </td>
-                      <td className="px-3 py-1.5 text-[#64748B]">{r.category || '—'}</td>
-                      <td className="px-3 py-1.5">{r.unit}</td>
+                      <td className="px-3 py-1.5 text-[#64748B]">
+                        {r.category ? (
+                          <span className="inline-flex items-center gap-1">
+                            <span>{r.category}</span>
+                            {!tenantCats.some((c) => c.name.trim().toLowerCase() === r.category.trim().toLowerCase()) && (
+                              <Badge variant="info" className="text-[9px]">New</Badge>
+                            )}
+                          </span>
+                        ) : '—'}
+                      </td>
+                      <td className="px-3 py-1.5">
+                        {r.unitValid ? (
+                          <span className="font-medium">{r.unit}</span>
+                        ) : (
+                          <span className="text-[#D97706] font-medium" title={`Unrecognized unit "${r.unitRaw}" — allowed: ${UNITS.join(', ')}`}>
+                            {r.unitRaw} → {r.unit}
+                          </span>
+                        )}
+                      </td>
                       <td className="px-3 py-1.5 font-medium">{r.gst}%</td>
                       <td className="px-3 py-1.5 text-right">{formatINR(r.price)}</td>
                       <td className="px-3 py-1.5">{r.minOrderQty}</td>
@@ -839,23 +881,49 @@ export function ProductsPage() {
           <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
             <Button variant="outline" onClick={() => setImportOpen(false)}>Cancel</Button>
             <Button
-              disabled={!importRows.length}
-              onClick={() => {
+              disabled={!importRows.length || importRows.every((r) => r.status === 'invalid')}
+              onClick={async () => {
                 if (dupMode === 'reject' && importRows.some((r) => r.status === 'duplicate')) {
                   toast.error('Import rejected due to duplicate product codes.');
                   return;
                 }
+                const invalidUnits = importRows.filter((r) => r.status !== 'invalid' && !r.unitValid);
+                if (invalidUnits.length > 0) {
+                  const sample = Array.from(new Set(invalidUnits.map((r) => r.unitRaw))).slice(0, 4).join(', ');
+                  toast.error(`Invalid unit(s): ${sample}. Allowed units: ${UNITS.join(', ')}`);
+                  return;
+                }
+
+                // Auto-create any new categories referenced in the CSV so products never silently fall back to the first category
+                const categoryCache = new Map<string, { id: string; name: string }>();
+                for (const c of tenantCats) {
+                  categoryCache.set(c.name.trim().toLowerCase(), { id: c.id, name: c.name });
+                }
+                let createdCatCount = 0;
+                for (const r of importRows) {
+                  if (r.status === 'invalid') continue;
+                  const catName = r.category.trim();
+                  if (!catName) continue;
+                  const key = catName.toLowerCase();
+                  if (!categoryCache.has(key)) {
+                    const res = await createCategory(tenantId, catName);
+                    if (res.ok && res.category) {
+                      categoryCache.set(key, { id: res.category.id, name: res.category.name });
+                      createdCatCount++;
+                    }
+                  }
+                }
+
                 let imported = 0;
                 for (const r of importRows) {
                   if (r.status === 'invalid') continue;
                   const existing = products.find((p) => p.tenant_id === tenantId && p.product_code === r.code);
                   if (existing && dupMode === 'skip') continue;
-                  const matchedCat = r.category
-                    ? tenantCats.find((c) => c.name.trim().toLowerCase() === r.category.trim().toLowerCase())
-                    : undefined;
+                  const catKey = r.category.trim().toLowerCase();
+                  const matchedCat = catKey ? categoryCache.get(catKey) : undefined;
                   const fallbackCat = existing
                     ? tenantCats.find((c) => c.id === existing.category_id)
-                    : tenantCats[0];
+                    : undefined;
                   const chosenCat = matchedCat ?? fallbackCat;
                   upsertProduct(tenantId, {
                     id: existing?.id,
@@ -878,7 +946,9 @@ export function ProductsPage() {
                   });
                   imported++;
                 }
-                toast.success(`Imported ${imported} products`);
+                toast.success(
+                  `Imported ${imported} products${createdCatCount > 0 ? ` (${createdCatCount} new categories created)` : ''}`
+                );
                 setImportOpen(false);
               }}
             >
