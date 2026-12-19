@@ -100,7 +100,15 @@ export function InvoicesPage() {
                 { label: 'GST', value: formatINR(gstTotal) },
               ]}
               actions={
-                <Button size="sm" variant="outline" className="w-full h-9" onClick={() => downloadInvoicePDF({ invoice: inv, tenant, customer: cust, settings })}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="w-full h-9"
+                  onClick={() => {
+                    const site = sites.find((s) => s.id === inv.site_id);
+                    downloadInvoicePDF({ invoice: inv, tenant, customer: cust, site, settings });
+                  }}
+                >
                   <FileDown className="w-3.5 h-3.5" /> Download A4 PDF
                 </Button>
               }
@@ -150,7 +158,14 @@ export function InvoicesPage() {
                       </Badge>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Button size="sm" variant="outline" onClick={() => downloadInvoicePDF({ invoice: inv, tenant, customer: cust, settings })}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          const site = sites.find((s) => s.id === inv.site_id);
+                          downloadInvoicePDF({ invoice: inv, tenant, customer: cust, site, settings });
+                        }}
+                      >
                         <FileDown className="w-3.5 h-3.5" /> A4 PDF
                       </Button>
                     </td>

@@ -959,6 +959,7 @@ export function BuyerOrdersPage() {
                                   invoice: inv,
                                   tenant: activeSupplier,
                                   customer: activeCustomer,
+                                  site: availableSites.find((s) => s.id === inv.site_id),
                                   settings,
                                 })
                               }
@@ -1258,6 +1259,7 @@ export function BuyerOrdersPage() {
                           invoice: inv,
                           tenant: activeSupplier,
                           customer: activeCustomer,
+                          site: availableSites.find((s) => s.id === inv.site_id),
                           settings,
                         })
                       }
