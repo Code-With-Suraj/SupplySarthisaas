@@ -7,6 +7,7 @@ import { useAppStore } from '@/services/engine';
 import { sbUploadProductImage } from '@/services/supabaseSync';
 import { Product, UnitCode } from '@/types/database';
 import { formatINR } from '@/utils/formatters';
+import { compressImageToWebP, fileToDataUrl } from '@/utils/image';
 import { exportToExcel } from '@/services/documents';
 import { toast } from 'sonner';
 
@@ -123,7 +124,7 @@ export function ProductsPage() {
       qty_increment: Number(form.qty_increment) || 1,
       is_available: form.is_available,
       is_archived: editing?.is_archived ?? false,
-      primary_image_path: form.primary_image_path || undefined,
+      primary_image_path: form.primary_image_path,
       image_url: form.image_url || undefined,
     });
     toast.success(editing ? 'Product updated' : 'Product added');
@@ -133,30 +134,34 @@ export function ProductsPage() {
   const handleImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Image must be smaller than 5 MB.');
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Image must be smaller than 10 MB.');
       return;
     }
-    if (dataSource === 'supabase') {
-      setUploadingImage(true);
-      try {
+    setUploadingImage(true);
+    try {
+      if (dataSource === 'supabase') {
         const uploaded = await sbUploadProductImage(tenantId, file);
         setForm((prev) => ({
           ...prev,
           primary_image_path: uploaded.path,
           image_url: uploaded.signedUrl,
         }));
-        toast.success('Image uploaded to Supabase Storage!');
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : 'Failed to upload image.');
-      } finally {
-        setUploadingImage(false);
+        const kb = Math.max(1, Math.round(uploaded.sizeBytes / 1024));
+        toast.success(`Image saved as WebP (${kb} KB). Click Save to apply.`);
+      } else {
+        const webpFile = await compressImageToWebP(file, { maxDimension: 1024, quality: 0.78 });
+        const dataUrl = await fileToDataUrl(webpFile);
+        setForm((prev) => ({ ...prev, image_url: dataUrl }));
+        const kb = Math.max(1, Math.round(webpFile.size / 1024));
+        toast.success(`Image compressed to WebP (${kb} KB).`);
       }
-      return;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to process image.');
+    } finally {
+      setUploadingImage(false);
+      e.target.value = '';
     }
-    const reader = new FileReader();
-    reader.onload = () => setForm((prev) => ({ ...prev, image_url: String(reader.result) }));
-    reader.readAsDataURL(file);
   };
 
   return (

@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { compressImageToWebP } from '@/utils/image';
 import type {
   AppNotification,
   AuditLog,
@@ -724,14 +725,20 @@ export async function sbAcceptInvitation(token: string) {
   };
 }
 
-export async function sbUploadProductImage(tenantId: string, file: File): Promise<{ path: string; signedUrl: string }> {
+export async function sbUploadProductImage(
+  tenantId: string,
+  file: File
+): Promise<{ path: string; signedUrl: string; sizeBytes: number }> {
   if (!supabase) throw new Error('Supabase not configured.');
-  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const safeExt = ['jpg', 'jpeg', 'png', 'webp'].includes(ext) ? ext : 'jpg';
-  const path = `${tenantId}/${crypto.randomUUID()}.${safeExt}`;
+  const webpFile = await compressImageToWebP(file, { maxDimension: 1024, quality: 0.78 });
+  const path = `${tenantId}/${crypto.randomUUID()}.webp`;
   const { error: uploadErr } = await supabase.storage
     .from('product-images')
-    .upload(path, file, { upsert: true, contentType: file.type || 'image/jpeg' });
+    .upload(path, webpFile, {
+      upsert: false,
+      contentType: 'image/webp',
+      cacheControl: '31536000',
+    });
   if (uploadErr) {
     throw new Error(uploadErr.message);
   }
@@ -741,7 +748,7 @@ export async function sbUploadProductImage(tenantId: string, file: File): Promis
   if (signErr || !signed?.signedUrl) {
     throw new Error(signErr?.message ?? 'Failed to generate image preview URL.');
   }
-  return { path, signedUrl: signed.signedUrl };
+  return { path, signedUrl: signed.signedUrl, sizeBytes: webpFile.size };
 }
 
 export async function sbUpsertProduct(tenantId: string, prod: Omit<Product, 'id' | 'tenant_id' | 'updated_at'> & { id?: string }) {

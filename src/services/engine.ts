@@ -1071,6 +1071,16 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (prod.id) {
       const updated = state.products.map((p) => (p.id === prod.id && p.tenant_id === tenantId ? { ...p, ...prod, updated_at: now } : p));
       set({ products: updated });
+      if (state.dataSource === 'supabase') {
+        void sbUpsertProduct(tenantId, prod).then((res) => {
+          if (res.error) {
+            console.error('Failed to update product in Supabase:', res.error);
+            set({ syncStatus: 'error', lastSyncError: res.error });
+            return;
+          }
+          void get().syncFromSupabase(tenantId);
+        });
+      }
       return updated.find((p) => p.id === prod.id)!;
     }
     const created: Product = {
@@ -1095,7 +1105,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       inventoryItems: [...state.inventoryItems, defaultInv],
     });
     if (state.dataSource === 'supabase') {
-      void sbUpsertProduct(tenantId, prod).then(() => get().syncFromSupabase(tenantId));
+      void sbUpsertProduct(tenantId, prod).then((res) => {
+        if (res.error) {
+          console.error('Failed to create product in Supabase:', res.error);
+          set({ syncStatus: 'error', lastSyncError: res.error });
+          return;
+        }
+        void get().syncFromSupabase(tenantId);
+      });
     }
     return created;
   },
