@@ -11,7 +11,14 @@ export default defineConfig({
       registerType: 'autoUpdate',
       // Replace any stale Workbox SW on existing mobile browsers & installed PWAs so they never serve broken/stale CSS
       selfDestroying: true,
-      includeAssets: ['favicon.svg', 'supplysarthi-logo.png', 'icons/icon-192.svg', 'icons/icon-512.svg'],
+      includeAssets: [
+        'favicon.svg',
+        'supplysarthi-logo.png',
+        'icons/icon-192.png',
+        'icons/icon-512.png',
+        'icons/icon-maskable-512.png',
+        'icons/apple-touch-icon.png',
+      ],
       manifest: {
         name: 'SupplySarthi',
         short_name: 'SupplySarthi',
@@ -24,21 +31,21 @@ export default defineConfig({
         scope: '/',
         icons: [
           {
-            src: '/icons/icon-192.svg',
+            src: '/icons/icon-192.png',
             sizes: '192x192',
-            type: 'image/svg+xml',
+            type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/icons/icon-512.svg',
+            src: '/icons/icon-512.png',
             sizes: '512x512',
-            type: 'image/svg+xml',
+            type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/icons/icon-512.svg',
+            src: '/icons/icon-maskable-512.png',
             sizes: '512x512',
-            type: 'image/svg+xml',
+            type: 'image/png',
             purpose: 'maskable',
           },
         ],
