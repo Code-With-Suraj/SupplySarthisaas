@@ -1338,6 +1338,24 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
     prodNameMap.set(p.id, { name: p.name, unit: p.unit_code });
   }
 
+  const catNameMap = new Map<string, string>();
+  for (const c of catsRes.data ?? []) {
+    catNameMap.set(c.id, c.name);
+  }
+
+  const prodImagePaths = (prodsRes.data ?? [])
+    .map((p) => p.primary_image_path as string | null)
+    .filter((x): x is string => Boolean(x));
+  const prodSignedUrls = new Map<string, string>();
+  if (prodImagePaths.length > 0) {
+    const { data: signedList } = await supabase.storage
+      .from('product-images')
+      .createSignedUrls(prodImagePaths, 3600);
+    for (const s of signedList ?? []) {
+      if (s.path && s.signedUrl) prodSignedUrls.set(s.path, s.signedUrl);
+    }
+  }
+
   const orderNumMap = new Map<string, string>();
   for (const o of ordRes.data ?? []) {
     orderNumMap.set(o.id, o.order_number);
@@ -1448,11 +1466,25 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
       sort_order: num(c.sort_order), is_active: Boolean(c.is_active),
     })),
     products: (prodsRes.data ?? []).map((p) => ({
-      id: p.id, tenant_id: p.tenant_id, product_code: p.product_code, sku: p.sku ?? p.product_code,
-      name: p.name, category_id: p.category_id ?? '', unit_code: p.unit_code, hsn_sac_code: p.hsn_sac_code ?? '',
-      gst_rate_pct: num(p.gst_rate_pct), default_selling_price: num(p.default_selling_price),
-      min_order_qty: num(p.min_order_qty, 1), qty_increment: num(p.qty_increment, 1),
-      is_available: Boolean(p.is_available), is_archived: Boolean(p.is_archived),
+      id: p.id,
+      tenant_id: p.tenant_id,
+      product_code: p.product_code,
+      sku: p.sku ?? p.product_code,
+      name: p.name,
+      category_id: p.category_id ?? '',
+      category_name: p.category_id ? catNameMap.get(p.category_id) : undefined,
+      description: p.description ?? undefined,
+      unit_code: p.unit_code,
+      hsn_sac_code: p.hsn_sac_code ?? '',
+      gst_rate_pct: num(p.gst_rate_pct),
+      default_selling_price: num(p.default_selling_price),
+      min_order_qty: num(p.min_order_qty, 1),
+      qty_increment: num(p.qty_increment, 1),
+      max_order_qty: p.max_order_qty != null ? num(p.max_order_qty) : undefined,
+      is_available: Boolean(p.is_available),
+      is_archived: Boolean(p.is_archived),
+      primary_image_path: (p.primary_image_path as string | null) ?? undefined,
+      image_url: p.primary_image_path ? prodSignedUrls.get(p.primary_image_path as string) : undefined,
       updated_at: String(p.updated_at ?? '').slice(0, 10),
     })),
     customers: (rels ?? []).map((c) => ({
