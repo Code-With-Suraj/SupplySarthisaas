@@ -51,13 +51,23 @@ describe('SupplySarthi Marketing — Calculations & Validation', () => {
     const starter = recommendSupplySarthiPlan(paidPlans, {
       customers: 25,
       monthlyOrders: 300,
-      staffSeats: 1,
+      staffSeats: 3,
       requiresSiteWisePricing: false,
       requiresInventoryControl: false,
     });
     expect(starter.status).toBe('recommended');
     expect(starter.plan?.code).toBe('starter');
     expect(starter.annualSavings).toBe(499 * 12 - 4999);
+
+    // 4 staff seats exceeds Starter limit (3) and upgrades to Growth
+    const growthSeats = recommendSupplySarthiPlan(paidPlans, {
+      customers: 10,
+      monthlyOrders: 100,
+      staffSeats: 4,
+      requiresSiteWisePricing: false,
+      requiresInventoryControl: false,
+    });
+    expect(growthSeats.plan?.code).toBe('growth');
 
     // Same volume but requiring site-wise pricing upgrades to Growth
     const growthGate = recommendSupplySarthiPlan(paidPlans, {

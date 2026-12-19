@@ -18,7 +18,7 @@
 ## Verified Pricing Plans (INR)
 
 - **14-Day Free Trial**: ₹0 (up to 25 customers, 300 monthly orders, 2 staff seats; customer-wise pricing; no Inventory & Stock Control).
-- **Starter**: ₹499/month or ₹4,999/year (up to 25 customers, 300 monthly orders, 1 staff seat; customer-wise pricing; no Inventory & Stock Control).
+- **Starter**: ₹499/month or ₹4,999/year (up to 25 customers, 300 monthly orders, 3 staff seats; customer-wise pricing; no Inventory & Stock Control).
 - **Growth (Recommended)**: ₹999/month or ₹9,999/year (up to 100 customers, 1,500 monthly orders, 5 staff seats; includes site-wise pricing and Inventory & Stock Control).
 - **Business**: ₹1,999/month or ₹19,999/year (up to 500 customers, 5,000 monthly orders, 15 staff seats; includes site-wise pricing and Inventory & Stock Control).
 

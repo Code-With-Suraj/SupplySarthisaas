@@ -131,7 +131,7 @@ export const INITIAL_PLANS: Plan[] = [
     grace_period_days: 3,
     max_customers: 25,
     max_monthly_orders: 300,
-    max_staff_seats: 1,
+    max_staff_seats: 3,
     is_active: true,
   },
   {
