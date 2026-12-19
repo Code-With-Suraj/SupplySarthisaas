@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 import { Mail, MessageCircle } from 'lucide-react';
-import { BrandLogo } from '@/components/ui/BrandLogo';
 import { CONTACT_INFO } from '../data/marketingContent';
 import { trackMarketingEvent } from '../utils/marketingAnalytics';
 
@@ -24,7 +23,17 @@ export function MarketingFooter({ onOpenDemo }: MarketingFooterProps) {
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-8 pb-10 border-b border-emerald-900/70">
           {/* Column 1: Brand */}
           <div className="col-span-2 sm:col-span-3 lg:col-span-1 space-y-3">
-            <BrandLogo size={30} dark />
+            <Link
+              to="/"
+              className="inline-flex items-center rounded-lg bg-white px-3 py-1.5 shadow-sm"
+              aria-label="SupplySarthi home"
+            >
+              <img
+                src="/supplysarthi-logo.png"
+                alt="SupplySarthi"
+                className="h-7 w-auto object-contain"
+              />
+            </Link>
             <p className="text-xs leading-relaxed text-emerald-100/70">
               B2B supply, customer ordering, delivery, GST billing and receivables platform built
               for Indian suppliers and distributors.

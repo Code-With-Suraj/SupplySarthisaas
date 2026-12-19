@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Menu, X } from 'lucide-react';
-import { BrandLogo } from '@/components/ui/BrandLogo';
 import { useActiveSection } from '../hooks/useActiveSection';
 import { trackMarketingEvent } from '../utils/marketingAnalytics';
 
@@ -32,10 +31,14 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
         <Link
           to="/"
           id="nav-logo"
-          className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] rounded-lg"
+          className="inline-flex items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] rounded-lg"
           aria-label="SupplySarthi home"
         >
-          <BrandLogo size={32} />
+          <img
+            src="/supplysarthi-logo.png"
+            alt="SupplySarthi"
+            className="h-9 sm:h-10 w-auto object-contain"
+          />
         </Link>
 
         <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-7">
