@@ -527,3 +527,134 @@ export interface AuditLog {
   metadata?: Record<string, unknown>;
   created_at: string;
 }
+
+// ---------------------------------------------------------------------------
+// Purchase & Inventory Modules (Supplier Operations)
+// ---------------------------------------------------------------------------
+
+export interface Vendor {
+  id: string;
+  tenant_id: string;
+  vendor_code: string;
+  business_name: string;
+  contact_person: string;
+  mobile: string;
+  email?: string;
+  gstin?: string;
+  address: string;
+  city: string;
+  state: string;
+  state_code: string;
+  pin_code: string;
+  payment_terms: string;
+  credit_period_days: number;
+  bank_details?: string;
+  status: 'active' | 'inactive';
+  created_at: string;
+}
+
+export type PurchaseOrderStatus = 'draft' | 'ordered' | 'partially_received' | 'received' | 'cancelled';
+
+export interface PurchaseOrderItem {
+  id: string;
+  product_id: string;
+  product_name: string;
+  unit_code: UnitCode;
+  hsn_sac_code?: string;
+  ordered_qty: number;
+  received_qty: number;
+  unit_rate: number;
+  gst_rate_pct: number;
+  taxable_amount: number;
+  cgst_amount: number;
+  sgst_amount: number;
+  igst_amount: number;
+  line_total: number;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  tenant_id: string;
+  po_number: string;
+  vendor_id: string;
+  po_date: string;
+  expected_date: string;
+  status: PurchaseOrderStatus;
+  is_inter_state: boolean;
+  subtotal_amount: number;
+  cgst_amount: number;
+  sgst_amount: number;
+  igst_amount: number;
+  tax_amount: number;
+  grand_total: number;
+  remarks?: string;
+  items: PurchaseOrderItem[];
+  created_at: string;
+}
+
+export interface GoodsReceiptItem {
+  id: string;
+  po_item_id: string;
+  product_id: string;
+  product_name: string;
+  unit_code: UnitCode;
+  received_qty: number;
+  unit_rate: number;
+  batch_number?: string;
+  expiry_date?: string;
+}
+
+export interface GoodsReceipt {
+  id: string;
+  tenant_id: string;
+  grn_number: string;
+  po_id: string;
+  po_number: string;
+  vendor_id: string;
+  vendor_bill_number?: string;
+  received_date: string;
+  warehouse_location: string;
+  remarks?: string;
+  total_value: number;
+  items: GoodsReceiptItem[];
+  created_at: string;
+}
+
+export type StockMovementType =
+  | 'opening_stock'
+  | 'purchase_inward'
+  | 'sales_outward'
+  | 'adjustment_in'
+  | 'adjustment_out'
+  | 'wastage'
+  | 'return_in';
+
+export interface InventoryItem {
+  id: string;
+  tenant_id: string;
+  product_id: string;
+  stock_qty: number;
+  reorder_level: number;
+  target_level: number;
+  avg_cost: number;
+  warehouse_location: string;
+  last_restocked_at?: string;
+  updated_at: string;
+}
+
+export interface StockMovement {
+  id: string;
+  tenant_id: string;
+  product_id: string;
+  product_name: string;
+  unit_code: UnitCode;
+  movement_type: StockMovementType;
+  qty_in: number;
+  qty_out: number;
+  balance_after: number;
+  unit_cost: number;
+  reference_doc?: string;
+  remarks?: string;
+  created_by: string;
+  created_at: string;
+}

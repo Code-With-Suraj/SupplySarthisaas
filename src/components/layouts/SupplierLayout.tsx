@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import {
   BarChart3,
   Bell,
+  Boxes,
   Building2,
   ClipboardList,
   CreditCard,
@@ -24,6 +25,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  ShoppingBag,
   Tags,
   Truck,
   Users,
@@ -57,6 +59,13 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { to: '/app/deliveries', label: 'Deliveries', icon: Truck },
       { to: '/app/challans', label: 'Delivery Challans', icon: FileCheck },
       { to: '/app/delivered-pricing', label: 'Delivered Pricing', icon: Tags },
+    ],
+  },
+  {
+    label: 'PROCUREMENT & STOCK',
+    items: [
+      { to: '/app/purchases', label: 'Purchases & Vendors', icon: ShoppingBag },
+      { to: '/app/inventory', label: 'Inventory & Stock', icon: Boxes },
     ],
   },
   {

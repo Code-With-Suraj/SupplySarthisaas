@@ -24,6 +24,8 @@ import { CustomersPage } from '@/features/customers/CustomersPage';
 import { SitesPage } from '@/features/customers/SitesPage';
 import { PricingPage } from '@/features/pricing/PricingPage';
 import { DeliveredPricingPage } from '@/features/pricing/DeliveredPricingPage';
+import { PurchasesPage } from '@/features/purchases/PurchasesPage';
+import { InventoryPage } from '@/features/inventory/InventoryPage';
 import { OrdersPage } from '@/features/orders/OrdersPage';
 import { DemandPage } from '@/features/demand/DemandPage';
 import { DeliveriesPage } from '@/features/deliveries/DeliveriesPage';
@@ -162,6 +164,8 @@ export function App() {
             <Route path="deliveries" element={<DeliveriesPage />} />
             <Route path="challans" element={<ChallansPage />} />
             <Route path="delivered-pricing" element={<DeliveredPricingPage />} />
+            <Route path="purchases" element={<PurchasesPage />} />
+            <Route path="inventory" element={<InventoryPage />} />
             <Route path="products" element={<ProductsPage />} />
             <Route path="customers" element={<CustomersPage />} />
             <Route path="sites" element={<SitesPage />} />

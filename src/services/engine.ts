@@ -10,6 +10,9 @@ import {
   DebitNote,
   Delivery,
   DeliveryItem,
+  GoodsReceipt,
+  GoodsReceiptItem,
+  InventoryItem,
   Invitation,
   Invoice,
   Issue,
@@ -20,13 +23,19 @@ import {
   Plan,
   PlanCode,
   Product,
+  PurchaseOrder,
+  PurchaseOrderItem,
+  PurchaseOrderStatus,
   SitePrice,
+  StockMovement,
+  StockMovementType,
   Subscription,
   SupplierCustomer,
   Tenant,
   TenantMember,
   TenantRole,
   UserProfile,
+  Vendor,
 } from '@/types/database';
 import {
   calculateCreditSummary,
@@ -60,6 +69,8 @@ import {
   sbSubmitComplaint,
   sbToggleProductArchive,
   sbUpdateBusinessSettings,
+  sbUpdateCustomer,
+  sbUpdateSite,
   sbUpdateTenantProfile,
   sbApplyOrderItemDecision,
   sbUpdateDeliveredRate,
@@ -70,6 +81,7 @@ import {
   sbUpsertSitePrice,
 } from '@/services/supabaseSync';
 import { createSeedState, DEV_ACCOUNTS, DevAccount } from '@/services/seedData';
+import { createPurchaseInventorySeed } from '@/services/purchaseInventorySeed';
 import { getFinancialYearCode, round2 } from '@/utils/formatters';
 
 export interface CartItemDraft {
@@ -124,6 +136,11 @@ interface AppState {
   debitNotes: DebitNote[];
   issues: Issue[];
   invitations: Invitation[];
+  vendors: Vendor[];
+  purchaseOrders: PurchaseOrder[];
+  goodsReceipts: GoodsReceipt[];
+  inventoryItems: InventoryItem[];
+  stockMovements: StockMovement[];
   notifications: AppNotification[];
   auditLogs: AuditLog[];
   carts: Record<string, SupplierCart>;
@@ -176,7 +193,42 @@ interface AppState {
   upsertProduct: (tenantId: string, prod: Omit<Product, 'id' | 'tenant_id' | 'updated_at'> & { id?: string }) => Product;
   toggleProductArchive: (tenantId: string, productId: string, archive: boolean) => void;
   createCustomer: (tenantId: string, cust: Omit<SupplierCustomer, 'id' | 'tenant_id' | 'created_at'>) => { ok: boolean; customer?: SupplierCustomer; error?: string };
+  updateCustomer: (tenantId: string, customerId: string, patch: Partial<Omit<SupplierCustomer, 'id' | 'tenant_id' | 'created_at'>>) => { ok: boolean; customer?: SupplierCustomer; error?: string };
   createSite: (tenantId: string, site: Omit<CustomerSite, 'id' | 'tenant_id'>) => CustomerSite;
+  updateSite: (tenantId: string, siteId: string, patch: Partial<Omit<CustomerSite, 'id' | 'tenant_id'>>) => { ok: boolean; site?: CustomerSite; error?: string };
+
+  // Purchase & Inventory (Supplier Operations)
+  upsertVendor: (tenantId: string, vendor: Omit<Vendor, 'id' | 'tenant_id' | 'created_at'> & { id?: string }) => { ok: boolean; vendor?: Vendor; error?: string };
+  toggleVendorStatus: (tenantId: string, vendorId: string, status: Vendor['status']) => void;
+  createPurchaseOrder: (params: {
+    tenantId: string;
+    vendorId: string;
+    poDate: string;
+    expectedDate: string;
+    remarks?: string;
+    status?: PurchaseOrderStatus;
+    items: { product_id: string; ordered_qty: number; unit_rate: number; gst_rate_pct?: number }[];
+  }) => { ok: boolean; po?: PurchaseOrder; error?: string };
+  updatePurchaseOrderStatus: (tenantId: string, poId: string, status: PurchaseOrderStatus) => { ok: boolean; error?: string };
+  recordGoodsReceipt: (params: {
+    tenantId: string;
+    poId: string;
+    receivedDate: string;
+    vendorBillNumber?: string;
+    warehouseLocation: string;
+    remarks?: string;
+    items: { po_item_id: string; received_qty: number; batch_number?: string; expiry_date?: string }[];
+  }) => { ok: boolean; grn?: GoodsReceipt; error?: string };
+  recordStockAdjustment: (params: {
+    tenantId: string;
+    productId: string;
+    movementType: Exclude<StockMovementType, 'purchase_inward' | 'sales_outward'>;
+    quantity: number;
+    unitCost?: number;
+    referenceDoc?: string;
+    remarks?: string;
+  }) => { ok: boolean; item?: InventoryItem; error?: string };
+  updateInventoryConfig: (tenantId: string, productId: string, patch: { reorder_level?: number; target_level?: number; warehouse_location?: string }) => void;
   upsertCustomerPrice: (tenantId: string, customerId: string, productId: string, rate: number) => void;
   upsertSitePrice: (tenantId: string, customerId: string, siteId: string, productId: string, rate: number) => void;
   createInvitation: (tenantId: string, customerId: string, email?: string, mobile?: string) => Invitation;
@@ -276,6 +328,7 @@ interface AppState {
 }
 
 const seed = createSeedState();
+const piSeed = createPurchaseInventorySeed(seed.products);
 
 function nextNumber(counters: Record<string, number>, prefix: string, fy = getFinancialYearCode()): { num: string; nextCounters: Record<string, number> } {
   const key = `${prefix}-${fy}`;
@@ -387,6 +440,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   debitNotes: seed.debitNotes,
   issues: seed.issues,
   invitations: [],
+  vendors: piSeed.vendors,
+  purchaseOrders: piSeed.purchaseOrders,
+  goodsReceipts: piSeed.goodsReceipts,
+  inventoryItems: piSeed.inventoryItems,
+  stockMovements: piSeed.stockMovements,
   notifications: [
     {
       id: 'notif-1',
@@ -975,7 +1033,21 @@ export const useAppStore = create<AppState>((set, get) => ({
       tenant_id: tenantId,
       updated_at: now,
     };
-    set({ products: [created, ...state.products] });
+    const defaultInv: InventoryItem = {
+      id: `inv-item-${created.id}`,
+      tenant_id: tenantId,
+      product_id: created.id,
+      stock_qty: 0,
+      reorder_level: 10,
+      target_level: 100,
+      avg_cost: round2(created.default_selling_price * 0.75),
+      warehouse_location: 'Main Store',
+      updated_at: now,
+    };
+    set({
+      products: [created, ...state.products],
+      inventoryItems: [...state.inventoryItems, defaultInv],
+    });
     if (state.dataSource === 'supabase') {
       void sbUpsertProduct(tenantId, prod).then(() => get().syncFromSupabase(tenantId));
     }
@@ -1027,6 +1099,41 @@ export const useAppStore = create<AppState>((set, get) => ({
     return { ok: true, customer: created };
   },
 
+  updateCustomer: (tenantId, customerId, patch) => {
+    const state = get();
+    const existing = state.customers.find((c) => c.tenant_id === tenantId && c.id === customerId);
+    if (!existing) {
+      return { ok: false, error: 'Customer not found.' };
+    }
+    const updatedCustomer: SupplierCustomer = {
+      ...existing,
+      ...patch,
+      id: existing.id,
+      tenant_id: existing.tenant_id,
+      created_at: existing.created_at,
+    };
+    set({
+      customers: state.customers.map((c) => (c.tenant_id === tenantId && c.id === customerId ? updatedCustomer : c)),
+      auditLogs: [
+        {
+          id: `aud-${Date.now()}`,
+          tenant_id: tenantId,
+          actor_name: state.session?.user.full_name ?? 'User',
+          action: 'customer.updated',
+          entity_type: 'supplier_customer',
+          entity_id: customerId,
+          metadata: { business_name: updatedCustomer.business_name, credit_limit: updatedCustomer.credit_limit, status: updatedCustomer.status },
+          created_at: new Date().toISOString(),
+        },
+        ...state.auditLogs,
+      ],
+    });
+    if (state.dataSource === 'supabase') {
+      void sbUpdateCustomer(tenantId, customerId, patch).then(() => get().syncFromSupabase(tenantId));
+    }
+    return { ok: true, customer: updatedCustomer };
+  },
+
   createSite: (tenantId, site) => {
     const created: CustomerSite = {
       ...site,
@@ -1038,6 +1145,424 @@ export const useAppStore = create<AppState>((set, get) => ({
       void sbCreateSite(tenantId, site).then(() => get().syncFromSupabase(tenantId));
     }
     return created;
+  },
+
+  updateSite: (tenantId, siteId, patch) => {
+    const state = get();
+    const existing = state.sites.find((s) => s.tenant_id === tenantId && s.id === siteId);
+    if (!existing) {
+      return { ok: false, error: 'Delivery site not found.' };
+    }
+    const updatedSite: CustomerSite = {
+      ...existing,
+      ...patch,
+      id: existing.id,
+      tenant_id: existing.tenant_id,
+    };
+    set({
+      sites: state.sites.map((s) => (s.tenant_id === tenantId && s.id === siteId ? updatedSite : s)),
+      auditLogs: [
+        {
+          id: `aud-${Date.now()}`,
+          tenant_id: tenantId,
+          actor_name: state.session?.user.full_name ?? 'User',
+          action: 'customer_site.updated',
+          entity_type: 'customer_site',
+          entity_id: siteId,
+          metadata: { site_name: updatedSite.site_name, status: updatedSite.status },
+          created_at: new Date().toISOString(),
+        },
+        ...state.auditLogs,
+      ],
+    });
+    if (state.dataSource === 'supabase') {
+      void sbUpdateSite(tenantId, siteId, patch).then(() => get().syncFromSupabase(tenantId));
+    }
+    return { ok: true, site: updatedSite };
+  },
+
+  // -------------------------------------------------------------------------
+  // Purchase & Inventory Actions
+  // -------------------------------------------------------------------------
+
+  upsertVendor: (tenantId, vendor) => {
+    const state = get();
+    if (!vendor.business_name.trim()) {
+      return { ok: false, error: 'Vendor business name is required.' };
+    }
+    if (vendor.id) {
+      const existing = state.vendors.find((v) => v.tenant_id === tenantId && v.id === vendor.id);
+      if (!existing) return { ok: false, error: 'Vendor not found.' };
+      const updated: Vendor = { ...existing, ...vendor, id: existing.id, tenant_id: tenantId, created_at: existing.created_at };
+      set({
+        vendors: state.vendors.map((v) => (v.id === existing.id ? updated : v)),
+      });
+      return { ok: true, vendor: updated };
+    }
+    const created: Vendor = {
+      ...vendor,
+      id: `vnd-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: tenantId,
+      vendor_code: vendor.vendor_code || `VND-${String(state.vendors.filter((v) => v.tenant_id === tenantId).length + 1).padStart(3, '0')}`,
+      created_at: new Date().toISOString().slice(0, 10),
+    };
+    set({ vendors: [created, ...state.vendors] });
+    return { ok: true, vendor: created };
+  },
+
+  toggleVendorStatus: (tenantId, vendorId, status) => {
+    set({
+      vendors: get().vendors.map((v) => (v.tenant_id === tenantId && v.id === vendorId ? { ...v, status } : v)),
+    });
+  },
+
+  createPurchaseOrder: (params) => {
+    const state = get();
+    const vendor = state.vendors.find((v) => v.tenant_id === params.tenantId && v.id === params.vendorId);
+    const tenant = state.tenants.find((t) => t.id === params.tenantId);
+    if (!vendor) return { ok: false, error: 'Please select a valid vendor.' };
+    const validLines = params.items.filter((i) => i.product_id && i.ordered_qty > 0 && i.unit_rate >= 0);
+    if (!validLines.length) return { ok: false, error: 'Add at least one product line with quantity > 0.' };
+
+    const isInterState = (tenant?.state_code ?? '07') !== vendor.state_code;
+    let subtotal = 0;
+    let cgstTotal = 0;
+    let sgstTotal = 0;
+    let igstTotal = 0;
+    let grandTotal = 0;
+
+    const poItems: PurchaseOrderItem[] = validLines.map((line) => {
+      const prod = state.products.find((p) => p.tenant_id === params.tenantId && p.id === line.product_id);
+      if (!prod) throw new Error(`Product ${line.product_id} not found.`);
+      const gstRate = line.gst_rate_pct ?? prod.gst_rate_pct ?? 0;
+      const calc = calculateGSTLine({
+        quantity: line.ordered_qty,
+        rate: line.unit_rate,
+        discountPct: 0,
+        gstRatePct: gstRate,
+        isInterState,
+        gstRegistered: Boolean(vendor.gstin),
+        taxInclusive: false,
+      });
+      subtotal = round2(subtotal + calc.taxableAmount);
+      cgstTotal = round2(cgstTotal + calc.cgstAmount);
+      sgstTotal = round2(sgstTotal + calc.sgstAmount);
+      igstTotal = round2(igstTotal + calc.igstAmount);
+      grandTotal = round2(grandTotal + calc.lineTotal);
+      return {
+        id: `poi-${crypto.randomUUID().slice(0, 8)}`,
+        product_id: prod.id,
+        product_name: prod.name,
+        unit_code: prod.unit_code,
+        hsn_sac_code: prod.hsn_sac_code,
+        ordered_qty: line.ordered_qty,
+        received_qty: 0,
+        unit_rate: line.unit_rate,
+        gst_rate_pct: gstRate,
+        taxable_amount: calc.taxableAmount,
+        cgst_amount: calc.cgstAmount,
+        sgst_amount: calc.sgstAmount,
+        igst_amount: calc.igstAmount,
+        line_total: calc.lineTotal,
+      };
+    });
+
+    const { num: poNumber, nextCounters } = nextNumber(state.docCounters, 'PO');
+    const created: PurchaseOrder = {
+      id: `po-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: params.tenantId,
+      po_number: poNumber,
+      vendor_id: vendor.id,
+      po_date: params.poDate,
+      expected_date: params.expectedDate,
+      status: params.status ?? 'ordered',
+      is_inter_state: isInterState,
+      subtotal_amount: subtotal,
+      cgst_amount: cgstTotal,
+      sgst_amount: sgstTotal,
+      igst_amount: igstTotal,
+      tax_amount: round2(cgstTotal + sgstTotal + igstTotal),
+      grand_total: grandTotal,
+      remarks: params.remarks,
+      items: poItems,
+      created_at: new Date().toISOString().slice(0, 10),
+    };
+
+    set({
+      purchaseOrders: [created, ...state.purchaseOrders],
+      docCounters: nextCounters,
+      auditLogs: [
+        {
+          id: `aud-${Date.now()}`,
+          tenant_id: params.tenantId,
+          actor_name: state.session?.user.full_name ?? 'User',
+          action: 'purchase_order.created',
+          entity_type: 'purchase_order',
+          entity_id: created.id,
+          metadata: { po_number: poNumber, vendor: vendor.business_name, grand_total: grandTotal },
+          created_at: new Date().toISOString(),
+        },
+        ...state.auditLogs,
+      ],
+    });
+    return { ok: true, po: created };
+  },
+
+  updatePurchaseOrderStatus: (tenantId, poId, status) => {
+    const state = get();
+    const po = state.purchaseOrders.find((p) => p.tenant_id === tenantId && p.id === poId);
+    if (!po) return { ok: false, error: 'Purchase order not found.' };
+    if (po.status === 'received' && status === 'cancelled') {
+      return { ok: false, error: 'Cannot cancel a fully received purchase order.' };
+    }
+    set({
+      purchaseOrders: state.purchaseOrders.map((p) => (p.id === poId ? { ...p, status } : p)),
+    });
+    return { ok: true };
+  },
+
+  recordGoodsReceipt: (params) => {
+    const state = get();
+    const po = state.purchaseOrders.find((p) => p.tenant_id === params.tenantId && p.id === params.poId);
+    if (!po || po.status === 'cancelled' || po.status === 'received') {
+      return { ok: false, error: 'This purchase order is not eligible for goods receipt.' };
+    }
+
+    const grnItems: GoodsReceiptItem[] = [];
+    for (const line of params.items) {
+      if (line.received_qty <= 0) continue;
+      const poItem = po.items.find((i) => i.id === line.po_item_id);
+      if (!poItem) return { ok: false, error: 'PO item not found.' };
+      if (round2(poItem.received_qty + line.received_qty) > poItem.ordered_qty) {
+        return { ok: false, error: `Received qty exceeds ordered qty for ${poItem.product_name}.` };
+      }
+      grnItems.push({
+        id: `grni-${crypto.randomUUID().slice(0, 8)}`,
+        po_item_id: poItem.id,
+        product_id: poItem.product_id,
+        product_name: poItem.product_name,
+        unit_code: poItem.unit_code,
+        received_qty: line.received_qty,
+        unit_rate: poItem.unit_rate,
+        batch_number: line.batch_number?.trim() || undefined,
+        expiry_date: line.expiry_date || undefined,
+      });
+    }
+
+    if (!grnItems.length) {
+      return { ok: false, error: 'Enter at least one received quantity greater than 0.' };
+    }
+
+    const { num: grnNumber, nextCounters } = nextNumber(state.docCounters, 'GRN');
+    const totalValue = round2(grnItems.reduce((s, i) => s + i.received_qty * i.unit_rate, 0));
+
+    const grn: GoodsReceipt = {
+      id: `grn-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: params.tenantId,
+      grn_number: grnNumber,
+      po_id: po.id,
+      po_number: po.po_number,
+      vendor_id: po.vendor_id,
+      vendor_bill_number: params.vendorBillNumber?.trim() || undefined,
+      received_date: params.receivedDate,
+      warehouse_location: params.warehouseLocation || 'Main Store',
+      remarks: params.remarks,
+      total_value: totalValue,
+      items: grnItems,
+      created_at: params.receivedDate,
+    };
+
+    // Update PO received quantities & status
+    const updatedPOs = state.purchaseOrders.map((p) => {
+      if (p.id !== po.id) return p;
+      const nextItems = p.items.map((pi) => {
+        const match = grnItems.find((gi) => gi.po_item_id === pi.id);
+        return match ? { ...pi, received_qty: round2(pi.received_qty + match.received_qty) } : pi;
+      });
+      const anyRemaining = nextItems.some((pi) => pi.received_qty < pi.ordered_qty);
+      return {
+        ...p,
+        items: nextItems,
+        status: (anyRemaining ? 'partially_received' : 'received') as PurchaseOrderStatus,
+      };
+    });
+
+    // Update Inventory stock & weighted average cost + create stock movements
+    const nextInv = [...state.inventoryItems];
+    const newMovements: StockMovement[] = [];
+    const actor = state.session?.user.full_name ?? 'User';
+
+    for (const gi of grnItems) {
+      const idx = nextInv.findIndex((x) => x.tenant_id === params.tenantId && x.product_id === gi.product_id);
+      if (idx >= 0) {
+        const cur = nextInv[idx];
+        const prevQty = Math.max(0, cur.stock_qty);
+        const newQty = round2(cur.stock_qty + gi.received_qty);
+        const totalCostBasis = prevQty * cur.avg_cost + gi.received_qty * gi.unit_rate;
+        const newAvgCost = newQty > 0 ? round2(totalCostBasis / (prevQty + gi.received_qty)) : gi.unit_rate;
+        nextInv[idx] = {
+          ...cur,
+          stock_qty: newQty,
+          avg_cost: newAvgCost,
+          warehouse_location: params.warehouseLocation || cur.warehouse_location,
+          last_restocked_at: params.receivedDate,
+          updated_at: params.receivedDate,
+        };
+        newMovements.push({
+          id: `sm-${crypto.randomUUID().slice(0, 8)}`,
+          tenant_id: params.tenantId,
+          product_id: gi.product_id,
+          product_name: gi.product_name,
+          unit_code: gi.unit_code,
+          movement_type: 'purchase_inward',
+          qty_in: gi.received_qty,
+          qty_out: 0,
+          balance_after: newQty,
+          unit_cost: gi.unit_rate,
+          reference_doc: grnNumber,
+          remarks: `Inward against ${po.po_number}${gi.batch_number ? ` • Batch ${gi.batch_number}` : ''}`,
+          created_by: actor,
+          created_at: params.receivedDate,
+        });
+      } else {
+        const createdInv: InventoryItem = {
+          id: `inv-item-${gi.product_id}`,
+          tenant_id: params.tenantId,
+          product_id: gi.product_id,
+          stock_qty: gi.received_qty,
+          reorder_level: 10,
+          target_level: 100,
+          avg_cost: gi.unit_rate,
+          warehouse_location: params.warehouseLocation || 'Main Store',
+          last_restocked_at: params.receivedDate,
+          updated_at: params.receivedDate,
+        };
+        nextInv.push(createdInv);
+        newMovements.push({
+          id: `sm-${crypto.randomUUID().slice(0, 8)}`,
+          tenant_id: params.tenantId,
+          product_id: gi.product_id,
+          product_name: gi.product_name,
+          unit_code: gi.unit_code,
+          movement_type: 'purchase_inward',
+          qty_in: gi.received_qty,
+          qty_out: 0,
+          balance_after: gi.received_qty,
+          unit_cost: gi.unit_rate,
+          reference_doc: grnNumber,
+          remarks: `Inward against ${po.po_number}`,
+          created_by: actor,
+          created_at: params.receivedDate,
+        });
+      }
+    }
+
+    set({
+      purchaseOrders: updatedPOs,
+      goodsReceipts: [grn, ...state.goodsReceipts],
+      inventoryItems: nextInv,
+      stockMovements: [...newMovements, ...state.stockMovements],
+      docCounters: nextCounters,
+    });
+    return { ok: true, grn };
+  },
+
+  recordStockAdjustment: (params) => {
+    const state = get();
+    const prod = state.products.find((p) => p.tenant_id === params.tenantId && p.id === params.productId);
+    if (!prod) return { ok: false, error: 'Product not found.' };
+    if (params.quantity <= 0) return { ok: false, error: 'Quantity must be greater than 0.' };
+
+    const today = new Date().toISOString().slice(0, 10);
+    const isInward = ['opening_stock', 'adjustment_in', 'return_in'].includes(params.movementType);
+    const existingIdx = state.inventoryItems.findIndex((i) => i.tenant_id === params.tenantId && i.product_id === params.productId);
+    const curItem: InventoryItem =
+      existingIdx >= 0
+        ? state.inventoryItems[existingIdx]
+        : {
+            id: `inv-item-${prod.id}`,
+            tenant_id: params.tenantId,
+            product_id: prod.id,
+            stock_qty: 0,
+            reorder_level: 10,
+            target_level: 100,
+            avg_cost: params.unitCost ?? round2(prod.default_selling_price * 0.75),
+            warehouse_location: 'Main Store',
+            updated_at: today,
+          };
+
+    const nextQty = isInward
+      ? round2(curItem.stock_qty + params.quantity)
+      : round2(Math.max(0, curItem.stock_qty - params.quantity));
+    const unitCost = params.unitCost && params.unitCost > 0 ? params.unitCost : curItem.avg_cost;
+
+    const updatedItem: InventoryItem = {
+      ...curItem,
+      stock_qty: nextQty,
+      avg_cost: params.movementType === 'opening_stock' && params.unitCost ? params.unitCost : curItem.avg_cost,
+      last_restocked_at: isInward ? today : curItem.last_restocked_at,
+      updated_at: today,
+    };
+
+    const nextInv =
+      existingIdx >= 0
+        ? state.inventoryItems.map((i, idx) => (idx === existingIdx ? updatedItem : i))
+        : [...state.inventoryItems, updatedItem];
+
+    const movement: StockMovement = {
+      id: `sm-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: params.tenantId,
+      product_id: prod.id,
+      product_name: prod.name,
+      unit_code: prod.unit_code,
+      movement_type: params.movementType,
+      qty_in: isInward ? params.quantity : 0,
+      qty_out: isInward ? 0 : params.quantity,
+      balance_after: nextQty,
+      unit_cost: unitCost,
+      reference_doc: params.referenceDoc?.trim() || `ADJ-${Date.now().toString().slice(-5)}`,
+      remarks: params.remarks?.trim() || undefined,
+      created_by: state.session?.user.full_name ?? 'User',
+      created_at: today,
+    };
+
+    set({
+      inventoryItems: nextInv,
+      stockMovements: [movement, ...state.stockMovements],
+    });
+    return { ok: true, item: updatedItem };
+  },
+
+  updateInventoryConfig: (tenantId, productId, patch) => {
+    const state = get();
+    const today = new Date().toISOString().slice(0, 10);
+    const exists = state.inventoryItems.some((i) => i.tenant_id === tenantId && i.product_id === productId);
+    if (exists) {
+      set({
+        inventoryItems: state.inventoryItems.map((i) =>
+          i.tenant_id === tenantId && i.product_id === productId ? { ...i, ...patch, updated_at: today } : i
+        ),
+      });
+    } else {
+      const prod = state.products.find((p) => p.tenant_id === tenantId && p.id === productId);
+      if (!prod) return;
+      set({
+        inventoryItems: [
+          ...state.inventoryItems,
+          {
+            id: `inv-item-${prod.id}`,
+            tenant_id: tenantId,
+            product_id: prod.id,
+            stock_qty: 0,
+            reorder_level: patch.reorder_level ?? 10,
+            target_level: patch.target_level ?? 100,
+            avg_cost: round2(prod.default_selling_price * 0.75),
+            warehouse_location: patch.warehouse_location ?? 'Main Store',
+            updated_at: today,
+          },
+        ],
+      });
+    }
   },
 
   upsertCustomerPrice: (tenantId, customerId, productId, rate) => {
@@ -1461,9 +1986,40 @@ export const useAppStore = create<AppState>((set, get) => ({
       };
     });
 
+    // Auto-deduct inventory stock for delivered items (linked to Challan)
+    const nextInvAfterDel = [...state.inventoryItems];
+    const delMovements: StockMovement[] = [];
+    const delActor = state.session?.user.full_name ?? 'User';
+    for (const di of deliveryItems) {
+      const idx = nextInvAfterDel.findIndex((x) => x.tenant_id === params.tenantId && x.product_id === di.product_id);
+      if (idx >= 0) {
+        const cur = nextInvAfterDel[idx];
+        const newQty = round2(Math.max(0, cur.stock_qty - di.delivered_qty));
+        nextInvAfterDel[idx] = { ...cur, stock_qty: newQty, updated_at: params.deliveryDate };
+        delMovements.push({
+          id: `sm-${crypto.randomUUID().slice(0, 8)}`,
+          tenant_id: params.tenantId,
+          product_id: di.product_id,
+          product_name: di.product_name,
+          unit_code: di.unit_code,
+          movement_type: 'sales_outward',
+          qty_in: 0,
+          qty_out: di.delivered_qty,
+          balance_after: newQty,
+          unit_cost: cur.avg_cost,
+          reference_doc: challanNum ?? order.order_number,
+          remarks: `Dispatched against ${order.order_number}`,
+          created_by: delActor,
+          created_at: params.deliveryDate,
+        });
+      }
+    }
+
     set({
       deliveries: [newDelivery, ...state.deliveries],
       orders: updatedOrders,
+      inventoryItems: nextInvAfterDel,
+      stockMovements: [...delMovements, ...state.stockMovements],
       docCounters: nextCounters,
     });
     if (state.dataSource === 'supabase') {

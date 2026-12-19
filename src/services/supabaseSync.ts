@@ -800,6 +800,39 @@ export async function sbCreateCustomer(tenantId: string, c: Omit<SupplierCustome
   return { id: data as string | null, error: error?.message };
 }
 
+export async function sbUpdateCustomer(
+  tenantId: string,
+  customerId: string,
+  patch: Partial<Omit<SupplierCustomer, 'id' | 'tenant_id' | 'created_at'>>
+) {
+  if (!supabase) return { error: 'Supabase not configured' };
+  const payload: Record<string, unknown> = {};
+  if (patch.customer_code !== undefined) payload.customer_code = patch.customer_code;
+  if (patch.business_name !== undefined) payload.business_name = patch.business_name;
+  if (patch.contact_person !== undefined) payload.contact_person = patch.contact_person;
+  if (patch.mobile !== undefined) payload.mobile = patch.mobile;
+  if (patch.email !== undefined) payload.email = patch.email;
+  if (patch.gstin !== undefined) payload.gstin = patch.gstin || null;
+  if (patch.billing_address !== undefined) payload.billing_address = patch.billing_address;
+  if (patch.state !== undefined) payload.state = patch.state;
+  if (patch.state_code !== undefined) payload.state_code = patch.state_code;
+  if (patch.city !== undefined) payload.city = patch.city;
+  if (patch.pin_code !== undefined) payload.pin_code = patch.pin_code;
+  if (patch.credit_limit_enabled !== undefined) payload.credit_limit_enabled = patch.credit_limit_enabled;
+  if (patch.credit_limit !== undefined) payload.credit_limit = patch.credit_limit;
+  if (patch.credit_period_days !== undefined) payload.credit_period_days = patch.credit_period_days;
+  if (patch.default_discount_pct !== undefined) payload.default_discount_pct = patch.default_discount_pct;
+  if (patch.payment_terms !== undefined) payload.payment_terms = patch.payment_terms;
+  if (patch.billing_frequency !== undefined) payload.billing_frequency = patch.billing_frequency;
+  if (patch.status !== undefined) payload.status = patch.status;
+  const { error } = await supabase
+    .from('supplier_customers')
+    .update(payload)
+    .eq('tenant_id', tenantId)
+    .eq('id', customerId);
+  return { error: error?.message };
+}
+
 export async function sbCreateSite(tenantId: string, s: Omit<CustomerSite, 'id' | 'tenant_id'>) {
   if (!supabase) return;
   await supabase.from('customer_sites').insert({
@@ -818,6 +851,34 @@ export async function sbCreateSite(tenantId: string, s: Omit<CustomerSite, 'id' 
     site_discount_pct: s.site_discount_pct ?? null,
     status: s.status,
   });
+}
+
+export async function sbUpdateSite(
+  tenantId: string,
+  siteId: string,
+  patch: Partial<Omit<CustomerSite, 'id' | 'tenant_id'>>
+) {
+  if (!supabase) return { error: 'Supabase not configured' };
+  const payload: Record<string, unknown> = {};
+  if (patch.customer_id !== undefined) payload.customer_id = patch.customer_id;
+  if (patch.site_code !== undefined) payload.site_code = patch.site_code;
+  if (patch.site_name !== undefined) payload.site_name = patch.site_name;
+  if (patch.address !== undefined) payload.address = patch.address;
+  if (patch.state !== undefined) payload.state = patch.state;
+  if (patch.state_code !== undefined) payload.state_code = patch.state_code;
+  if (patch.city !== undefined) payload.city = patch.city;
+  if (patch.pin_code !== undefined) payload.pin_code = patch.pin_code;
+  if (patch.contact_person !== undefined) payload.contact_person = patch.contact_person;
+  if (patch.mobile !== undefined) payload.mobile = patch.mobile;
+  if (patch.delivery_instructions !== undefined) payload.delivery_instructions = patch.delivery_instructions ?? null;
+  if (patch.site_discount_pct !== undefined) payload.site_discount_pct = patch.site_discount_pct ?? null;
+  if (patch.status !== undefined) payload.status = patch.status;
+  const { error } = await supabase
+    .from('customer_sites')
+    .update(payload)
+    .eq('tenant_id', tenantId)
+    .eq('id', siteId);
+  return { error: error?.message };
 }
 
 export async function sbUpsertCustomerPrice(tenantId: string, customerId: string, productId: string, rate: number) {

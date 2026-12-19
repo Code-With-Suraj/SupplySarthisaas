@@ -1,0 +1,1068 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  Building2,
+  ClipboardCheck,
+  Edit3,
+  Eye,
+  PackageCheck,
+  Plus,
+  Search,
+  ShoppingBag,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
+import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { useAppStore } from '@/services/engine';
+import { formatDateIN, formatINR, formatQty, round2 } from '@/utils/formatters';
+import { INDIAN_STATES, getStateCodeByName } from '@/utils/indiaStates';
+import { PurchaseOrder, PurchaseOrderStatus, Vendor } from '@/types/database';
+import { toast } from 'sonner';
+
+interface POLineDraft {
+  product_id: string;
+  ordered_qty: string;
+  unit_rate: string;
+  gst_rate_pct: string;
+}
+
+interface VendorFormState {
+  vendor_code: string;
+  business_name: string;
+  contact_person: string;
+  mobile: string;
+  email: string;
+  gstin: string;
+  address: string;
+  city: string;
+  state: string;
+  state_code: string;
+  pin_code: string;
+  payment_terms: string;
+  credit_period_days: string;
+  bank_details: string;
+  status: 'active' | 'inactive';
+}
+
+const EMPTY_VENDOR_FORM: VendorFormState = {
+  vendor_code: '',
+  business_name: '',
+  contact_person: '',
+  mobile: '',
+  email: '',
+  gstin: '',
+  address: '',
+  city: 'New Delhi',
+  state: 'Delhi',
+  state_code: '07',
+  pin_code: '110033',
+  payment_terms: 'Net 7 Days',
+  credit_period_days: '7',
+  bank_details: '',
+  status: 'active',
+};
+
+function poStatusBadge(status: PurchaseOrderStatus): 'default' | 'success' | 'warning' | 'danger' | 'info' | 'neutral' {
+  switch (status) {
+    case 'received':
+      return 'success';
+    case 'partially_received':
+      return 'warning';
+    case 'ordered':
+      return 'info';
+    case 'cancelled':
+      return 'danger';
+    default:
+      return 'neutral';
+  }
+}
+
+export function PurchasesPage() {
+  const {
+    session,
+    tenants,
+    products,
+    vendors,
+    purchaseOrders,
+    goodsReceipts,
+    inventoryItems,
+    upsertVendor,
+    toggleVendorStatus,
+    createPurchaseOrder,
+    updatePurchaseOrderStatus,
+    recordGoodsReceipt,
+  } = useAppStore();
+  const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
+  const tenant = tenants.find((t) => t.id === tenantId);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState<'pos' | 'grns' | 'vendors'>('pos');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | PurchaseOrderStatus>('all');
+
+  // Vendor modal state
+  const [vendorModalOpen, setVendorModalOpen] = useState(false);
+  const [editingVendorId, setEditingVendorId] = useState<string | null>(null);
+  const [vendorForm, setVendorForm] = useState<VendorFormState>(EMPTY_VENDOR_FORM);
+
+  // PO Create modal state
+  const [poModalOpen, setPoModalOpen] = useState(false);
+  const [poVendorId, setPoVendorId] = useState('');
+  const [poDate, setPoDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [poExpectedDate, setPoExpectedDate] = useState(() => new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10));
+  const [poRemarks, setPoRemarks] = useState('');
+  const [poLines, setPoLines] = useState<POLineDraft[]>([]);
+
+  // View PO modal
+  const [viewPo, setViewPo] = useState<PurchaseOrder | null>(null);
+
+  // GRN modal state
+  const [grnPo, setGrnPo] = useState<PurchaseOrder | null>(null);
+  const [grnDate, setGrnDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [grnBillNo, setGrnBillNo] = useState('');
+  const [grnWarehouse, setGrnWarehouse] = useState('Main Store');
+  const [grnRemarks, setGrnRemarks] = useState('');
+  const [grnQtys, setGrnQtys] = useState<Record<string, { qty: string; batch: string; expiry: string }>>({});
+
+  const tVendors = useMemo(() => vendors.filter((v) => v.tenant_id === tenantId), [vendors, tenantId]);
+  const tProducts = useMemo(() => products.filter((p) => p.tenant_id === tenantId && !p.is_archived), [products, tenantId]);
+  const tPOs = useMemo(() => purchaseOrders.filter((p) => p.tenant_id === tenantId), [purchaseOrders, tenantId]);
+  const tGRNs = useMemo(() => goodsReceipts.filter((g) => g.tenant_id === tenantId), [goodsReceipts, tenantId]);
+
+  const openCreatePO = (prefillProductId?: string) => {
+    const activeVendor = tVendors.find((v) => v.status === 'active') ?? tVendors[0];
+    setPoVendorId(activeVendor?.id ?? '');
+    setPoDate(new Date().toISOString().slice(0, 10));
+    setPoExpectedDate(new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10));
+    setPoRemarks('');
+    const targetProd = (prefillProductId ? tProducts.find((p) => p.id === prefillProductId) : tProducts[0]) ?? tProducts[0];
+    const inv = targetProd ? inventoryItems.find((i) => i.tenant_id === tenantId && i.product_id === targetProd.id) : undefined;
+    const suggestedQty = inv ? Math.max(10, inv.target_level - inv.stock_qty) : 25;
+    setPoLines(
+      targetProd
+        ? [
+            {
+              product_id: targetProd.id,
+              ordered_qty: String(suggestedQty),
+              unit_rate: String(inv?.avg_cost ?? round2(targetProd.default_selling_price * 0.75)),
+              gst_rate_pct: String(targetProd.gst_rate_pct),
+            },
+          ]
+        : []
+    );
+    setPoModalOpen(true);
+  };
+
+  // Support deep link from Inventory Low Stock -> "Create PO"
+  useEffect(() => {
+    const prodId = searchParams.get('product');
+    if (prodId && tProducts.length > 0) {
+      openCreatePO(prodId);
+      setSearchParams({}, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, tProducts.length]);
+
+  const filteredPOs = useMemo(
+    () =>
+      tPOs
+        .filter((p) => (statusFilter === 'all' ? true : p.status === statusFilter))
+        .filter((p) => {
+          const vName = tVendors.find((v) => v.id === p.vendor_id)?.business_name ?? '';
+          return `${p.po_number} ${vName} ${p.remarks ?? ''}`.toLowerCase().includes(search.toLowerCase());
+        }),
+    [tPOs, tVendors, search, statusFilter]
+  );
+
+  const filteredGRNs = useMemo(
+    () =>
+      tGRNs.filter((g) => {
+        const vName = tVendors.find((v) => v.id === g.vendor_id)?.business_name ?? '';
+        return `${g.grn_number} ${g.po_number} ${g.vendor_bill_number ?? ''} ${vName}`
+          .toLowerCase()
+          .includes(search.toLowerCase());
+      }),
+    [tGRNs, tVendors, search]
+  );
+
+  const filteredVendors = useMemo(
+    () =>
+      tVendors.filter((v) =>
+        `${v.vendor_code} ${v.business_name} ${v.contact_person} ${v.mobile} ${v.city} ${v.gstin ?? ''}`
+          .toLowerCase()
+          .includes(search.toLowerCase())
+      ),
+    [tVendors, search]
+  );
+
+  // KPI metrics
+  const totalPurchaseValue = useMemo(
+    () => round2(tPOs.filter((p) => p.status !== 'cancelled').reduce((s, p) => s + p.grand_total, 0)),
+    [tPOs]
+  );
+  const openPOCount = useMemo(
+    () => tPOs.filter((p) => p.status === 'ordered' || p.status === 'partially_received').length,
+    [tPOs]
+  );
+
+  // Live PO preview calculation
+  const selectedVendor = tVendors.find((v) => v.id === poVendorId);
+  const isInterStatePreview = (tenant?.state_code ?? '07') !== (selectedVendor?.state_code ?? '07');
+  const poTotals = useMemo(() => {
+    let taxable = 0;
+    let tax = 0;
+    for (const line of poLines) {
+      const q = Number(line.ordered_qty) || 0;
+      const r = Number(line.unit_rate) || 0;
+      const g = selectedVendor?.gstin ? Number(line.gst_rate_pct) || 0 : 0;
+      const lineSub = round2(q * r);
+      const lineTax = round2((lineSub * g) / 100);
+      taxable = round2(taxable + lineSub);
+      tax = round2(tax + lineTax);
+    }
+    return { taxable, tax, grand: round2(taxable + tax) };
+  }, [poLines, selectedVendor]);
+
+  const handleAddPOLine = () => {
+    const first = tProducts[0];
+    if (!first) return;
+    const inv = inventoryItems.find((i) => i.tenant_id === tenantId && i.product_id === first.id);
+    setPoLines([
+      ...poLines,
+      {
+        product_id: first.id,
+        ordered_qty: '10',
+        unit_rate: String(inv?.avg_cost ?? round2(first.default_selling_price * 0.75)),
+        gst_rate_pct: String(first.gst_rate_pct),
+      },
+    ]);
+  };
+
+  const handleSavePO = (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = createPurchaseOrder({
+      tenantId,
+      vendorId: poVendorId,
+      poDate,
+      expectedDate: poExpectedDate,
+      remarks: poRemarks.trim() || undefined,
+      status: 'ordered',
+      items: poLines.map((l) => ({
+        product_id: l.product_id,
+        ordered_qty: Number(l.ordered_qty) || 0,
+        unit_rate: Number(l.unit_rate) || 0,
+        gst_rate_pct: Number(l.gst_rate_pct) || 0,
+      })),
+    });
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(`Purchase Order ${res.po?.po_number} created`);
+    setPoModalOpen(false);
+  };
+
+  const openGRNModal = (po: PurchaseOrder) => {
+    setGrnPo(po);
+    setGrnDate(new Date().toISOString().slice(0, 10));
+    setGrnBillNo('');
+    setGrnWarehouse('Main Store');
+    setGrnRemarks('');
+    const init: Record<string, { qty: string; batch: string; expiry: string }> = {};
+    po.items.forEach((it) => {
+      const remaining = round2(Math.max(0, it.ordered_qty - it.received_qty));
+      init[it.id] = { qty: remaining > 0 ? String(remaining) : '0', batch: '', expiry: '' };
+    });
+    setGrnQtys(init);
+  };
+
+  const handleReceiveGRN = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!grnPo) return;
+    const items = grnPo.items.map((it) => ({
+      po_item_id: it.id,
+      received_qty: Number(grnQtys[it.id]?.qty) || 0,
+      batch_number: grnQtys[it.id]?.batch,
+      expiry_date: grnQtys[it.id]?.expiry,
+    }));
+    const res = recordGoodsReceipt({
+      tenantId,
+      poId: grnPo.id,
+      receivedDate: grnDate,
+      vendorBillNumber: grnBillNo,
+      warehouseLocation: grnWarehouse,
+      remarks: grnRemarks,
+      items,
+    });
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(`GRN ${res.grn?.grn_number} posted & Inventory stock updated!`);
+    setGrnPo(null);
+  };
+
+  const openAddVendor = () => {
+    setEditingVendorId(null);
+    setVendorForm({
+      ...EMPTY_VENDOR_FORM,
+      state: tenant?.state ?? 'Delhi',
+      state_code: tenant?.state_code ?? '07',
+      city: tenant?.city ?? 'New Delhi',
+    });
+    setVendorModalOpen(true);
+  };
+
+  const openEditVendor = (v: Vendor) => {
+    setEditingVendorId(v.id);
+    setVendorForm({
+      vendor_code: v.vendor_code,
+      business_name: v.business_name,
+      contact_person: v.contact_person,
+      mobile: v.mobile,
+      email: v.email ?? '',
+      gstin: v.gstin ?? '',
+      address: v.address,
+      city: v.city,
+      state: v.state,
+      state_code: v.state_code,
+      pin_code: v.pin_code,
+      payment_terms: v.payment_terms,
+      credit_period_days: String(v.credit_period_days),
+      bank_details: v.bank_details ?? '',
+      status: v.status,
+    });
+    setVendorModalOpen(true);
+  };
+
+  const handleSaveVendor = (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = upsertVendor(tenantId, {
+      ...(editingVendorId ? { id: editingVendorId } : {}),
+      vendor_code: vendorForm.vendor_code.trim(),
+      business_name: vendorForm.business_name.trim(),
+      contact_person: vendorForm.contact_person.trim(),
+      mobile: vendorForm.mobile.trim(),
+      email: vendorForm.email.trim() || undefined,
+      gstin: vendorForm.gstin.trim().toUpperCase() || undefined,
+      address: vendorForm.address.trim(),
+      city: vendorForm.city.trim(),
+      state: vendorForm.state,
+      state_code: vendorForm.state_code,
+      pin_code: vendorForm.pin_code.trim(),
+      payment_terms: vendorForm.payment_terms.trim() || `Net ${vendorForm.credit_period_days} Days`,
+      credit_period_days: Number(vendorForm.credit_period_days) || 0,
+      bank_details: vendorForm.bank_details.trim() || undefined,
+      status: vendorForm.status,
+    });
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(editingVendorId ? 'Vendor updated' : 'Vendor added');
+    setVendorModalOpen(false);
+    setEditingVendorId(null);
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-[#0F172A]">Purchase Management</h1>
+          <p className="text-xs text-[#64748B]">Vendors, GST Purchase Orders & Goods Receipt Notes (auto-updates Inventory)</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={openAddVendor}>
+            <Building2 className="w-3.5 h-3.5" /> Add Vendor
+          </Button>
+          <Button size="sm" onClick={() => openCreatePO()} disabled={tVendors.length === 0}>
+            <Plus className="w-3.5 h-3.5" /> New Purchase Order
+          </Button>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="p-4">
+          <p className="text-[11px] font-medium text-[#64748B]">Active Vendors</p>
+          <p className="text-xl font-bold text-[#0F172A] mt-1 tabular-nums">
+            {tVendors.filter((v) => v.status === 'active').length}
+          </p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-[11px] font-medium text-[#64748B]">Open Purchase Orders</p>
+          <p className="text-xl font-bold text-[#2563EB] mt-1 tabular-nums">{openPOCount}</p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-[11px] font-medium text-[#64748B]">Total Purchases</p>
+          <p className="text-xl font-bold text-[#15803D] mt-1 tabular-nums">{formatINR(totalPurchaseValue)}</p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-[11px] font-medium text-[#64748B]">Goods Receipts (GRN)</p>
+          <p className="text-xl font-bold text-[#0F172A] mt-1 tabular-nums">{tGRNs.length}</p>
+        </Card>
+      </div>
+
+      {/* Tabs + Filter */}
+      <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 bg-[#F1F5F9] p-1 rounded-lg">
+          {[
+            { id: 'pos', label: `Purchase Orders (${tPOs.length})`, icon: ShoppingBag },
+            { id: 'grns', label: `Goods Receipts (${tGRNs.length})`, icon: PackageCheck },
+            { id: 'vendors', label: `Vendors (${tVendors.length})`, icon: Building2 },
+          ].map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id as 'pos' | 'grns' | 'vendors')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  tab === t.id ? 'bg-white text-[#15803D] shadow-sm' : 'text-[#64748B] hover:text-[#0F172A]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" /> {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-64">
+            <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search PO, vendor, bill #..." className="pl-9" />
+          </div>
+          {tab === 'pos' && (
+            <div className="w-44">
+              <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | PurchaseOrderStatus)}>
+                <option value="all">All Status</option>
+                <option value="ordered">Ordered</option>
+                <option value="partially_received">Partially Received</option>
+                <option value="received">Received</option>
+                <option value="cancelled">Cancelled</option>
+              </Select>
+            </div>
+          )}
+        </div>
+      </Card>
+
+      {/* Tab 1: Purchase Orders */}
+      {tab === 'pos' && (
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">PO Number</th>
+                  <th className="px-4 py-3 font-semibold">Vendor</th>
+                  <th className="px-4 py-3 font-semibold">PO Date</th>
+                  <th className="px-4 py-3 font-semibold">Expected</th>
+                  <th className="px-4 py-3 font-semibold">Items</th>
+                  <th className="px-4 py-3 font-semibold text-right">Amount</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {filteredPOs.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-10 text-center text-[#64748B]">
+                      No purchase orders found. Click <strong>New Purchase Order</strong> to start procuring.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredPOs.map((po) => {
+                    const vendor = tVendors.find((v) => v.id === po.vendor_id);
+                    const totalOrdered = po.items.reduce((s, i) => s + i.ordered_qty, 0);
+                    const totalRecd = po.items.reduce((s, i) => s + i.received_qty, 0);
+                    const canReceive = po.status === 'ordered' || po.status === 'partially_received';
+                    return (
+                      <tr key={po.id} className="hover:bg-[#F8FAFC]">
+                        <td className="px-4 py-3 font-mono font-semibold text-[#0F172A]">{po.po_number}</td>
+                        <td className="px-4 py-3">
+                          <span className="font-medium text-[#0F172A]">{vendor?.business_name ?? 'Vendor'}</span>
+                          <span className="block text-[11px] text-[#64748B]">
+                            {po.is_inter_state ? 'Inter-State (IGST)' : 'Intra-State (CGST/SGST)'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">{formatDateIN(po.po_date)}</td>
+                        <td className="px-4 py-3 text-[#64748B]">{formatDateIN(po.expected_date)}</td>
+                        <td className="px-4 py-3 tabular-nums">
+                          {po.items.length} SKU • {formatQty(totalRecd)}/{formatQty(totalOrdered)} recd
+                        </td>
+                        <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatINR(po.grand_total)}</td>
+                        <td className="px-4 py-3">
+                          <Badge variant={poStatusBadge(po.status)}>{po.status.replace('_', ' ')}</Badge>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            {canReceive && (
+                              <Button size="sm" onClick={() => openGRNModal(po)}>
+                                <ClipboardCheck className="w-3.5 h-3.5" /> Receive GRN
+                              </Button>
+                            )}
+                            <Button size="sm" variant="outline" onClick={() => setViewPo(po)} title="View PO">
+                              <Eye className="w-3.5 h-3.5" />
+                            </Button>
+                            {po.status === 'ordered' && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                  const res = updatePurchaseOrderStatus(tenantId, po.id, 'cancelled');
+                                  if (res.ok) toast.success(`Cancelled ${po.po_number}`);
+                                }}
+                                title="Cancel PO"
+                              >
+                                <XCircle className="w-3.5 h-3.5 text-[#DC2626]" />
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      {/* Tab 2: GRN History */}
+      {tab === 'grns' && (
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">GRN #</th>
+                  <th className="px-4 py-3 font-semibold">PO #</th>
+                  <th className="px-4 py-3 font-semibold">Vendor</th>
+                  <th className="px-4 py-3 font-semibold">Vendor Bill #</th>
+                  <th className="px-4 py-3 font-semibold">Received Date</th>
+                  <th className="px-4 py-3 font-semibold">Warehouse</th>
+                  <th className="px-4 py-3 font-semibold">Items Received</th>
+                  <th className="px-4 py-3 font-semibold text-right">Value</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {filteredGRNs.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-10 text-center text-[#64748B]">
+                      No goods receipts recorded yet.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredGRNs.map((g) => {
+                    const v = tVendors.find((x) => x.id === g.vendor_id);
+                    return (
+                      <tr key={g.id} className="hover:bg-[#F8FAFC]">
+                        <td className="px-4 py-3 font-mono font-semibold text-[#15803D]">{g.grn_number}</td>
+                        <td className="px-4 py-3 font-mono">{g.po_number}</td>
+                        <td className="px-4 py-3 font-medium">{v?.business_name ?? 'Vendor'}</td>
+                        <td className="px-4 py-3 font-mono text-[#475569]">{g.vendor_bill_number || '—'}</td>
+                        <td className="px-4 py-3">{formatDateIN(g.received_date)}</td>
+                        <td className="px-4 py-3">{g.warehouse_location}</td>
+                        <td className="px-4 py-3 text-[#475569]">
+                          {g.items.map((it) => `${it.product_name} (${formatQty(it.received_qty)} ${it.unit_code})`).join(', ')}
+                        </td>
+                        <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatINR(g.total_value)}</td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      {/* Tab 3: Vendors */}
+      {tab === 'vendors' && (
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Code</th>
+                  <th className="px-4 py-3 font-semibold">Vendor Name</th>
+                  <th className="px-4 py-3 font-semibold">Location & GST</th>
+                  <th className="px-4 py-3 font-semibold">Terms</th>
+                  <th className="px-4 py-3 font-semibold text-right">POs</th>
+                  <th className="px-4 py-3 font-semibold text-right">Total Spend</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {filteredVendors.map((v) => {
+                  const vPOs = tPOs.filter((p) => p.vendor_id === v.id && p.status !== 'cancelled');
+                  const spend = round2(vPOs.reduce((s, p) => s + p.grand_total, 0));
+                  return (
+                    <tr key={v.id} className="hover:bg-[#F8FAFC]">
+                      <td className="px-4 py-3 font-mono text-[11px]">{v.vendor_code}</td>
+                      <td className="px-4 py-3">
+                        <span className="font-semibold text-[#0F172A]">{v.business_name}</span>
+                        <span className="block text-[11px] text-[#64748B]">
+                          {v.contact_person} • {v.mobile}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span>
+                          {v.city}, {v.state} ({v.state_code})
+                        </span>
+                        <span className="block font-mono text-[11px] text-[#64748B]">{v.gstin || 'Unregistered'}</span>
+                      </td>
+                      <td className="px-4 py-3">{v.payment_terms}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{vPOs.length}</td>
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatINR(spend)}</td>
+                      <td className="px-4 py-3">
+                        <Badge variant={v.status === 'active' ? 'success' : 'neutral'}>{v.status}</Badge>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <Button size="sm" variant="outline" onClick={() => openEditVendor(v)}>
+                            <Edit3 className="w-3.5 h-3.5" /> Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              toggleVendorStatus(tenantId, v.id, v.status === 'active' ? 'inactive' : 'active');
+                              toast.success(`Vendor marked ${v.status === 'active' ? 'inactive' : 'active'}`);
+                            }}
+                          >
+                            {v.status === 'active' ? 'Disable' : 'Enable'}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      {/* Create PO Modal */}
+      <Modal open={poModalOpen} onClose={() => setPoModalOpen(false)} title="Create Purchase Order (PO)" maxWidth="max-w-3xl">
+        <form onSubmit={handleSavePO} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-1">
+              <Label>Vendor *</Label>
+              <Select required value={poVendorId} onChange={(e) => setPoVendorId(e.target.value)}>
+                {tVendors
+                  .filter((v) => v.status === 'active')
+                  .map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.business_name} ({v.state})
+                    </option>
+                  ))}
+              </Select>
+            </div>
+            <div>
+              <Label>PO Date *</Label>
+              <Input type="date" required value={poDate} onChange={(e) => setPoDate(e.target.value)} />
+            </div>
+            <div>
+              <Label>Expected Delivery *</Label>
+              <Input type="date" required value={poExpectedDate} onChange={(e) => setPoExpectedDate(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label className="mb-0">Order Items ({isInterStatePreview ? 'IGST Applies' : 'CGST + SGST Applies'})</Label>
+              <Button type="button" size="sm" variant="outline" onClick={handleAddPOLine}>
+                <Plus className="w-3.5 h-3.5" /> Add Line
+              </Button>
+            </div>
+            <div className="border border-[#E2E8F0] rounded-lg overflow-hidden">
+              <table className="w-full text-xs">
+                <thead className="bg-[#F8FAFC] text-[#64748B] border-b border-[#E2E8F0]">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Product</th>
+                    <th className="px-3 py-2 text-right w-24">Qty</th>
+                    <th className="px-3 py-2 text-right w-28">Buy Rate (₹)</th>
+                    <th className="px-3 py-2 text-right w-20">GST %</th>
+                    <th className="px-3 py-2 text-right w-28">Line Total</th>
+                    <th className="px-2 py-2 w-9" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {poLines.map((line, idx) => {
+                    const lineSub = round2((Number(line.ordered_qty) || 0) * (Number(line.unit_rate) || 0));
+                    const lineTax = selectedVendor?.gstin ? round2((lineSub * (Number(line.gst_rate_pct) || 0)) / 100) : 0;
+                    return (
+                      <tr key={idx}>
+                        <td className="p-2">
+                          <Select
+                            value={line.product_id}
+                            onChange={(e) => {
+                              const p = tProducts.find((x) => x.id === e.target.value);
+                              const inv = p ? inventoryItems.find((i) => i.tenant_id === tenantId && i.product_id === p.id) : undefined;
+                              const next = [...poLines];
+                              next[idx] = {
+                                ...next[idx],
+                                product_id: e.target.value,
+                                unit_rate: String(inv?.avg_cost ?? round2((p?.default_selling_price ?? 0) * 0.75)),
+                                gst_rate_pct: String(p?.gst_rate_pct ?? 0),
+                              };
+                              setPoLines(next);
+                            }}
+                          >
+                            {tProducts.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name} ({p.unit_code})
+                              </option>
+                            ))}
+                          </Select>
+                        </td>
+                        <td className="p-2">
+                          <Input
+                            type="number"
+                            min={0.01}
+                            step="any"
+                            className="text-right"
+                            value={line.ordered_qty}
+                            onChange={(e) => {
+                              const next = [...poLines];
+                              next[idx] = { ...next[idx], ordered_qty: e.target.value };
+                              setPoLines(next);
+                            }}
+                          />
+                        </td>
+                        <td className="p-2">
+                          <Input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            className="text-right"
+                            value={line.unit_rate}
+                            onChange={(e) => {
+                              const next = [...poLines];
+                              next[idx] = { ...next[idx], unit_rate: e.target.value };
+                              setPoLines(next);
+                            }}
+                          />
+                        </td>
+                        <td className="p-2">
+                          <Input
+                            type="number"
+                            min={0}
+                            max={28}
+                            className="text-right"
+                            value={line.gst_rate_pct}
+                            onChange={(e) => {
+                              const next = [...poLines];
+                              next[idx] = { ...next[idx], gst_rate_pct: e.target.value };
+                              setPoLines(next);
+                            }}
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatINR(round2(lineSub + lineTax))}</td>
+                        <td className="p-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() => setPoLines(poLines.filter((_, i) => i !== idx))}
+                            className="p-1 text-[#94A3B8] hover:text-[#DC2626]"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+            <div>
+              <Label>Remarks / Dispatch Instructions</Label>
+              <Input value={poRemarks} onChange={(e) => setPoRemarks(e.target.value)} placeholder="Grade A fresh lot, deliver before 7 AM" />
+            </div>
+            <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs space-y-1">
+              <div className="flex justify-between">
+                <span className="text-[#64748B]">Taxable Subtotal</span>
+                <span className="tabular-nums font-medium">{formatINR(poTotals.taxable)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#64748B]">{isInterStatePreview ? 'IGST' : 'CGST + SGST'}</span>
+                <span className="tabular-nums font-medium">{formatINR(poTotals.tax)}</span>
+              </div>
+              <div className="flex justify-between pt-1 border-t border-[#E2E8F0] text-sm font-bold text-[#0F172A]">
+                <span>Grand Total</span>
+                <span className="tabular-nums text-[#15803D]">{formatINR(poTotals.grand)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+            <Button type="button" variant="outline" onClick={() => setPoModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Issue Purchase Order</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* View PO Modal */}
+      <Modal open={Boolean(viewPo)} onClose={() => setViewPo(null)} title={viewPo?.po_number ?? 'Purchase Order'} maxWidth="max-w-2xl">
+        {viewPo && (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+              <div>
+                <p className="text-[#64748B]">Vendor</p>
+                <p className="font-semibold">{tVendors.find((v) => v.id === viewPo.vendor_id)?.business_name}</p>
+              </div>
+              <div>
+                <p className="text-[#64748B]">PO Date / Expected</p>
+                <p className="font-semibold">
+                  {formatDateIN(viewPo.po_date)} → {formatDateIN(viewPo.expected_date)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[#64748B]">Status</p>
+                <Badge variant={poStatusBadge(viewPo.status)} className="mt-0.5">
+                  {viewPo.status.replace('_', ' ')}
+                </Badge>
+              </div>
+            </div>
+            <table className="w-full border border-[#E2E8F0] rounded-lg overflow-hidden">
+              <thead className="bg-[#F8FAFC] text-[#64748B] border-b border-[#E2E8F0]">
+                <tr>
+                  <th className="px-3 py-2 text-left">Item</th>
+                  <th className="px-3 py-2 text-right">Ordered</th>
+                  <th className="px-3 py-2 text-right">Received</th>
+                  <th className="px-3 py-2 text-right">Rate</th>
+                  <th className="px-3 py-2 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {viewPo.items.map((it) => (
+                  <tr key={it.id}>
+                    <td className="px-3 py-2 font-medium">{it.product_name}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {formatQty(it.ordered_qty)} {it.unit_code}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums font-medium text-[#15803D]">
+                      {formatQty(it.received_qty)} {it.unit_code}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">{formatINR(it.unit_rate)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums font-semibold">{formatINR(it.line_total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="flex justify-between items-center pt-2 border-t border-[#E2E8F0]">
+              <p className="text-[#64748B]">{viewPo.remarks || 'No remarks'}</p>
+              <p className="text-sm font-bold text-[#0F172A]">Total: {formatINR(viewPo.grand_total)}</p>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Receive GRN Modal */}
+      <Modal open={Boolean(grnPo)} onClose={() => setGrnPo(null)} title={`Receive Goods (GRN) — ${grnPo?.po_number ?? ''}`} maxWidth="max-w-3xl">
+        {grnPo && (
+          <form onSubmit={handleReceiveGRN} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <Label>Received Date *</Label>
+                <Input type="date" required value={grnDate} onChange={(e) => setGrnDate(e.target.value)} />
+              </div>
+              <div>
+                <Label>Vendor Invoice / Bill #</Label>
+                <Input value={grnBillNo} onChange={(e) => setGrnBillNo(e.target.value)} placeholder="e.g. AAM/26-27/510" />
+              </div>
+              <div>
+                <Label>Warehouse / Bin</Label>
+                <Input value={grnWarehouse} onChange={(e) => setGrnWarehouse(e.target.value)} placeholder="Cold Room A-1" />
+              </div>
+            </div>
+            <div className="border border-[#E2E8F0] rounded-lg overflow-hidden">
+              <table className="w-full text-xs">
+                <thead className="bg-[#F8FAFC] text-[#64748B] border-b border-[#E2E8F0]">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Product</th>
+                    <th className="px-3 py-2 text-right">Pending</th>
+                    <th className="px-3 py-2 text-right w-28">Receive Now</th>
+                    <th className="px-3 py-2 text-left w-32">Batch / Lot</th>
+                    <th className="px-3 py-2 text-left w-36">Expiry (Optional)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {grnPo.items.map((it) => {
+                    const pending = round2(Math.max(0, it.ordered_qty - it.received_qty));
+                    const row = grnQtys[it.id] ?? { qty: '0', batch: '', expiry: '' };
+                    return (
+                      <tr key={it.id}>
+                        <td className="px-3 py-2 font-medium">
+                          {it.product_name}
+                          <span className="block text-[11px] text-[#64748B]">{formatINR(it.unit_rate)} / {it.unit_code}</span>
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">
+                          {formatQty(pending)} {it.unit_code}
+                        </td>
+                        <td className="p-2">
+                          <Input
+                            type="number"
+                            min={0}
+                            max={pending}
+                            step="any"
+                            disabled={pending <= 0}
+                            className="text-right"
+                            value={row.qty}
+                            onChange={(e) =>
+                              setGrnQtys({
+                                ...grnQtys,
+                                [it.id]: { ...row, qty: e.target.value },
+                              })
+                            }
+                          />
+                        </td>
+                        <td className="p-2">
+                          <Input
+                            placeholder="LOT-01"
+                            value={row.batch}
+                            onChange={(e) =>
+                              setGrnQtys({
+                                ...grnQtys,
+                                [it.id]: { ...row, batch: e.target.value },
+                              })
+                            }
+                          />
+                        </td>
+                        <td className="p-2">
+                          <Input
+                            type="date"
+                            value={row.expiry}
+                            onChange={(e) =>
+                              setGrnQtys({
+                                ...grnQtys,
+                                [it.id]: { ...row, expiry: e.target.value },
+                              })
+                            }
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <Label>GRN Remarks / Quality Check</Label>
+              <Input value={grnRemarks} onChange={(e) => setGrnRemarks(e.target.value)} placeholder="Checked weight & freshness at unloading gate" />
+            </div>
+            <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+              <Button type="button" variant="outline" onClick={() => setGrnPo(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">Post GRN & Update Stock</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Add / Edit Vendor Modal */}
+      <Modal
+        open={vendorModalOpen}
+        onClose={() => {
+          setVendorModalOpen(false);
+          setEditingVendorId(null);
+        }}
+        title={editingVendorId ? `Edit Vendor — ${vendorForm.business_name}` : 'Add Vendor / Supplier'}
+        maxWidth="max-w-xl"
+      >
+        <form onSubmit={handleSaveVendor} className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <Label>Vendor Code</Label>
+              <Input value={vendorForm.vendor_code} onChange={(e) => setVendorForm({ ...vendorForm, vendor_code: e.target.value })} placeholder="Auto if empty" />
+            </div>
+            <div>
+              <Label>Business Name *</Label>
+              <Input required value={vendorForm.business_name} onChange={(e) => setVendorForm({ ...vendorForm, business_name: e.target.value })} />
+            </div>
+            <div>
+              <Label>Contact Person *</Label>
+              <Input required value={vendorForm.contact_person} onChange={(e) => setVendorForm({ ...vendorForm, contact_person: e.target.value })} />
+            </div>
+            <div>
+              <Label>Mobile *</Label>
+              <Input required value={vendorForm.mobile} onChange={(e) => setVendorForm({ ...vendorForm, mobile: e.target.value })} />
+            </div>
+            <div>
+              <Label>Email</Label>
+              <Input type="email" value={vendorForm.email} onChange={(e) => setVendorForm({ ...vendorForm, email: e.target.value })} />
+            </div>
+            <div>
+              <Label>GSTIN</Label>
+              <Input
+                value={vendorForm.gstin}
+                onChange={(e) => setVendorForm({ ...vendorForm, gstin: e.target.value.toUpperCase() })}
+                maxLength={15}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Label>Address *</Label>
+              <Input required value={vendorForm.address} onChange={(e) => setVendorForm({ ...vendorForm, address: e.target.value })} />
+            </div>
+            <div>
+              <Label>City</Label>
+              <Input value={vendorForm.city} onChange={(e) => setVendorForm({ ...vendorForm, city: e.target.value })} />
+            </div>
+            <div>
+              <Label>PIN Code</Label>
+              <Input value={vendorForm.pin_code} onChange={(e) => setVendorForm({ ...vendorForm, pin_code: e.target.value })} maxLength={6} />
+            </div>
+            <div>
+              <Label>State</Label>
+              <Select
+                value={vendorForm.state}
+                onChange={(e) => setVendorForm({ ...vendorForm, state: e.target.value, state_code: getStateCodeByName(e.target.value) })}
+              >
+                {INDIAN_STATES.map((s) => (
+                  <option key={s.code} value={s.name}>
+                    {s.name} ({s.code})
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label>Credit Period (Days)</Label>
+              <Input
+                type="number"
+                min={0}
+                value={vendorForm.credit_period_days}
+                onChange={(e) =>
+                  setVendorForm({
+                    ...vendorForm,
+                    credit_period_days: e.target.value,
+                    payment_terms: Number(e.target.value) > 0 ? `Net ${e.target.value} Days` : 'Advance / Cash',
+                  })
+                }
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Label>Bank / UPI Details</Label>
+              <Input value={vendorForm.bank_details} onChange={(e) => setVendorForm({ ...vendorForm, bank_details: e.target.value })} placeholder="Bank Name • A/c No • IFSC" />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+            <Button type="button" variant="outline" onClick={() => setVendorModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">{editingVendorId ? 'Update Vendor' : 'Save Vendor'}</Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
