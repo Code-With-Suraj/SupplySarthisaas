@@ -276,3 +276,35 @@ export function computeAgeingBuckets(invoices: Invoice[], asOfDate: string = new
   return buckets;
 }
 
+/**
+ * Determine whether an invoice must be titled "TAX INVOICE" or "BILL OF SUPPLY".
+ * Rule:
+ * - If supplier is GST-registered AND at least one delivered/billed item has GST > 0
+ *   (or total tax amount > 0), it is a "tax_invoice".
+ * - Otherwise (unregistered supplier, or all delivered items are 0% / exempt / nil-rated),
+ *   it is a "bill_of_supply".
+ */
+export function resolveInvoiceType(params: {
+  gstRegistered: boolean;
+  items: Array<{
+    gst_rate_pct: number;
+    cgst_amount?: number;
+    sgst_amount?: number;
+    igst_amount?: number;
+  }>;
+  totalTaxAmount?: number;
+}): 'tax_invoice' | 'bill_of_supply' {
+  if (!params.gstRegistered) return 'bill_of_supply';
+  const hasGstLine = params.items.some(
+    (it) =>
+      Number(it.gst_rate_pct) > 0 ||
+      Number(it.cgst_amount ?? 0) > 0 ||
+      Number(it.sgst_amount ?? 0) > 0 ||
+      Number(it.igst_amount ?? 0) > 0
+  );
+  if (hasGstLine || Number(params.totalTaxAmount ?? 0) > 0) {
+    return 'tax_invoice';
+  }
+  return 'bill_of_supply';
+}
+

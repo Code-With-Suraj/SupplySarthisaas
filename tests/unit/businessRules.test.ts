@@ -6,6 +6,7 @@ import {
   computeLedgerWithRunningBalance,
   resolveEffectiveDiscountPct,
   resolveEffectivePrice,
+  resolveInvoiceType,
 } from '@/services/businessRules';
 import { useAppStore } from '@/services/engine';
 import { generateTallyVouchersXML } from '@/services/documents';
@@ -342,6 +343,41 @@ describe('SupplySarthi 2.0 — 25 Mandatory Business & Security Tests', () => {
     expect(useAppStore.getState().session).not.toBeNull();
     useAppStore.getState().logout();
     expect(useAppStore.getState().session).toBeNull();
+  });
+
+  it('TEST 26 — INVOICE TYPE: Tax Invoice only when GST-registered and GST product delivered, else Bill of Supply', () => {
+    // GST registered + all items 0% GST -> Bill of Supply
+    expect(
+      resolveInvoiceType({
+        gstRegistered: true,
+        items: [
+          { gst_rate_pct: 0, cgst_amount: 0, sgst_amount: 0, igst_amount: 0 },
+          { gst_rate_pct: 0, cgst_amount: 0, sgst_amount: 0, igst_amount: 0 },
+        ],
+        totalTaxAmount: 0,
+      })
+    ).toBe('bill_of_supply');
+
+    // GST registered + at least one GST item -> Tax Invoice
+    expect(
+      resolveInvoiceType({
+        gstRegistered: true,
+        items: [
+          { gst_rate_pct: 0, cgst_amount: 0, sgst_amount: 0, igst_amount: 0 },
+          { gst_rate_pct: 5, cgst_amount: 2.5, sgst_amount: 2.5, igst_amount: 0 },
+        ],
+        totalTaxAmount: 5,
+      })
+    ).toBe('tax_invoice');
+
+    // Unregistered supplier even if item has GST rate -> Bill of Supply
+    expect(
+      resolveInvoiceType({
+        gstRegistered: false,
+        items: [{ gst_rate_pct: 18 }],
+        totalTaxAmount: 0,
+      })
+    ).toBe('bill_of_supply');
   });
 });
 

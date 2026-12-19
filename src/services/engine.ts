@@ -43,6 +43,7 @@ import {
 } from '@/types/database';
 import {
   calculateCreditSummary,
+  resolveInvoiceType,
   calculateGSTLine,
   resolveEffectiveDiscountPct,
   resolveEffectivePrice,
@@ -2419,11 +2420,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       .slice(0, 10);
 
     const invId = `inv-${crypto.randomUUID().slice(0, 8)}`;
+    const resolvedInvoiceType = resolveInvoiceType({
+      gstRegistered: tenant.gst_registered,
+      items: invoiceItems,
+      totalTaxAmount: cgstTotal + sgstTotal + igstTotal,
+    });
     const newInvoice: Invoice = {
       id: invId,
       tenant_id: params.tenantId,
       invoice_number: invNum,
-      invoice_type: tenant.gst_registered ? 'tax_invoice' : 'bill_of_supply',
+      invoice_type: resolvedInvoiceType,
       billing_mode: params.billingMode,
       invoice_date: params.invoiceDate,
       due_date: dueDate,
