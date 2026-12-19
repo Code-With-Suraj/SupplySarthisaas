@@ -36,6 +36,7 @@ import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Badge } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
 import { useSupabaseRealtime } from '@/hooks/useSupabaseRealtime';
+import { getPlanFeatures } from '@/utils/planFeatures';
 import { cn } from '@/utils/cn';
 
 interface NavItem {
@@ -121,6 +122,7 @@ export function SupplierLayout() {
   const { session, tenants, subscriptions, notifications, dataSource, syncStatus, logout, switchPortal, hasPermission } = useAppStore();
   const activeTenant = tenants.find((t) => t.id === session?.activeTenantId) ?? tenants[0];
   const activeSub = subscriptions.find((s) => s.tenant_id === activeTenant?.id);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code);
   const unreadCount = notifications.filter((n) => n.tenant_id === activeTenant?.id && !n.is_read).length;
 
   useSupabaseRealtime({
@@ -188,6 +190,11 @@ export function SupplierLayout() {
                     >
                       <Icon className="w-4 h-4 shrink-0" />
                       {!collapsed && <span className="truncate">{item.label}</span>}
+                      {!collapsed && item.to === '/app/inventory' && !planFeatures.inventoryControl && (
+                        <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-[#D97706] border border-amber-200">
+                          PRO
+                        </span>
+                      )}
                     </NavLink>
                   );
                 })}

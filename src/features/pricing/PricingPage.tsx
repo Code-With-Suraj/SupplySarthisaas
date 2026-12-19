@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Layers, MapPin, Search } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Download, Layers, Lock, MapPin, Search } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Select } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
 import { resolveEffectivePrice } from '@/services/businessRules';
 import { formatDateIN, formatINR } from '@/utils/formatters';
+import { getPlanFeatures } from '@/utils/planFeatures';
 import { exportToExcel } from '@/services/documents';
 import { toast } from 'sonner';
 
@@ -12,6 +14,7 @@ type PricingMode = 'all_sites' | 'site_wise';
 export function PricingPage() {
   const {
     session,
+    subscriptions,
     products,
     customers,
     sites,
@@ -22,6 +25,9 @@ export function PricingPage() {
   } = useAppStore();
 
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
+  const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code);
+  const canUseSitePricing = planFeatures.siteWisePricing;
   const tProducts = useMemo(
     () => products.filter((p) => p.tenant_id === tenantId && !p.is_archived),
     [products, tenantId]
@@ -48,6 +54,12 @@ export function PricingPage() {
   const [focusSiteId, setFocusSiteId] = useState('all');
 
   useEffect(() => {
+    if (!canUseSitePricing && mode === 'site_wise') {
+      setMode('all_sites');
+    }
+  }, [canUseSitePricing, mode]);
+
+  useEffect(() => {
     if (focusSiteId !== 'all' && !custSites.some((s) => s.id === focusSiteId)) {
       setFocusSiteId('all');
     }
@@ -66,7 +78,7 @@ export function PricingPage() {
 
   const saveCustomerRate = (productId: string, productName: string, rate: number) => {
     upsertCustomerPrice(tenantId, customerId, productId, rate);
-    if (applyUniformToSites && custSites.length > 0) {
+    if (canUseSitePricing && applyUniformToSites && custSites.length > 0) {
       custSites.forEach((s) => {
         upsertSitePrice(tenantId, customerId, s.id, productId, rate);
       });
@@ -90,7 +102,7 @@ export function PricingPage() {
         });
         const next = Math.round(rate * (1 + (sign * pct) / 100) * 100) / 100;
         upsertCustomerPrice(tenantId, customerId, p.id, next);
-        if (applyUniformToSites) {
+        if (canUseSitePricing && applyUniformToSites) {
           custSites.forEach((s) => upsertSitePrice(tenantId, customerId, s.id, p.id, next));
         }
       } else {
@@ -161,15 +173,37 @@ export function PricingPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#0F172A]">Dynamic Pricing — All Sites vs Site-wise</h1>
+          <h1 className="text-xl font-bold text-[#0F172A]">
+            {canUseSitePricing ? 'Dynamic Pricing — All Sites vs Site-wise' : 'Dynamic Pricing — Customer-wise'}
+          </h1>
           <p className="text-xs text-[#64748B]">
-            Priority: Site Rate &gt; Customer Rate &gt; Default Rate • Fix same rate for all sites or customize each site separately
+            {canUseSitePricing
+              ? 'Priority: Site Rate > Customer Rate > Default Rate • Fix same rate for all sites or customize each site separately'
+              : 'Priority: Customer Rate > Default Rate • Set custom negotiated prices per customer'}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={handleExport}>
           <Download className="w-3.5 h-3.5" /> Export Price List
         </Button>
       </div>
+
+      {!canUseSitePricing && (
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-[#D97706] shrink-0" />
+            <span>
+              <strong>Site-wise Pricing</strong> is not included in the{' '}
+              <span className="capitalize font-semibold">{activeSub?.plan_code === 'trial' ? '14-Day Free Trial' : activeSub?.plan_code ?? 'Starter'}</span>{' '}
+              plan. Customer-wise pricing is active below.
+            </span>
+          </div>
+          <Link to="/app/subscription">
+            <Button size="sm" variant="outline" className="border-amber-300 bg-white text-amber-900 hover:bg-amber-100">
+              Upgrade to Growth
+            </Button>
+          </Link>
+        </div>
+      )}
 
       {/* Mode Switcher & Filters */}
       <Card className="p-4 space-y-4">
@@ -182,20 +216,30 @@ export function PricingPage() {
                 mode === 'all_sites' ? 'bg-[#15803D] text-white shadow-sm' : 'text-[#475569] hover:text-[#0F172A]'
               }`}
             >
-              <Layers className="w-3.5 h-3.5" /> Same Rate for All Sites
+              <Layers className="w-3.5 h-3.5" /> {canUseSitePricing ? 'Same Rate for All Sites' : 'Customer-wise Pricing'}
             </button>
-            <button
-              type="button"
-              onClick={() => setMode('site_wise')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                mode === 'site_wise' ? 'bg-[#15803D] text-white shadow-sm' : 'text-[#475569] hover:text-[#0F172A]'
-              }`}
-            >
-              <MapPin className="w-3.5 h-3.5" /> Separate Rate per Site ({custSites.length})
-            </button>
+            {canUseSitePricing ? (
+              <button
+                type="button"
+                onClick={() => setMode('site_wise')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                  mode === 'site_wise' ? 'bg-[#15803D] text-white shadow-sm' : 'text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                <MapPin className="w-3.5 h-3.5" /> Separate Rate per Site ({custSites.length})
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => toast.info('Site-wise pricing is available on Growth & Business plans.')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-[#94A3B8] cursor-not-allowed"
+              >
+                <Lock className="w-3 h-3" /> Site-wise Pricing <Badge variant="warning" className="text-[9px] px-1.5 py-0">Growth+</Badge>
+              </button>
+            )}
           </div>
 
-          {mode === 'all_sites' && custSites.length > 0 && (
+          {canUseSitePricing && mode === 'all_sites' && custSites.length > 0 && (
             <label className="inline-flex items-center gap-2 text-xs text-[#334155] cursor-pointer">
               <input
                 type="checkbox"

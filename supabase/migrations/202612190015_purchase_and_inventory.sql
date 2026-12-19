@@ -174,3 +174,99 @@ CREATE POLICY inv_items_tenant_rw ON public.inventory_items
 CREATE POLICY stock_movements_tenant_rw ON public.stock_movements
   FOR ALL USING (public.is_tenant_member(tenant_id)) WITH CHECK (public.is_tenant_member(tenant_id));
 
+-- 6. Vendor Payments
+CREATE TABLE IF NOT EXISTS public.vendor_payments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  voucher_number TEXT NOT NULL,
+  vendor_id UUID NOT NULL REFERENCES public.vendors(id) ON DELETE RESTRICT,
+  po_id UUID REFERENCES public.purchase_orders(id) ON DELETE SET NULL,
+  payment_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  payment_mode TEXT NOT NULL CHECK (payment_mode IN ('cash', 'upi', 'bank_transfer', 'neft', 'rtgs', 'imps', 'cheque', 'other')),
+  amount NUMERIC(18,2) NOT NULL CHECK (amount > 0),
+  reference_number TEXT,
+  bank_name TEXT,
+  remarks TEXT,
+  status TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('posted', 'reversed')),
+  reversed_at DATE,
+  reversal_reason TEXT,
+  created_by UUID REFERENCES auth.users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, voucher_number)
+);
+
+-- 7. Vendor Credit Notes (reduces vendor payable — Dr)
+CREATE TABLE IF NOT EXISTS public.vendor_credit_notes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  note_number TEXT NOT NULL,
+  vendor_id UUID NOT NULL REFERENCES public.vendors(id) ON DELETE RESTRICT,
+  po_id UUID REFERENCES public.purchase_orders(id) ON DELETE SET NULL,
+  note_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  reason TEXT NOT NULL,
+  subtotal_amount NUMERIC(18,2) NOT NULL DEFAULT 0,
+  tax_amount NUMERIC(18,2) NOT NULL DEFAULT 0,
+  total_amount NUMERIC(18,2) NOT NULL CHECK (total_amount > 0),
+  status TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('posted', 'reversed')),
+  remarks TEXT,
+  created_by UUID REFERENCES auth.users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, note_number)
+);
+
+-- 8. Vendor Debit Notes (increases vendor payable — Cr)
+CREATE TABLE IF NOT EXISTS public.vendor_debit_notes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  note_number TEXT NOT NULL,
+  vendor_id UUID NOT NULL REFERENCES public.vendors(id) ON DELETE RESTRICT,
+  po_id UUID REFERENCES public.purchase_orders(id) ON DELETE SET NULL,
+  note_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  reason TEXT NOT NULL,
+  subtotal_amount NUMERIC(18,2) NOT NULL DEFAULT 0,
+  tax_amount NUMERIC(18,2) NOT NULL DEFAULT 0,
+  total_amount NUMERIC(18,2) NOT NULL CHECK (total_amount > 0),
+  status TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('posted', 'reversed')),
+  remarks TEXT,
+  created_by UUID REFERENCES auth.users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, note_number)
+);
+
+-- 9. Vendor Ledger Entries (Creditor Payable Statement)
+CREATE TABLE IF NOT EXISTS public.vendor_ledger_entries (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  vendor_id UUID NOT NULL REFERENCES public.vendors(id) ON DELETE RESTRICT,
+  entry_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  doc_type TEXT NOT NULL CHECK (doc_type IN ('purchase_bill', 'payment', 'credit_note', 'debit_note', 'reversal')),
+  doc_id UUID,
+  doc_number TEXT NOT NULL,
+  particulars TEXT NOT NULL,
+  debit NUMERIC(18,2) NOT NULL DEFAULT 0 CHECK (debit >= 0),
+  credit NUMERIC(18,2) NOT NULL DEFAULT 0 CHECK (credit >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_vendor_payments_tenant ON public.vendor_payments(tenant_id, vendor_id);
+CREATE INDEX IF NOT EXISTS idx_vendor_cn_tenant ON public.vendor_credit_notes(tenant_id, vendor_id);
+CREATE INDEX IF NOT EXISTS idx_vendor_dn_tenant ON public.vendor_debit_notes(tenant_id, vendor_id);
+CREATE INDEX IF NOT EXISTS idx_vendor_ledger_tenant ON public.vendor_ledger_entries(tenant_id, vendor_id, entry_date);
+
+ALTER TABLE public.vendor_payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vendor_credit_notes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vendor_debit_notes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.vendor_ledger_entries ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY vendor_payments_tenant_rw ON public.vendor_payments
+  FOR ALL USING (public.is_tenant_member(tenant_id)) WITH CHECK (public.is_tenant_member(tenant_id));
+
+CREATE POLICY vendor_cn_tenant_rw ON public.vendor_credit_notes
+  FOR ALL USING (public.is_tenant_member(tenant_id)) WITH CHECK (public.is_tenant_member(tenant_id));
+
+CREATE POLICY vendor_dn_tenant_rw ON public.vendor_debit_notes
+  FOR ALL USING (public.is_tenant_member(tenant_id)) WITH CHECK (public.is_tenant_member(tenant_id));
+
+CREATE POLICY vendor_ledger_tenant_rw ON public.vendor_ledger_entries
+  FOR ALL USING (public.is_tenant_member(tenant_id)) WITH CHECK (public.is_tenant_member(tenant_id));
+

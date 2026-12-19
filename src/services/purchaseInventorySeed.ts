@@ -5,6 +5,10 @@ import {
   PurchaseOrder,
   StockMovement,
   Vendor,
+  VendorCreditNote,
+  VendorDebitNote,
+  VendorLedgerEntry,
+  VendorPayment,
 } from '@/types/database';
 import { round2 } from '@/utils/formatters';
 
@@ -14,6 +18,10 @@ export interface PurchaseInventorySeed {
   goodsReceipts: GoodsReceipt[];
   inventoryItems: InventoryItem[];
   stockMovements: StockMovement[];
+  vendorPayments: VendorPayment[];
+  vendorCreditNotes: VendorCreditNote[];
+  vendorDebitNotes: VendorDebitNote[];
+  vendorLedgerEntries: VendorLedgerEntry[];
 }
 
 export function createPurchaseInventorySeed(products: Product[]): PurchaseInventorySeed {
@@ -386,12 +394,125 @@ export function createPurchaseInventorySeed(products: Product[]): PurchaseInvent
     });
   }
 
+  const vendorPayments: VendorPayment[] = [
+    {
+      id: 'vpay-fb-001',
+      tenant_id: 'ten-fresh-basket',
+      voucher_number: 'VPAY-2026-27-000101',
+      vendor_id: 'vnd-azadpur-1',
+      po_id: 'po-fb-001',
+      payment_date: daysAgo(2),
+      payment_mode: 'neft',
+      amount: 4500,
+      reference_number: 'NEFT26121799812',
+      bank_name: 'HDFC Bank',
+      remarks: 'Part payment against bill AAM/26-27/412',
+      status: 'posted',
+      created_at: daysAgo(2),
+    },
+  ];
+
+  const vendorCreditNotes: VendorCreditNote[] = [
+    {
+      id: 'vcn-fb-001',
+      tenant_id: 'ten-fresh-basket',
+      note_number: 'VCN-2026-27-000101',
+      vendor_id: 'vnd-azadpur-1',
+      po_id: 'po-fb-001',
+      note_date: daysAgo(1),
+      reason: 'Damaged / Spoiled Goods',
+      subtotal_amount: 124,
+      tax_amount: 0,
+      total_amount: 124,
+      status: 'posted',
+      remarks: '4 kg Tomato bruised in transit — credit agreed',
+      created_at: daysAgo(1),
+    },
+  ];
+
+  const vendorDebitNotes: VendorDebitNote[] = [
+    {
+      id: 'vdn-fb-001',
+      tenant_id: 'ten-fresh-basket',
+      note_number: 'VDN-2026-27-000101',
+      vendor_id: 'vnd-nasik-2',
+      po_id: 'po-fb-002',
+      note_date: daysAgo(1),
+      reason: 'Freight / Transport Charges',
+      subtotal_amount: 650,
+      tax_amount: 0,
+      total_amount: 650,
+      status: 'posted',
+      remarks: 'Unloading & mandi cess charges billed separately',
+      created_at: daysAgo(1),
+    },
+  ];
+
+  const vendorLedgerEntries: VendorLedgerEntry[] = [
+    {
+      id: 'vled-1',
+      tenant_id: 'ten-fresh-basket',
+      vendor_id: 'vnd-azadpur-1',
+      entry_date: daysAgo(3),
+      doc_type: 'purchase_bill',
+      doc_id: 'grn-fb-001',
+      doc_number: 'GRN-2026-27-000101',
+      particulars: 'Goods received against PO-2026-27-000101 (Bill AAM/26-27/412)',
+      debit: 0,
+      credit: 6880,
+      created_at: daysAgo(3),
+    },
+    {
+      id: 'vled-2',
+      tenant_id: 'ten-fresh-basket',
+      vendor_id: 'vnd-azadpur-1',
+      entry_date: daysAgo(2),
+      doc_type: 'payment',
+      doc_id: 'vpay-fb-001',
+      doc_number: 'VPAY-2026-27-000101',
+      particulars: 'NEFT payment • Ref NEFT26121799812',
+      debit: 4500,
+      credit: 0,
+      created_at: daysAgo(2),
+    },
+    {
+      id: 'vled-3',
+      tenant_id: 'ten-fresh-basket',
+      vendor_id: 'vnd-azadpur-1',
+      entry_date: daysAgo(1),
+      doc_type: 'credit_note',
+      doc_id: 'vcn-fb-001',
+      doc_number: 'VCN-2026-27-000101',
+      particulars: 'Vendor Credit Note — Damaged / Spoiled Goods',
+      debit: 124,
+      credit: 0,
+      created_at: daysAgo(1),
+    },
+    {
+      id: 'vled-4',
+      tenant_id: 'ten-fresh-basket',
+      vendor_id: 'vnd-nasik-2',
+      entry_date: daysAgo(1),
+      doc_type: 'debit_note',
+      doc_id: 'vdn-fb-001',
+      doc_number: 'VDN-2026-27-000101',
+      particulars: 'Vendor Debit Note — Freight / Transport Charges',
+      debit: 0,
+      credit: 650,
+      created_at: daysAgo(1),
+    },
+  ];
+
   return {
     vendors,
     purchaseOrders,
     goodsReceipts,
     inventoryItems,
     stockMovements,
+    vendorPayments,
+    vendorCreditNotes,
+    vendorDebitNotes,
+    vendorLedgerEntries,
   };
 }
 

@@ -5,18 +5,28 @@ import {
   ClipboardCheck,
   Edit3,
   Eye,
+  FileSpreadsheet,
+  FileText,
   PackageCheck,
   Plus,
   Search,
   ShoppingBag,
   Trash2,
+  Wallet,
   XCircle,
 } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
 import { formatDateIN, formatINR, formatQty, round2 } from '@/utils/formatters';
 import { INDIAN_STATES, getStateCodeByName } from '@/utils/indiaStates';
+import { getPlanFeatures } from '@/utils/planFeatures';
 import { PurchaseOrder, PurchaseOrderStatus, Vendor } from '@/types/database';
+import {
+  VendorLedgerPanel,
+  VendorNotesPanel,
+  VendorPaymentsPanel,
+  computeVendorBalance,
+} from '@/features/purchases/VendorAccountingPanels';
 import { toast } from 'sonner';
 
 interface POLineDraft {
@@ -81,11 +91,16 @@ export function PurchasesPage() {
   const {
     session,
     tenants,
+    subscriptions,
     products,
     vendors,
     purchaseOrders,
     goodsReceipts,
     inventoryItems,
+    vendorPayments,
+    vendorCreditNotes,
+    vendorDebitNotes,
+    vendorLedgerEntries,
     upsertVendor,
     toggleVendorStatus,
     createPurchaseOrder,
@@ -94,9 +109,11 @@ export function PurchasesPage() {
   } = useAppStore();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const tenant = tenants.find((t) => t.id === tenantId);
+  const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTab] = useState<'pos' | 'grns' | 'vendors'>('pos');
+  const [tab, setTab] = useState<'pos' | 'grns' | 'vendors' | 'payments' | 'ledger' | 'notes'>('pos');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | PurchaseOrderStatus>('all');
 
@@ -128,6 +145,21 @@ export function PurchasesPage() {
   const tProducts = useMemo(() => products.filter((p) => p.tenant_id === tenantId && !p.is_archived), [products, tenantId]);
   const tPOs = useMemo(() => purchaseOrders.filter((p) => p.tenant_id === tenantId), [purchaseOrders, tenantId]);
   const tGRNs = useMemo(() => goodsReceipts.filter((g) => g.tenant_id === tenantId), [goodsReceipts, tenantId]);
+  const tVendorPayments = useMemo(() => vendorPayments.filter((p) => p.tenant_id === tenantId), [vendorPayments, tenantId]);
+  const tVendorNotesCount = useMemo(
+    () =>
+      vendorCreditNotes.filter((n) => n.tenant_id === tenantId).length +
+      vendorDebitNotes.filter((n) => n.tenant_id === tenantId).length,
+    [vendorCreditNotes, vendorDebitNotes, tenantId]
+  );
+  const tVendorLedger = useMemo(
+    () => vendorLedgerEntries.filter((l) => l.tenant_id === tenantId),
+    [vendorLedgerEntries, tenantId]
+  );
+  const totalVendorPayable = useMemo(
+    () => round2(tVendorLedger.reduce((s, e) => s + e.credit - e.debit, 0)),
+    [tVendorLedger]
+  );
 
   const openCreatePO = (prefillProductId?: string) => {
     const activeVendor = tVendors.find((v) => v.status === 'active') ?? tVendors[0];
@@ -298,7 +330,11 @@ export function PurchasesPage() {
       toast.error(res.error);
       return;
     }
-    toast.success(`GRN ${res.grn?.grn_number} posted & Inventory stock updated!`);
+    toast.success(
+      planFeatures.inventoryControl
+        ? `GRN ${res.grn?.grn_number} posted — Vendor Ledger & Inventory updated!`
+        : `GRN ${res.grn?.grn_number} posted & Vendor Ledger updated!`
+    );
     setGrnPo(null);
   };
 
@@ -370,7 +406,9 @@ export function PurchasesPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-[#0F172A]">Purchase Management</h1>
-          <p className="text-xs text-[#64748B]">Vendors, GST Purchase Orders & Goods Receipt Notes (auto-updates Inventory)</p>
+          <p className="text-xs text-[#64748B]">
+            Vendors, GST Purchase Orders, GRNs, Vendor Payments, Ledger &amp; Credit/Debit Notes
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" onClick={openAddVendor}>
@@ -399,24 +437,30 @@ export function PurchasesPage() {
           <p className="text-xl font-bold text-[#15803D] mt-1 tabular-nums">{formatINR(totalPurchaseValue)}</p>
         </Card>
         <Card className="p-4">
-          <p className="text-[11px] font-medium text-[#64748B]">Goods Receipts (GRN)</p>
-          <p className="text-xl font-bold text-[#0F172A] mt-1 tabular-nums">{tGRNs.length}</p>
+          <p className="text-[11px] font-medium text-[#64748B]">Total Vendor Payable</p>
+          <p className={`text-xl font-bold mt-1 tabular-nums ${totalVendorPayable > 0 ? 'text-[#DC2626]' : 'text-[#15803D]'}`}>
+            {formatINR(Math.abs(totalVendorPayable))}
+            <span className="text-[10px] font-semibold ml-1">{totalVendorPayable >= 0 ? 'Cr' : 'Dr'}</span>
+          </p>
         </Card>
       </div>
 
       {/* Tabs + Filter */}
       <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 bg-[#F1F5F9] p-1 rounded-lg">
+        <div className="flex flex-wrap items-center gap-1.5 bg-[#F1F5F9] p-1 rounded-lg">
           {[
-            { id: 'pos', label: `Purchase Orders (${tPOs.length})`, icon: ShoppingBag },
-            { id: 'grns', label: `Goods Receipts (${tGRNs.length})`, icon: PackageCheck },
+            { id: 'pos', label: `POs (${tPOs.length})`, icon: ShoppingBag },
+            { id: 'grns', label: `GRNs (${tGRNs.length})`, icon: PackageCheck },
             { id: 'vendors', label: `Vendors (${tVendors.length})`, icon: Building2 },
+            { id: 'payments', label: `Payments (${tVendorPayments.length})`, icon: Wallet },
+            { id: 'ledger', label: 'Vendor Ledger', icon: FileText },
+            { id: 'notes', label: `CN / DN (${tVendorNotesCount})`, icon: FileSpreadsheet },
           ].map((t) => {
             const Icon = t.icon;
             return (
               <button
                 key={t.id}
-                onClick={() => setTab(t.id as 'pos' | 'grns' | 'vendors')}
+                onClick={() => setTab(t.id as 'pos' | 'grns' | 'vendors' | 'payments' | 'ledger' | 'notes')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                   tab === t.id ? 'bg-white text-[#15803D] shadow-sm' : 'text-[#64748B] hover:text-[#0F172A]'
                 }`}
@@ -427,23 +471,25 @@ export function PurchasesPage() {
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-64">
-            <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
-            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search PO, vendor, bill #..." className="pl-9" />
-          </div>
-          {tab === 'pos' && (
-            <div className="w-44">
-              <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | PurchaseOrderStatus)}>
-                <option value="all">All Status</option>
-                <option value="ordered">Ordered</option>
-                <option value="partially_received">Partially Received</option>
-                <option value="received">Received</option>
-                <option value="cancelled">Cancelled</option>
-              </Select>
+        {tab !== 'ledger' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-60">
+              <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search PO, vendor, voucher..." className="pl-9" />
             </div>
-          )}
-        </div>
+            {tab === 'pos' && (
+              <div className="w-44">
+                <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | PurchaseOrderStatus)}>
+                  <option value="all">All Status</option>
+                  <option value="ordered">Ordered</option>
+                  <option value="partially_received">Partially Received</option>
+                  <option value="received">Received</option>
+                  <option value="cancelled">Cancelled</option>
+                </Select>
+              </div>
+            )}
+          </div>
+        )}
       </Card>
 
       {/* Tab 1: Purchase Orders */}
@@ -591,6 +637,7 @@ export function PurchasesPage() {
                   <th className="px-4 py-3 font-semibold">Terms</th>
                   <th className="px-4 py-3 font-semibold text-right">POs</th>
                   <th className="px-4 py-3 font-semibold text-right">Total Spend</th>
+                  <th className="px-4 py-3 font-semibold text-right">Payable Bal</th>
                   <th className="px-4 py-3 font-semibold">Status</th>
                   <th className="px-4 py-3 font-semibold text-right">Actions</th>
                 </tr>
@@ -599,6 +646,7 @@ export function PurchasesPage() {
                 {filteredVendors.map((v) => {
                   const vPOs = tPOs.filter((p) => p.vendor_id === v.id && p.status !== 'cancelled');
                   const spend = round2(vPOs.reduce((s, p) => s + p.grand_total, 0));
+                  const bal = computeVendorBalance(tVendorLedger, v.id);
                   return (
                     <tr key={v.id} className="hover:bg-[#F8FAFC]">
                       <td className="px-4 py-3 font-mono text-[11px]">{v.vendor_code}</td>
@@ -617,6 +665,9 @@ export function PurchasesPage() {
                       <td className="px-4 py-3">{v.payment_terms}</td>
                       <td className="px-4 py-3 text-right tabular-nums">{vPOs.length}</td>
                       <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatINR(spend)}</td>
+                      <td className={`px-4 py-3 text-right font-semibold tabular-nums ${bal > 0 ? 'text-[#DC2626]' : 'text-[#15803D]'}`}>
+                        {formatINR(Math.abs(bal))} <span className="text-[10px]">{bal >= 0 ? 'Cr' : 'Dr'}</span>
+                      </td>
                       <td className="px-4 py-3">
                         <Badge variant={v.status === 'active' ? 'success' : 'neutral'}>{v.status}</Badge>
                       </td>
@@ -645,6 +696,15 @@ export function PurchasesPage() {
           </div>
         </Card>
       )}
+
+      {/* Tab 4: Vendor Payments */}
+      {tab === 'payments' && <VendorPaymentsPanel tenantId={tenantId} search={search} />}
+
+      {/* Tab 5: Vendor Ledger */}
+      {tab === 'ledger' && <VendorLedgerPanel tenantId={tenantId} />}
+
+      {/* Tab 6: Vendor Credit & Debit Notes */}
+      {tab === 'notes' && <VendorNotesPanel tenantId={tenantId} search={search} />}
 
       {/* Create PO Modal */}
       <Modal open={poModalOpen} onClose={() => setPoModalOpen(false)} title="Create Purchase Order (PO)" maxWidth="max-w-3xl">

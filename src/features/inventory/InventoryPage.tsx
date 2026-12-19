@@ -5,8 +5,10 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Boxes,
+  CheckCircle2,
   Download,
   History,
+  Lock,
   Plus,
   Search,
   Settings2,
@@ -15,6 +17,7 @@ import {
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
 import { formatDateIN, formatINR, formatQty, round2, sanitizeSpreadsheetCell } from '@/utils/formatters';
+import { getPlanFeatures } from '@/utils/planFeatures';
 import { InventoryItem, Product, StockMovementType } from '@/types/database';
 import { toast } from 'sonner';
 
@@ -54,6 +57,7 @@ export function InventoryPage() {
   const navigate = useNavigate();
   const {
     session,
+    subscriptions,
     products,
     categories,
     inventoryItems,
@@ -62,6 +66,8 @@ export function InventoryPage() {
     updateInventoryConfig,
   } = useAppStore();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
+  const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code);
 
   const [tab, setTab] = useState<'stock' | 'ledger'>('stock');
   const [search, setSearch] = useState('');
@@ -231,6 +237,47 @@ export function InventoryPage() {
     URL.revokeObjectURL(url);
     toast.success('Stock valuation exported to CSV');
   };
+
+  if (!planFeatures.inventoryControl) {
+    const planLabel = activeSub?.plan_code === 'trial' ? '14-Day Free Trial' : activeSub?.plan_code === 'starter' ? 'Starter' : 'Current';
+    return (
+      <div className="max-w-xl mx-auto py-10">
+        <Card className="p-8 text-center space-y-4">
+          <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6 text-[#D97706]" />
+          </div>
+          <div>
+            <Badge variant="warning" className="mb-2">Growth &amp; Business Feature</Badge>
+            <h1 className="text-xl font-bold text-[#0F172A]">Inventory &amp; Stock Control</h1>
+            <p className="text-xs text-[#64748B] mt-1.5">
+              Inventory &amp; Stock Control is not available on the <strong>{planLabel}</strong> plan. Upgrade to{' '}
+              <strong>Growth</strong> or <strong>Business</strong> to unlock real-time stock management.
+            </p>
+          </div>
+          <ul className="text-left text-xs text-[#334155] space-y-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4">
+            {[
+              'Real-time stock on hand & low-stock / out-of-stock alerts',
+              'Weighted average cost (WAC) & stock valuation reports',
+              'Auto stock inward from GRN & auto outward from deliveries',
+              'Wastage, spoilage & audit adjustment ledger with CSV export',
+              'One-click reorder Purchase Order from low-stock items',
+            ].map((item) => (
+              <li key={item} className="flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex items-center justify-center gap-2 pt-2">
+            <Button variant="outline" onClick={() => navigate('/app/purchases')}>
+              Go to Purchases
+            </Button>
+            <Button onClick={() => navigate('/app/subscription')}>Upgrade Plan</Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">

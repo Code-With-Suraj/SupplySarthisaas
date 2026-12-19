@@ -36,6 +36,10 @@ import {
   TenantRole,
   UserProfile,
   Vendor,
+  VendorCreditNote,
+  VendorDebitNote,
+  VendorLedgerEntry,
+  VendorPayment,
 } from '@/types/database';
 import {
   calculateCreditSummary,
@@ -141,6 +145,10 @@ interface AppState {
   goodsReceipts: GoodsReceipt[];
   inventoryItems: InventoryItem[];
   stockMovements: StockMovement[];
+  vendorPayments: VendorPayment[];
+  vendorCreditNotes: VendorCreditNote[];
+  vendorDebitNotes: VendorDebitNote[];
+  vendorLedgerEntries: VendorLedgerEntry[];
   notifications: AppNotification[];
   auditLogs: AuditLog[];
   carts: Record<string, SupplierCart>;
@@ -229,6 +237,40 @@ interface AppState {
     remarks?: string;
   }) => { ok: boolean; item?: InventoryItem; error?: string };
   updateInventoryConfig: (tenantId: string, productId: string, patch: { reorder_level?: number; target_level?: number; warehouse_location?: string }) => void;
+
+  // Vendor Accounting (Payments, Ledger, Credit & Debit Notes)
+  recordVendorPayment: (params: {
+    tenantId: string;
+    vendorId: string;
+    poId?: string;
+    amount: number;
+    paymentMode: VendorPayment['payment_mode'];
+    paymentDate: string;
+    referenceNumber?: string;
+    bankName?: string;
+    remarks?: string;
+  }) => { ok: boolean; payment?: VendorPayment; error?: string };
+  reverseVendorPayment: (tenantId: string, paymentId: string, reason: string) => { ok: boolean; error?: string };
+  createVendorCreditNote: (params: {
+    tenantId: string;
+    vendorId: string;
+    poId?: string;
+    noteDate: string;
+    reason: string;
+    subtotalAmount: number;
+    taxAmount?: number;
+    remarks?: string;
+  }) => { ok: boolean; note?: VendorCreditNote; error?: string };
+  createVendorDebitNote: (params: {
+    tenantId: string;
+    vendorId: string;
+    poId?: string;
+    noteDate: string;
+    reason: string;
+    subtotalAmount: number;
+    taxAmount?: number;
+    remarks?: string;
+  }) => { ok: boolean; note?: VendorDebitNote; error?: string };
   upsertCustomerPrice: (tenantId: string, customerId: string, productId: string, rate: number) => void;
   upsertSitePrice: (tenantId: string, customerId: string, siteId: string, productId: string, rate: number) => void;
   createInvitation: (tenantId: string, customerId: string, email?: string, mobile?: string) => Invitation;
@@ -445,6 +487,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   goodsReceipts: piSeed.goodsReceipts,
   inventoryItems: piSeed.inventoryItems,
   stockMovements: piSeed.stockMovements,
+  vendorPayments: piSeed.vendorPayments,
+  vendorCreditNotes: piSeed.vendorCreditNotes,
+  vendorDebitNotes: piSeed.vendorDebitNotes,
+  vendorLedgerEntries: piSeed.vendorLedgerEntries,
   notifications: [
     {
       id: 'notif-1',
@@ -1457,11 +1503,26 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     }
 
+    const vendorBillLedgerEntry: VendorLedgerEntry = {
+      id: `vled-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: params.tenantId,
+      vendor_id: po.vendor_id,
+      entry_date: params.receivedDate,
+      doc_type: 'purchase_bill',
+      doc_id: grn.id,
+      doc_number: grnNumber,
+      particulars: `Goods received against ${po.po_number}${params.vendorBillNumber?.trim() ? ` (Bill ${params.vendorBillNumber.trim()})` : ''}`,
+      debit: 0,
+      credit: totalValue,
+      created_at: params.receivedDate,
+    };
+
     set({
       purchaseOrders: updatedPOs,
       goodsReceipts: [grn, ...state.goodsReceipts],
       inventoryItems: nextInv,
       stockMovements: [...newMovements, ...state.stockMovements],
+      vendorLedgerEntries: [...state.vendorLedgerEntries, vendorBillLedgerEntry],
       docCounters: nextCounters,
     });
     return { ok: true, grn };
@@ -1563,6 +1624,182 @@ export const useAppStore = create<AppState>((set, get) => ({
         ],
       });
     }
+  },
+
+  recordVendorPayment: (params) => {
+    const state = get();
+    const vendor = state.vendors.find((v) => v.tenant_id === params.tenantId && v.id === params.vendorId);
+    if (!vendor) return { ok: false, error: 'Vendor not found.' };
+    if (!Number.isFinite(params.amount) || params.amount <= 0) {
+      return { ok: false, error: 'Payment amount must be greater than 0.' };
+    }
+
+    const amount = round2(params.amount);
+    const { num: voucherNumber, nextCounters } = nextNumber(state.docCounters, 'VPAY');
+    const payment: VendorPayment = {
+      id: `vpay-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: params.tenantId,
+      voucher_number: voucherNumber,
+      vendor_id: vendor.id,
+      po_id: params.poId || undefined,
+      payment_date: params.paymentDate,
+      payment_mode: params.paymentMode,
+      amount,
+      reference_number: params.referenceNumber?.trim() || undefined,
+      bank_name: params.bankName?.trim() || undefined,
+      remarks: params.remarks?.trim() || undefined,
+      status: 'posted',
+      created_at: params.paymentDate,
+    };
+
+    const ledgerEntry: VendorLedgerEntry = {
+      id: `vled-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: params.tenantId,
+      vendor_id: vendor.id,
+      entry_date: params.paymentDate,
+      doc_type: 'payment',
+      doc_id: payment.id,
+      doc_number: voucherNumber,
+      particulars: `${params.paymentMode.replace('_', ' ').toUpperCase()} payment${
+        params.referenceNumber?.trim() ? ` • Ref ${params.referenceNumber.trim()}` : ''
+      }`,
+      debit: amount,
+      credit: 0,
+      created_at: params.paymentDate,
+    };
+
+    set({
+      vendorPayments: [payment, ...state.vendorPayments],
+      vendorLedgerEntries: [...state.vendorLedgerEntries, ledgerEntry],
+      docCounters: nextCounters,
+    });
+    return { ok: true, payment };
+  },
+
+  reverseVendorPayment: (tenantId, paymentId, reason) => {
+    const state = get();
+    const existing = state.vendorPayments.find((p) => p.tenant_id === tenantId && p.id === paymentId);
+    if (!existing) return { ok: false, error: 'Vendor payment not found.' };
+    if (existing.status === 'reversed') return { ok: false, error: 'Payment is already reversed.' };
+
+    const today = new Date().toISOString().slice(0, 10);
+    const revEntry: VendorLedgerEntry = {
+      id: `vled-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: tenantId,
+      vendor_id: existing.vendor_id,
+      entry_date: today,
+      doc_type: 'reversal',
+      doc_id: existing.id,
+      doc_number: `REV-${existing.voucher_number}`,
+      particulars: `Reversal of ${existing.voucher_number}${reason.trim() ? ` — ${reason.trim()}` : ''}`,
+      debit: 0,
+      credit: existing.amount,
+      created_at: today,
+    };
+
+    set({
+      vendorPayments: state.vendorPayments.map((p) =>
+        p.id === paymentId ? { ...p, status: 'reversed', reversed_at: today, reversal_reason: reason.trim() || 'Reversed' } : p
+      ),
+      vendorLedgerEntries: [...state.vendorLedgerEntries, revEntry],
+    });
+    return { ok: true };
+  },
+
+  createVendorCreditNote: (params) => {
+    const state = get();
+    const vendor = state.vendors.find((v) => v.tenant_id === params.tenantId && v.id === params.vendorId);
+    if (!vendor) return { ok: false, error: 'Vendor not found.' };
+    const subtotal = round2(params.subtotalAmount);
+    const tax = round2(params.taxAmount ?? 0);
+    const total = round2(subtotal + tax);
+    if (total <= 0) return { ok: false, error: 'Amount must be greater than 0.' };
+
+    const { num: noteNumber, nextCounters } = nextNumber(state.docCounters, 'VCN');
+    const note: VendorCreditNote = {
+      id: `vcn-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: params.tenantId,
+      note_number: noteNumber,
+      vendor_id: vendor.id,
+      po_id: params.poId || undefined,
+      note_date: params.noteDate,
+      reason: params.reason.trim() || 'Purchase Return / Credit Adjustment',
+      subtotal_amount: subtotal,
+      tax_amount: tax,
+      total_amount: total,
+      status: 'posted',
+      remarks: params.remarks?.trim() || undefined,
+      created_at: params.noteDate,
+    };
+
+    const ledgerEntry: VendorLedgerEntry = {
+      id: `vled-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: params.tenantId,
+      vendor_id: vendor.id,
+      entry_date: params.noteDate,
+      doc_type: 'credit_note',
+      doc_id: note.id,
+      doc_number: noteNumber,
+      particulars: `Vendor Credit Note — ${note.reason}`,
+      debit: total,
+      credit: 0,
+      created_at: params.noteDate,
+    };
+
+    set({
+      vendorCreditNotes: [note, ...state.vendorCreditNotes],
+      vendorLedgerEntries: [...state.vendorLedgerEntries, ledgerEntry],
+      docCounters: nextCounters,
+    });
+    return { ok: true, note };
+  },
+
+  createVendorDebitNote: (params) => {
+    const state = get();
+    const vendor = state.vendors.find((v) => v.tenant_id === params.tenantId && v.id === params.vendorId);
+    if (!vendor) return { ok: false, error: 'Vendor not found.' };
+    const subtotal = round2(params.subtotalAmount);
+    const tax = round2(params.taxAmount ?? 0);
+    const total = round2(subtotal + tax);
+    if (total <= 0) return { ok: false, error: 'Amount must be greater than 0.' };
+
+    const { num: noteNumber, nextCounters } = nextNumber(state.docCounters, 'VDN');
+    const note: VendorDebitNote = {
+      id: `vdn-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: params.tenantId,
+      note_number: noteNumber,
+      vendor_id: vendor.id,
+      po_id: params.poId || undefined,
+      note_date: params.noteDate,
+      reason: params.reason.trim() || 'Additional Charge / Debit Adjustment',
+      subtotal_amount: subtotal,
+      tax_amount: tax,
+      total_amount: total,
+      status: 'posted',
+      remarks: params.remarks?.trim() || undefined,
+      created_at: params.noteDate,
+    };
+
+    const ledgerEntry: VendorLedgerEntry = {
+      id: `vled-${crypto.randomUUID().slice(0, 8)}`,
+      tenant_id: params.tenantId,
+      vendor_id: vendor.id,
+      entry_date: params.noteDate,
+      doc_type: 'debit_note',
+      doc_id: note.id,
+      doc_number: noteNumber,
+      particulars: `Vendor Debit Note — ${note.reason}`,
+      debit: 0,
+      credit: total,
+      created_at: params.noteDate,
+    };
+
+    set({
+      vendorDebitNotes: [note, ...state.vendorDebitNotes],
+      vendorLedgerEntries: [...state.vendorLedgerEntries, ledgerEntry],
+      docCounters: nextCounters,
+    });
+    return { ok: true, note };
   },
 
   upsertCustomerPrice: (tenantId, customerId, productId, rate) => {

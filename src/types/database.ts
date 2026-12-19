@@ -658,3 +658,69 @@ export interface StockMovement {
   created_by: string;
   created_at: string;
 }
+
+export interface VendorPayment {
+  id: string;
+  tenant_id: string;
+  voucher_number: string;
+  vendor_id: string;
+  po_id?: string;
+  payment_date: string;
+  payment_mode: 'cash' | 'upi' | 'bank_transfer' | 'neft' | 'rtgs' | 'imps' | 'cheque' | 'other';
+  amount: number;
+  reference_number?: string;
+  bank_name?: string;
+  remarks?: string;
+  status: 'posted' | 'reversed';
+  reversed_at?: string;
+  reversal_reason?: string;
+  created_at: string;
+}
+
+export interface VendorCreditNote {
+  id: string;
+  tenant_id: string;
+  note_number: string;
+  vendor_id: string;
+  po_id?: string;
+  note_date: string;
+  reason: string;
+  subtotal_amount: number;
+  tax_amount: number;
+  total_amount: number;
+  status: 'posted' | 'reversed';
+  remarks?: string;
+  created_at: string;
+}
+
+export interface VendorDebitNote {
+  id: string;
+  tenant_id: string;
+  note_number: string;
+  vendor_id: string;
+  po_id?: string;
+  note_date: string;
+  reason: string;
+  subtotal_amount: number;
+  tax_amount: number;
+  total_amount: number;
+  status: 'posted' | 'reversed';
+  remarks?: string;
+  created_at: string;
+}
+
+export interface VendorLedgerEntry {
+  id: string;
+  tenant_id: string;
+  vendor_id: string;
+  entry_date: string;
+  doc_type: 'purchase_bill' | 'payment' | 'credit_note' | 'debit_note' | 'reversal';
+  doc_id?: string;
+  doc_number: string;
+  particulars: string;
+  /** Debit reduces payable (payments, credit notes). */
+  debit: number;
+  /** Credit increases payable (purchase bills/GRNs, debit notes). */
+  credit: number;
+  created_at: string;
+}
