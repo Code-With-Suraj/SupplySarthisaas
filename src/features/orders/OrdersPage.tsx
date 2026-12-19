@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { useAppStore } from '@/services/engine';
 import {
   calculateCreditSummary,
@@ -165,6 +166,10 @@ export function OrdersPage() {
         return `${o.order_number} ${cust?.business_name ?? ''}`.toLowerCase().includes(search.toLowerCase());
       });
   }, [orders, tenantId, statusFilter, search, customers]);
+
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+  const pagedOrders = useMemo(() => paginateSlice(filtered, page, pageSize), [filtered, page, pageSize]);
 
   const filteredCatalog = useMemo(() => {
     return tProducts
@@ -380,7 +385,7 @@ export function OrdersPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E2E8F0]">
-              {filtered.slice(0, 60).map((o) => {
+              {pagedOrders.map((o) => {
                 const cust = customers.find((c) => c.id === o.customer_id);
                 const site = sites.find((s) => s.id === o.site_id);
                 return (
@@ -491,6 +496,13 @@ export function OrdersPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          totalItems={filtered.length}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </Card>
 
       {/* Order Review & Item-wise Approve / Reject Modal */}

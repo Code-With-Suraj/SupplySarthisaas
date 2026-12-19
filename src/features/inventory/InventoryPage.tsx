@@ -57,6 +57,7 @@ export function InventoryPage() {
   const navigate = useNavigate();
   const {
     session,
+    plans,
     subscriptions,
     products,
     categories,
@@ -67,7 +68,8 @@ export function InventoryPage() {
   } = useAppStore();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
-  const planFeatures = getPlanFeatures(activeSub?.plan_code);
+  const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan);
 
   const [tab, setTab] = useState<'stock' | 'ledger'>('stock');
   const [search, setSearch] = useState('');
@@ -238,7 +240,7 @@ export function InventoryPage() {
     toast.success('Stock valuation exported to CSV');
   };
 
-  if (!planFeatures.inventoryControl) {
+  if (!planFeatures.procurementStock || !planFeatures.inventoryControl) {
     const planLabel = activeSub?.plan_code === 'trial' ? '14-Day Free Trial' : activeSub?.plan_code === 'starter' ? 'Starter' : 'Current';
     return (
       <div className="max-w-xl mx-auto py-10">

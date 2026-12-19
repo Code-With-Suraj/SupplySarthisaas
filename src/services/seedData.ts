@@ -119,6 +119,14 @@ export const INITIAL_PLANS: Plan[] = [
     max_monthly_orders: 300,
     max_staff_seats: 2,
     is_active: true,
+    features: {
+      procurement_stock: false,
+      inventory_control: false,
+      site_wise_pricing: false,
+      tally_export: false,
+      advanced_analytics: false,
+      audit_logs: false,
+    },
   },
   {
     id: 'plan-starter',
@@ -133,6 +141,14 @@ export const INITIAL_PLANS: Plan[] = [
     max_monthly_orders: 300,
     max_staff_seats: 3,
     is_active: true,
+    features: {
+      procurement_stock: false,
+      inventory_control: false,
+      site_wise_pricing: false,
+      tally_export: false,
+      advanced_analytics: false,
+      audit_logs: false,
+    },
   },
   {
     id: 'plan-growth',
@@ -147,6 +163,14 @@ export const INITIAL_PLANS: Plan[] = [
     max_monthly_orders: 1500,
     max_staff_seats: 5,
     is_active: true,
+    features: {
+      procurement_stock: true,
+      inventory_control: true,
+      site_wise_pricing: true,
+      tally_export: true,
+      advanced_analytics: true,
+      audit_logs: true,
+    },
   },
   {
     id: 'plan-business',
@@ -161,6 +185,14 @@ export const INITIAL_PLANS: Plan[] = [
     max_monthly_orders: 5000,
     max_staff_seats: 15,
     is_active: true,
+    features: {
+      procurement_stock: true,
+      inventory_control: true,
+      site_wise_pricing: true,
+      tally_export: true,
+      advanced_analytics: true,
+      audit_logs: true,
+    },
   },
 ];
 

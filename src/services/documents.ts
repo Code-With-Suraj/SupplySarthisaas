@@ -63,12 +63,13 @@ function drawAccountingHeader(
   doc: jsPDF,
   params: {
     tenant: Tenant;
+    settings?: BusinessSettings;
     title: string;
     copyLabel?: string;
     metaRows: Array<[string, string]>;
   }
 ): number {
-  const { tenant, title, copyLabel, metaRows } = params;
+  const { tenant, settings, title, copyLabel, metaRows } = params;
   const topY = 8;
 
   // Title strip (no heavy ink fill — pure B&W crisp border)
@@ -98,10 +99,23 @@ function drawAccountingHeader(
   const supAddr = [tenant.address, tenant.city, tenant.state, tenant.pin_code]
     .filter(Boolean)
     .join(', ');
+  const regs = settings?.registrations;
+  const extraRegParts = [
+    regs?.fssai_no ? `FSSAI: ${regs.fssai_no}` : '',
+    regs?.udyam_no ? `Udyam: ${regs.udyam_no}` : '',
+    regs?.cin_no ? `CIN: ${regs.cin_no}` : '',
+    regs?.trade_license_no ? `Trade Lic: ${regs.trade_license_no}` : '',
+    regs?.drug_license_no ? `Drug Lic: ${regs.drug_license_no}` : '',
+    regs?.iec_code ? `IEC: ${regs.iec_code}` : '',
+    regs?.website ? `Web: ${regs.website}` : '',
+  ].filter(Boolean);
+  const extraRegLine = extraRegParts.join('  |  ');
+
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   const addrLines = supAddr ? (doc.splitTextToSize(supAddr, leftW - 5) as string[]).slice(0, 2) : [];
-  const leftContentH = 7.5 + addrLines.length * 3.1 + 6.8;
+  const regLines = extraRegLine ? (doc.splitTextToSize(extraRegLine, leftW - 5) as string[]).slice(0, 2) : [];
+  const leftContentH = 7.5 + addrLines.length * 3.1 + 6.8 + regLines.length * 3;
   const rightContentH = 3.2 + metaRows.length * 3.9 + 1.5;
   const boxH = Math.max(leftContentH, rightContentH, 18.5);
 
@@ -124,8 +138,13 @@ function drawAccountingHeader(
     doc.text(addrLines, MARGIN_X + 2.5, ly);
     ly += addrLines.length * 3.1;
   }
+  const gstStatusText = tenant.gst_registered
+    ? tenant.gstin
+      ? `GSTIN: ${tenant.gstin}`
+      : 'GST Registered (GSTIN Pending)'
+    : 'GST: Unregistered';
   const supTaxLine = [
-    tenant.gst_registered && tenant.gstin ? `GSTIN: ${tenant.gstin}` : 'GST: Unregistered',
+    gstStatusText,
     tenant.pan ? `PAN: ${tenant.pan}` : '',
     tenant.state ? `State: ${tenant.state} (${tenant.state_code})` : '',
   ]
@@ -141,10 +160,18 @@ function drawAccountingHeader(
   ]
     .filter(Boolean)
     .join('  |  ');
+  let nextY = Math.max(ly + 3.6, boxY + 15.8);
   if (supContact) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.6);
-    doc.text(supContact, MARGIN_X + 2.5, Math.max(ly + 3.6, boxY + 15.8), { maxWidth: leftW - 5 });
+    doc.text(supContact, MARGIN_X + 2.5, nextY, { maxWidth: leftW - 5 });
+    nextY += 3.1;
+  }
+  if (regLines.length) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.2);
+    doc.setTextColor(...INK_MUTED);
+    doc.text(regLines, MARGIN_X + 2.5, nextY, { maxWidth: leftW - 5 });
   }
 
   // Right: Key-Value document metadata
@@ -380,6 +407,7 @@ export function downloadInvoicePDF(params: {
 
   const headerBottom = drawAccountingHeader(doc, {
     tenant,
+    settings,
     title: docTitle,
     copyLabel: 'ORIGINAL FOR RECIPIENT',
     metaRows: [
@@ -804,13 +832,15 @@ export function downloadChallanPDF(params: {
   customer: SupplierCustomer;
   site?: CustomerSite;
   order?: Order;
+  settings?: BusinessSettings;
   showRates: boolean;
 }) {
-  const { delivery, tenant, customer, site, order, showRates } = params;
+  const { delivery, tenant, customer, site, order, settings, showRates } = params;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
   const headerBottom = drawAccountingHeader(doc, {
     tenant,
+    settings,
     title: 'DELIVERY CHALLAN',
     copyLabel: 'ORIGINAL FOR RECIPIENT',
     metaRows: [
@@ -996,12 +1026,14 @@ export function downloadPaymentReceiptPDF(params: {
   payment: Payment;
   tenant: Tenant;
   customer: SupplierCustomer;
+  settings?: BusinessSettings;
 }) {
-  const { payment, tenant, customer } = params;
+  const { payment, tenant, customer, settings } = params;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
   const headerBottom = drawAccountingHeader(doc, {
     tenant,
+    settings,
     title: 'PAYMENT RECEIPT',
     metaRows: [
       ['Receipt No.:', payment.receipt_number],
@@ -1075,6 +1107,7 @@ export function downloadCreditDebitNotePDF(params: {
   totalAmount: number;
   tenant: Tenant;
   customer: SupplierCustomer;
+  settings?: BusinessSettings;
 }) {
   const {
     type,
@@ -1087,6 +1120,7 @@ export function downloadCreditDebitNotePDF(params: {
     totalAmount,
     tenant,
     customer,
+    settings,
   } = params;
   const isCredit = type === 'credit_note';
   const title = isCredit ? 'CREDIT NOTE' : 'DEBIT NOTE';
@@ -1095,6 +1129,7 @@ export function downloadCreditDebitNotePDF(params: {
 
   const headerBottom = drawAccountingHeader(doc, {
     tenant,
+    settings,
     title,
     copyLabel: 'ORIGINAL FOR RECIPIENT',
     metaRows: [
@@ -1237,8 +1272,9 @@ export function downloadLedgerStatementPDF(params: {
   entries: LedgerEntry[];
   tenant: Tenant;
   customer: SupplierCustomer;
+  settings?: BusinessSettings;
 }) {
-  const { entries, tenant, customer } = params;
+  const { entries, tenant, customer, settings } = params;
   const withBalance = computeLedgerWithRunningBalance(entries);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
@@ -1254,6 +1290,7 @@ export function downloadLedgerStatementPDF(params: {
 
   const headerBottom = drawAccountingHeader(doc, {
     tenant,
+    settings,
     title: 'CUSTOMER LEDGER STATEMENT',
     metaRows: [
       ['Account Code:', customer.customer_code],

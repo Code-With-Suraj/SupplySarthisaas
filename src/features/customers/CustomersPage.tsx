@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { Copy, Edit3, MapPin, Plus, QrCode, Search, Share2, ShieldAlert, Users } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { useAppStore } from '@/services/engine';
 import { calculateCreditSummary } from '@/services/businessRules';
 import { formatINR } from '@/utils/formatters';
@@ -141,6 +142,13 @@ export function CustomersPage() {
             .includes(search.toLowerCase())
         ),
     [tenantCustomers, search, statusFilter]
+  );
+
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+  const pagedCustomers = useMemo(
+    () => paginateSlice(filteredCustomers, page, pageSize),
+    [filteredCustomers, page, pageSize]
   );
 
   const selectedCustomer = customers.find((c) => c.id === selectedId);
@@ -398,7 +406,7 @@ export function CustomersPage() {
                   </td>
                 </tr>
               ) : (
-                filteredCustomers.map((c) => {
+                pagedCustomers.map((c) => {
                   const credit = calculateCreditSummary({
                     creditLimit: c.credit_limit,
                     creditLimitEnabled: c.credit_limit_enabled,
@@ -475,6 +483,13 @@ export function CustomersPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          totalItems={filteredCustomers.length}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </Card>
 
       {/* Add / Edit Customer Modal */}

@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { FileDown, Trash2 } from 'lucide-react';
 import { Button, Card } from '@/components/ui/primitives';
+import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { formatDateIN, formatQty } from '@/utils/formatters';
@@ -7,7 +9,10 @@ import { downloadChallanPDF } from '@/services/documents';
 import { toast } from 'sonner';
 
 export function ChallansPage() {
-  const { session, deliveries, orders, customers, sites, tenants, deleteChallan } = useAppStore();
+  const { session, deliveries, orders, customers, sites, tenants, businessSettings, deleteChallan } = useAppStore();
+  const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
+  const tenant = tenants.find((t) => t.id === tenantId);
+  const settings = businessSettings.find((b) => b.tenant_id === tenantId);
 
   const handleDeleteChallan = async (deliveryId: string, challanNo: string) => {
     if (!window.confirm(`Delete delivery challan ${challanNo}?`)) return;
@@ -18,9 +23,10 @@ export function ChallansPage() {
       toast.error(res.error ?? 'Could not delete challan.');
     }
   };
-  const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
-  const tenant = tenants.find((t) => t.id === tenantId);
   const challans = deliveries.filter((d) => d.tenant_id === tenantId && d.challan_number);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+  const pagedChallans = paginateSlice(challans, page, pageSize);
 
   return (
     <div className="space-y-5">
@@ -35,7 +41,7 @@ export function ChallansPage() {
         {challans.length === 0 ? (
           <Card className="p-6 text-center text-xs text-[#64748B]">No delivery challans generated yet.</Card>
         ) : (
-          challans.slice(0, 40).map((d) => {
+          pagedChallans.map((d) => {
             const cust = customers.find((c) => c.id === d.customer_id);
             const site = sites.find((s) => s.id === d.site_id);
             const order = orders.find((o) => o.id === d.order_id);
@@ -71,7 +77,7 @@ export function ChallansPage() {
                       disabled={!tenant || !cust}
                       onClick={() => {
                         if (!tenant || !cust) return;
-                        downloadChallanPDF({ delivery: d, tenant, customer: cust, site, order, showRates: false });
+                        downloadChallanPDF({ delivery: d, tenant, customer: cust, site, order, settings, showRates: false });
                       }}
                     >
                       <FileDown className="w-3.5 h-3.5" /> No Rates
@@ -83,7 +89,7 @@ export function ChallansPage() {
                       disabled={!tenant || !cust}
                       onClick={() => {
                         if (!tenant || !cust) return;
-                        downloadChallanPDF({ delivery: d, tenant, customer: cust, site, order, showRates: true });
+                        downloadChallanPDF({ delivery: d, tenant, customer: cust, site, order, settings, showRates: true });
                       }}
                     >
                       <FileDown className="w-3.5 h-3.5" /> Rates
@@ -127,7 +133,7 @@ export function ChallansPage() {
                   </td>
                 </tr>
               ) : (
-                challans.slice(0, 40).map((d) => {
+                pagedChallans.map((d) => {
                   const cust = customers.find((c) => c.id === d.customer_id);
                   const site = sites.find((s) => s.id === d.site_id);
                   const order = orders.find((o) => o.id === d.order_id);
@@ -162,7 +168,7 @@ export function ChallansPage() {
                           disabled={!tenant || !cust}
                           onClick={() => {
                             if (!tenant || !cust) return;
-                            downloadChallanPDF({ delivery: d, tenant, customer: cust, site, order, showRates: false });
+                            downloadChallanPDF({ delivery: d, tenant, customer: cust, site, order, settings, showRates: false });
                           }}
                         >
                           <FileDown className="w-3.5 h-3.5" /> Without Rates
@@ -173,7 +179,7 @@ export function ChallansPage() {
                           disabled={!tenant || !cust}
                           onClick={() => {
                             if (!tenant || !cust) return;
-                            downloadChallanPDF({ delivery: d, tenant, customer: cust, site, order, showRates: true });
+                            downloadChallanPDF({ delivery: d, tenant, customer: cust, site, order, settings, showRates: true });
                           }}
                         >
                           <FileDown className="w-3.5 h-3.5" /> With Rates
@@ -195,6 +201,13 @@ export function ChallansPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          totalItems={challans.length}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </Card>
     </div>
   );

@@ -693,6 +693,14 @@ export function BuyerOrdersPage() {
   const [claimQty, setClaimQty] = useState('1');
   const [evidence, setEvidence] = useState<string[]>([]);
 
+  // Scoped date range filter (default: last 90 days)
+  const [fromDate, setFromDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 90);
+    return d.toISOString().slice(0, 10);
+  });
+  const [toDate, setToDate] = useState(() => new Date().toISOString().slice(0, 10));
+
   const allowedSiteIds = session?.account.allowedSiteIds;
   const isSiteScoped = Boolean(allowedSiteIds && allowedSiteIds.length > 0);
   const allowedSiteSet = useMemo(
@@ -700,15 +708,25 @@ export function BuyerOrdersPage() {
     [availableSites]
   );
 
+  const inRange = (dateStr?: string) => {
+    if (!dateStr) return true;
+    const d = dateStr.slice(0, 10);
+    if (fromDate && d < fromDate) return false;
+    if (toDate && d > toDate) return false;
+    return true;
+  };
+
   const myOrders = useMemo(() => {
     if (!activeCustomer) return [];
     return orders.filter(
       (o) =>
         o.tenant_id === activeTenantId &&
         o.customer_id === activeCustomer.id &&
+        inRange(o.order_date) &&
         (!isSiteScoped || allowedSiteSet.has(o.site_id))
     );
-  }, [orders, activeTenantId, activeCustomer, isSiteScoped, allowedSiteSet]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, activeTenantId, activeCustomer, fromDate, toDate, isSiteScoped, allowedSiteSet]);
 
   const myChallans = useMemo(() => {
     if (!activeCustomer) return [];
@@ -717,9 +735,11 @@ export function BuyerOrdersPage() {
         d.tenant_id === activeTenantId &&
         d.customer_id === activeCustomer.id &&
         Boolean(d.challan_number) &&
+        inRange(d.delivery_date) &&
         (!isSiteScoped || allowedSiteSet.has(d.site_id))
     );
-  }, [deliveries, activeTenantId, activeCustomer, isSiteScoped, allowedSiteSet]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deliveries, activeTenantId, activeCustomer, fromDate, toDate, isSiteScoped, allowedSiteSet]);
 
   const myInvoices = useMemo(() => {
     if (!activeCustomer) return [];
@@ -727,19 +747,27 @@ export function BuyerOrdersPage() {
       (i) =>
         i.tenant_id === activeTenantId &&
         i.customer_id === activeCustomer.id &&
+        inRange(i.invoice_date) &&
         (!isSiteScoped || !i.site_id || allowedSiteSet.has(i.site_id))
     );
-  }, [invoices, activeTenantId, activeCustomer, isSiteScoped, allowedSiteSet]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invoices, activeTenantId, activeCustomer, fromDate, toDate, isSiteScoped, allowedSiteSet]);
 
   const myCreditNotes = useMemo(() => {
     if (!activeCustomer) return [];
-    return creditNotes.filter((cn) => cn.tenant_id === activeTenantId && cn.customer_id === activeCustomer.id);
-  }, [creditNotes, activeTenantId, activeCustomer]);
+    return creditNotes.filter(
+      (cn) => cn.tenant_id === activeTenantId && cn.customer_id === activeCustomer.id && inRange(cn.note_date)
+    );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creditNotes, activeTenantId, activeCustomer, fromDate, toDate]);
 
   const myDebitNotes = useMemo(() => {
     if (!activeCustomer) return [];
-    return debitNotes.filter((dn) => dn.tenant_id === activeTenantId && dn.customer_id === activeCustomer.id);
-  }, [debitNotes, activeTenantId, activeCustomer]);
+    return debitNotes.filter(
+      (dn) => dn.tenant_id === activeTenantId && dn.customer_id === activeCustomer.id && inRange(dn.note_date)
+    );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debitNotes, activeTenantId, activeCustomer, fromDate, toDate]);
 
   const myIssues = useMemo(() => {
     if (!activeCustomer) return [];
@@ -749,10 +777,11 @@ export function BuyerOrdersPage() {
   const myLedger = useMemo(() => {
     if (!activeCustomer) return [];
     const raw = ledgerEntries
-      .filter((l) => l.tenant_id === activeTenantId && l.customer_id === activeCustomer.id)
+      .filter((l) => l.tenant_id === activeTenantId && l.customer_id === activeCustomer.id && inRange(l.entry_date))
       .sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.created_at.localeCompare(b.created_at));
     return computeLedgerWithRunningBalance(raw);
-  }, [ledgerEntries, activeTenantId, activeCustomer]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ledgerEntries, activeTenantId, activeCustomer, fromDate, toDate]);
 
   if (!activeCustomer || !activeSupplier) return null;
 
@@ -807,9 +836,51 @@ export function BuyerOrdersPage() {
             Orders, Challans, Invoices &amp; Ledger — {activeSupplier.name}
           </h1>
           <p className="text-xs text-[#64748B]">
-            Download supplier-issued Delivery Challans, Tax Invoices, and Account Ledger statements
+            Showing data for <strong>{activeCustomer.business_name}</strong> ({formatDateIN(fromDate)} to {formatDateIN(toDate)})
             {isSiteScoped ? ' • Filtered to your authorized site(s)' : ''}
           </p>
+        </div>
+        <div className="flex flex-wrap items-end gap-2 bg-white border border-[#E2E8F0] rounded-xl p-2 text-xs">
+          <div>
+            <span className="block text-[10px] text-[#64748B] font-medium">From Date</span>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="h-7 px-2 border border-[#CBD5E1] rounded-md text-xs text-[#0F172A]"
+            />
+          </div>
+          <div>
+            <span className="block text-[10px] text-[#64748B] font-medium">To Date</span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="h-7 px-2 border border-[#CBD5E1] rounded-md text-xs text-[#0F172A]"
+            />
+          </div>
+          <div className="flex gap-1">
+            {[
+              { label: '30d', days: 30 },
+              { label: '90d', days: 90 },
+              { label: '1y', days: 365 },
+            ].map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => {
+                  const end = new Date();
+                  const start = new Date();
+                  start.setDate(start.getDate() - p.days);
+                  setFromDate(start.toISOString().slice(0, 10));
+                  setToDate(end.toISOString().slice(0, 10));
+                }}
+                className="h-7 px-2 rounded-md border border-[#E2E8F0] hover:bg-[#F8FAFC] text-[11px] font-medium text-[#334155]"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

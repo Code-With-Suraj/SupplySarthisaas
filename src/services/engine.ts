@@ -3171,7 +3171,17 @@ export const useAppStore = create<AppState>((set, get) => ({
         return res;
       }
       set({
-        plans: prevPlans.map((p) => (p.code === planCode ? { ...p, ...patch } : p)),
+        plans: prevPlans.map((p) =>
+          p.code === planCode
+            ? {
+                ...p,
+                ...patch,
+                features: patch.features
+                  ? { ...p.features, ...patch.features }
+                  : p.features,
+              }
+            : p
+        ),
         auditLogs: state.session
           ? [
               {

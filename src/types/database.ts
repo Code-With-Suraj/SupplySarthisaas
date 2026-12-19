@@ -88,6 +88,16 @@ export interface TenantMember {
   custom_permissions?: string[];
 }
 
+export interface BusinessRegistrations {
+  fssai_no?: string;
+  udyam_no?: string;
+  cin_no?: string;
+  trade_license_no?: string;
+  drug_license_no?: string;
+  iec_code?: string;
+  website?: string;
+}
+
 export interface BusinessSettings {
   tenant_id: string;
   financial_year_start_month: number;
@@ -108,6 +118,7 @@ export interface BusinessSettings {
   upi_id: string;
   invoice_footer: string;
   terms_and_conditions: string;
+  registrations?: BusinessRegistrations;
   order_cutoff_time: string;
   working_days: string[];
   tally_config: {
@@ -466,6 +477,23 @@ export interface Issue {
   created_at: string;
 }
 
+export type PlanFeatureKey =
+  | 'procurement_stock'
+  | 'inventory_control'
+  | 'site_wise_pricing'
+  | 'tally_export'
+  | 'advanced_analytics'
+  | 'audit_logs';
+
+export interface PlanFeatureFlags {
+  procurement_stock: boolean;
+  inventory_control: boolean;
+  site_wise_pricing: boolean;
+  tally_export: boolean;
+  advanced_analytics: boolean;
+  audit_logs: boolean;
+}
+
 export interface Plan {
   id: string;
   code: PlanCode;
@@ -479,6 +507,7 @@ export interface Plan {
   max_monthly_orders: number;
   max_staff_seats: number;
   is_active: boolean;
+  features?: Partial<PlanFeatureFlags>;
 }
 
 export interface Subscription {

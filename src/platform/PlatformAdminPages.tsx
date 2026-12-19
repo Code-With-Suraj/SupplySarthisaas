@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Activity, Building2, CreditCard, RotateCcw, Save, Users } from 'lucide-react';
 import { Badge, Button, Card, StatCard } from '@/components/ui/primitives';
+import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
-import { Plan, PlanCode, Subscription } from '@/types/database';
+import { Plan, PlanCode, PlanFeatureFlags, PlanFeatureKey, Subscription } from '@/types/database';
+import { getDefaultPlanFeatureFlags, PLAN_FEATURE_META } from '@/utils/planFeatures';
 import { formatDateIN, formatDateTimeIN, formatINR } from '@/utils/formatters';
 import { toast } from 'sonner';
 
@@ -180,12 +182,24 @@ function PlanEditorCard({
   plan: Plan;
   onSave: (planCode: PlanCode, patch: Partial<Plan>) => Promise<{ ok: boolean; error?: string }>;
 }) {
+  const resolveFeatures = (p: Plan): PlanFeatureFlags => ({
+    ...getDefaultPlanFeatureFlags(p.code),
+    ...(p.features ?? {}),
+  });
+
   const [draft, setDraft] = useState<Plan>(plan);
+  const [featureDraft, setFeatureDraft] = useState<PlanFeatureFlags>(() => resolveFeatures(plan));
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setDraft(plan);
+    setFeatureDraft(resolveFeatures(plan));
   }, [plan]);
+
+  const originalFeatures = resolveFeatures(plan);
+  const featuresDirty = (Object.keys(originalFeatures) as PlanFeatureKey[]).some(
+    (k) => featureDraft[k] !== originalFeatures[k]
+  );
 
   const isDirty =
     draft.name !== plan.name ||
@@ -197,7 +211,8 @@ function PlanEditorCard({
     draft.max_customers !== plan.max_customers ||
     draft.max_monthly_orders !== plan.max_monthly_orders ||
     draft.max_staff_seats !== plan.max_staff_seats ||
-    draft.is_active !== plan.is_active;
+    draft.is_active !== plan.is_active ||
+    featuresDirty;
 
   const annualSavings = draft.monthly_price * 12 - draft.yearly_price;
 
@@ -232,6 +247,7 @@ function PlanEditorCard({
         max_monthly_orders: Number(draft.max_monthly_orders),
         max_staff_seats: Number(draft.max_staff_seats),
         is_active: draft.is_active,
+        features: featureDraft,
       });
       if (res.ok) {
         toast.success(
@@ -361,6 +377,33 @@ function PlanEditorCard({
         </div>
       </div>
 
+      <div className="pt-2 border-t border-[#F1F5F9] space-y-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+          Configurable Module Entitlements
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {PLAN_FEATURE_META.map((feat) => (
+            <label
+              key={feat.key}
+              className="flex items-start gap-2 p-2 rounded-lg border border-[#E2E8F0] hover:bg-[#F8FAFC] cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                checked={featureDraft[feat.key]}
+                onChange={(e) =>
+                  setFeatureDraft({ ...featureDraft, [feat.key]: e.target.checked })
+                }
+                className="mt-0.5 h-4 w-4 rounded accent-[#15803D]"
+              />
+              <span className="leading-tight">
+                <span className="block font-medium text-[#0F172A]">{feat.label}</span>
+                <span className="block text-[10px] text-[#64748B]">{feat.description}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </div>
+
       {plan.code !== 'trial' && (
         <p className="text-[11px] text-[#64748B]">
           Annual savings preview:{' '}
@@ -376,7 +419,10 @@ function PlanEditorCard({
           size="sm"
           variant="outline"
           disabled={!isDirty || saving}
-          onClick={() => setDraft(plan)}
+          onClick={() => {
+            setDraft(plan);
+            setFeatureDraft(resolveFeatures(plan));
+          }}
         >
           <RotateCcw className="w-3.5 h-3.5" /> Reset
         </Button>
@@ -415,6 +461,9 @@ export function PlatformPlansPage() {
 
 export function PlatformAuditPage() {
   const { auditLogs } = useAppStore();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+  const visibleLogs = paginateSlice(auditLogs, page, pageSize);
 
   return (
     <div className="space-y-5">
@@ -424,7 +473,7 @@ export function PlatformAuditPage() {
       </div>
       {/* Mobile Audit Cards */}
       <div className="md:hidden space-y-2.5">
-        {auditLogs.map((a) => (
+        {visibleLogs.map((a) => (
           <MobileDataCard
             key={a.id}
             title={a.action}
@@ -432,6 +481,15 @@ export function PlatformAuditPage() {
             fields={[{ label: 'Entity', value: a.entity_type }]}
           />
         ))}
+        <Card className="overflow-hidden">
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={auditLogs.length}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
+        </Card>
       </div>
 
       {/* Desktop Table */}
@@ -441,7 +499,7 @@ export function PlatformAuditPage() {
             <tr><th className="px-4 py-3">Timestamp</th><th className="px-4 py-3">Actor</th><th className="px-4 py-3">Action</th><th className="px-4 py-3">Entity</th></tr>
           </thead>
           <tbody className="divide-y divide-[#E2E8F0]">
-            {auditLogs.map((a) => (
+            {visibleLogs.map((a) => (
               <tr key={a.id}>
                 <td className="px-4 py-2.5">{formatDateTimeIN(a.created_at)}</td>
                 <td className="px-4 py-2.5 font-medium">{a.actor_name}</td>
@@ -451,6 +509,13 @@ export function PlatformAuditPage() {
             ))}
           </tbody>
         </table>
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          totalItems={auditLogs.length}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </Card>
     </div>
   );

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { FileDown, Plus, RotateCcw } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { Payment } from '@/types/database';
@@ -22,6 +23,9 @@ export function PaymentsPage() {
   const [remarks, setRemarks] = useState('');
 
   const tPayments = useMemo(() => payments.filter((p) => p.tenant_id === tenantId), [payments, tenantId]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+  const pagedPayments = useMemo(() => paginateSlice(tPayments, page, pageSize), [tPayments, page, pageSize]);
 
   const handleRecord = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,7 +63,7 @@ export function PaymentsPage() {
 
       {/* Mobile Data Cards */}
       <div className="md:hidden space-y-3">
-        {tPayments.slice(0, 40).map((p) => {
+        {pagedPayments.map((p) => {
           const cust = customers.find((c) => c.id === p.customer_id)!;
           return (
             <MobileDataCard
@@ -113,7 +117,7 @@ export function PaymentsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E2E8F0]">
-              {tPayments.slice(0, 40).map((p) => {
+              {pagedPayments.map((p) => {
                 const cust = customers.find((c) => c.id === p.customer_id)!;
                 return (
                   <tr key={p.id} className="hover:bg-[#F8FAFC]">
@@ -146,6 +150,13 @@ export function PaymentsPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          totalItems={tPayments.length}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </Card>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Record Customer Payment">

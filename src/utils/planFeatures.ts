@@ -1,22 +1,98 @@
-import { PlanCode } from '@/types/database';
+import { Plan, PlanCode, PlanFeatureFlags, PlanFeatureKey } from '@/types/database';
 
 export interface PlanFeatureAccess {
-  /** Site-wise dynamic pricing matrix (separate rates per delivery site). Disabled on trial & starter. */
-  siteWisePricing: boolean;
-  /** Full Inventory & Stock Control module (/app/inventory). Disabled on trial & starter. */
+  /** Procurement & Stock module (Purchases, Vendors, Inventory). Disabled on trial & starter by default. */
+  procurementStock: boolean;
+  /** Full Inventory & Stock Control module (/app/inventory). Disabled on trial & starter by default. */
   inventoryControl: boolean;
+  /** Site-wise dynamic pricing matrix (separate rates per delivery site). Disabled on trial & starter by default. */
+  siteWisePricing: boolean;
+  /** Tally XML Accounting Export (/app/tally). Disabled on trial & starter by default. */
+  tallyExport: boolean;
+  /** Advanced Analytics dashboard (/app/analytics). Enabled on growth & business by default. */
+  advancedAnalytics: boolean;
+  /** Tenant Audit Logs (/app/audit-logs). Enabled on growth & business by default. */
+  auditLogs: boolean;
+}
+
+export const PLAN_FEATURE_META: Array<{
+  key: PlanFeatureKey;
+  label: string;
+  description: string;
+}> = [
+  {
+    key: 'procurement_stock',
+    label: 'Procurement & Stock',
+    description: 'Purchases, Vendors, GRN & Vendor Ledger',
+  },
+  {
+    key: 'inventory_control',
+    label: 'Inventory & Stock Control',
+    description: 'Stock levels, adjustments & movement ledger',
+  },
+  {
+    key: 'site_wise_pricing',
+    label: 'Site-wise Dynamic Pricing',
+    description: 'Different product rates per customer delivery site',
+  },
+  {
+    key: 'tally_export',
+    label: 'Tally XML Export',
+    description: 'Export Sales, Receipt & Note vouchers to TallyPrime',
+  },
+  {
+    key: 'advanced_analytics',
+    label: 'Advanced Analytics',
+    description: 'Revenue trends, DSO, customer concentration & cohorts',
+  },
+  {
+    key: 'audit_logs',
+    label: 'Audit Logs',
+    description: 'Searchable, filterable security & action audit trail',
+  },
+];
+
+export function getDefaultPlanFeatureFlags(planCode?: PlanCode | null): PlanFeatureFlags {
+  const isAdvanced = planCode === 'growth' || planCode === 'business';
+  return {
+    procurement_stock: isAdvanced,
+    inventory_control: isAdvanced,
+    site_wise_pricing: isAdvanced,
+    tally_export: isAdvanced,
+    advanced_analytics: isAdvanced,
+    audit_logs: isAdvanced,
+  };
 }
 
 /**
  * Single source of truth for plan-gated features.
- * - 14-Day Free Trial (`trial`) & Starter (`starter`): Customer-wise pricing only, no Inventory & Stock Control.
- * - Growth (`growth`) & Business (`business`): Full Site-wise pricing + Inventory & Stock Control.
+ * Reads dynamic feature overrides configured by Super Admin (`plan.features`),
+ * falling back to plan-code defaults:
+ * - Trial (`trial`) & Starter (`starter`): No Procurement & Stock, no Tally XML Export,
+ *   no Site-wise Pricing, no Advanced Analytics, no Audit Logs.
+ * - Growth (`growth`) & Business (`business`): All enabled by default.
  */
-export function getPlanFeatures(planCode?: PlanCode | null): PlanFeatureAccess {
-  const isAdvanced = planCode === 'growth' || planCode === 'business';
+export function getPlanFeatures(
+  planCode?: PlanCode | null,
+  plan?: Pick<Plan, 'features'> | null
+): PlanFeatureAccess {
+  const defaults = getDefaultPlanFeatureFlags(planCode);
+  const overrides = plan?.features;
+  const resolved: PlanFeatureFlags = {
+    procurement_stock: overrides?.procurement_stock ?? defaults.procurement_stock,
+    inventory_control: overrides?.inventory_control ?? defaults.inventory_control,
+    site_wise_pricing: overrides?.site_wise_pricing ?? defaults.site_wise_pricing,
+    tally_export: overrides?.tally_export ?? defaults.tally_export,
+    advanced_analytics: overrides?.advanced_analytics ?? defaults.advanced_analytics,
+    audit_logs: overrides?.audit_logs ?? defaults.audit_logs,
+  };
+
   return {
-    siteWisePricing: isAdvanced,
-    inventoryControl: isAdvanced,
+    procurementStock: resolved.procurement_stock,
+    inventoryControl: resolved.inventory_control,
+    siteWisePricing: resolved.site_wise_pricing,
+    tallyExport: resolved.tally_export,
+    advancedAnalytics: resolved.advanced_analytics,
+    auditLogs: resolved.audit_logs,
   };
 }
-

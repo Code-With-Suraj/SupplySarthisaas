@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FileDown, Plus, Receipt, Trash2 } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { Invoice } from '@/types/database';
@@ -42,6 +43,8 @@ export function InvoicesPage() {
   const [siteId, setSiteId] = useState('');
   const [monthFilter, setMonthFilter] = useState(new Date().toISOString().slice(0, 7));
   const [selectedDelIds, setSelectedDelIds] = useState<string[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
 
   const tInvoices = useMemo(() => invoices.filter((i) => i.tenant_id === tenantId), [invoices, tenantId]);
   const custSites = sites.filter((s) => s.tenant_id === tenantId && s.customer_id === custId);
@@ -95,7 +98,7 @@ export function InvoicesPage() {
 
       {/* Mobile Invoice Cards */}
       <div className="md:hidden space-y-3">
-        {tInvoices.slice(0, 50).map((inv) => {
+        {paginateSlice(tInvoices, page, pageSize).map((inv) => {
           const cust = customers.find((c) => c.id === inv.customer_id)!;
           const gstTotal = inv.cgst_amount + inv.sgst_amount + inv.igst_amount;
           return (
@@ -158,7 +161,7 @@ export function InvoicesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E2E8F0]">
-              {tInvoices.slice(0, 50).map((inv) => {
+              {paginateSlice(tInvoices, page, pageSize).map((inv) => {
                 const cust = customers.find((c) => c.id === inv.customer_id)!;
                 const gstTotal = inv.cgst_amount + inv.sgst_amount + inv.igst_amount;
                 return (
@@ -206,6 +209,13 @@ export function InvoicesPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          totalItems={tInvoices.length}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </Card>
 
       <Modal open={genOpen} onClose={() => setGenOpen(false)} title="Generate GST Invoice" maxWidth="max-w-2xl">

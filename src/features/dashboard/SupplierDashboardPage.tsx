@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -33,12 +34,22 @@ import {
 import { Card, CardHeader, StatCard, Badge, Button } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
 import { computeAgeingBuckets } from '@/services/businessRules';
+import { fetchDashboardSummaryRPC } from '@/services/dashboardService';
 import { formatDateIN, formatINR } from '@/utils/formatters';
 
 export function SupplierDashboardPage() {
   const [range, setRange] = useState<'today' | '7d' | '30d'>('30d');
-  const { session, orders, deliveries, invoices, payments, customers, issues, subscriptions } = useAppStore();
+  const { session, dataSource, orders, deliveries, invoices, payments, customers, issues, subscriptions } = useAppStore();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
+  const days = range === 'today' ? 1 : range === '7d' ? 7 : 30;
+
+  // SQL aggregation RPC (avoids processing raw transaction arrays when connected to Supabase)
+  const { data: sqlSummary } = useQuery({
+    queryKey: ['dashboard-summary', tenantId, days],
+    queryFn: () => fetchDashboardSummaryRPC(tenantId, days),
+    enabled: dataSource === 'supabase' && Boolean(tenantId),
+    staleTime: 60 * 1000, // 1 minute fresh
+  });
 
   const tOrders = useMemo(() => orders.filter((o) => o.tenant_id === tenantId), [orders, tenantId]);
   const tDeliveries = useMemo(() => deliveries.filter((d) => d.tenant_id === tenantId), [deliveries, tenantId]);
@@ -49,23 +60,42 @@ export function SupplierDashboardPage() {
   const sub = subscriptions.find((s) => s.tenant_id === tenantId);
 
   const today = new Date().toISOString().slice(0, 10);
-  const todaysOrders = tOrders.filter((o) => o.order_date === today).length;
-  const pendingOrders = tOrders.filter((o) => o.status === 'pending').length;
-  const acceptedOrders = tOrders.filter((o) => o.status === 'accepted').length;
-  const pendingDeliveries = tOrders.filter((o) => ['accepted', 'processing', 'partially_delivered'].includes(o.status)).length;
-  const todaysDeliveredVal = tDeliveries
-    .filter((d) => d.delivery_date === today)
-    .reduce((s, d) => s + d.items.reduce((a, it) => a + it.delivered_qty * it.billing_rate, 0), 0);
-  const todaysInvoiced = tInvoices.filter((i) => i.invoice_date === today).reduce((s, i) => s + i.grand_total, 0);
-  const monthlyInvoiced = tInvoices.reduce((s, i) => s + i.grand_total, 0);
-  const totalOutstanding = tInvoices.reduce((s, i) => s + i.outstanding_amount, 0);
+  const todaysOrders = sqlSummary ? sqlSummary.todaysOrders : tOrders.filter((o) => o.order_date === today).length;
+  const pendingOrders = sqlSummary ? sqlSummary.pendingOrders : tOrders.filter((o) => o.status === 'pending').length;
+  const acceptedOrders = sqlSummary ? sqlSummary.acceptedOrders : tOrders.filter((o) => o.status === 'accepted').length;
+  const pendingDeliveries = sqlSummary
+    ? sqlSummary.pendingDeliveries
+    : tOrders.filter((o) => ['accepted', 'processing', 'partially_delivered'].includes(o.status)).length;
+  const todaysDeliveredVal = sqlSummary
+    ? sqlSummary.todaysDeliveredValue
+    : tDeliveries
+        .filter((d) => d.delivery_date === today)
+        .reduce((s, d) => s + d.items.reduce((a, it) => a + it.delivered_qty * it.billing_rate, 0), 0);
+  const todaysInvoiced = sqlSummary
+    ? sqlSummary.todaysInvoiced
+    : tInvoices.filter((i) => i.invoice_date === today).reduce((s, i) => s + i.grand_total, 0);
+  const monthlyInvoiced = sqlSummary ? sqlSummary.monthlyInvoiced : tInvoices.reduce((s, i) => s + i.grand_total, 0);
+  const totalOutstanding = sqlSummary
+    ? sqlSummary.totalOutstanding
+    : tInvoices.reduce((s, i) => s + i.outstanding_amount, 0);
   const ageing = computeAgeingBuckets(tInvoices);
-  const overdueAmount = ageing.days1to30 + ageing.days31to60 + ageing.days61to90 + ageing.above90;
-  const todaysCollections = tPayments.filter((p) => p.payment_date === today).reduce((s, p) => s + p.amount, 0);
-  const openComplaints = tIssues.filter((i) => ['open', 'under_review', 'information_required'].includes(i.status)).length;
+  const overdueAmount = sqlSummary
+    ? sqlSummary.overdueAmount
+    : ageing.days1to30 + ageing.days31to60 + ageing.days61to90 + ageing.above90;
+  const todaysCollections = sqlSummary
+    ? sqlSummary.todaysCollections
+    : tPayments.filter((p) => p.payment_date === today).reduce((s, p) => s + p.amount, 0);
+  const openComplaints = sqlSummary
+    ? sqlSummary.openComplaints
+    : tIssues.filter((i) => ['open', 'under_review', 'information_required'].includes(i.status)).length;
+  const activeCustomerCount = sqlSummary
+    ? sqlSummary.activeCustomers
+    : tCustomers.filter((c) => c.status === 'active').length;
+  const totalCustomerCount = sqlSummary ? sqlSummary.totalCustomers : tCustomers.length;
 
-  // Trend chart data from actual invoices/orders
+  // Trend chart data (SQL aggregated when available, fallback for demo mode)
   const salesTrend = useMemo(() => {
+    if (sqlSummary) return sqlSummary.salesTrend;
     const map = new Map<string, { date: string; sales: number; collections: number }>();
     tInvoices.forEach((inv) => {
       const cur = map.get(inv.invoice_date) ?? { date: inv.invoice_date, sales: 0, collections: 0 };
@@ -80,23 +110,38 @@ export function SupplierDashboardPage() {
     return Array.from(map.values())
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(range === 'today' ? -1 : range === '7d' ? -7 : -14);
-  }, [tInvoices, tPayments, range]);
+  }, [sqlSummary, tInvoices, tPayments, range]);
 
   const topProducts = useMemo(() => {
+    if (sqlSummary) return sqlSummary.topProducts;
     const map = new Map<string, number>();
     tOrders.forEach((o) => o.items.forEach((it) => map.set(it.product_name_snapshot, (map.get(it.product_name_snapshot) ?? 0) + it.line_total)));
     return Array.from(map.entries())
       .map(([name, value]) => ({ name: name.slice(0, 14), value: Math.round(value) }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 5);
-  }, [tOrders]);
+  }, [sqlSummary, tOrders]);
 
-  const orderDist = [
-    { name: 'Pending', value: pendingOrders, color: '#D97706' },
-    { name: 'Accepted', value: acceptedOrders, color: '#2563EB' },
-    { name: 'Delivered', value: tOrders.filter((o) => o.status === 'delivered').length, color: '#16A34A' },
-    { name: 'Partial', value: tOrders.filter((o) => o.status === 'partially_delivered').length, color: '#0EA5E9' },
-  ];
+  const orderDist = sqlSummary
+    ? sqlSummary.orderDist
+    : [
+        { name: 'Pending', value: pendingOrders, color: '#D97706' },
+        { name: 'Accepted', value: acceptedOrders, color: '#2563EB' },
+        { name: 'Delivered', value: tOrders.filter((o) => o.status === 'delivered').length, color: '#16A34A' },
+        { name: 'Partial', value: tOrders.filter((o) => o.status === 'partially_delivered').length, color: '#0EA5E9' },
+      ];
+
+  const recentOrdersDisplay = sqlSummary
+    ? sqlSummary.recentOrders
+    : tOrders.slice(0, 6).map((o) => ({
+        id: o.id,
+        order_number: o.order_number,
+        order_date: o.order_date,
+        total_amount: o.total_amount,
+        status: o.status,
+        customer_name: tCustomers.find((x) => x.id === o.customer_id)?.business_name ?? null,
+        item_count: o.items.length,
+      }));
 
   return (
     <div className="space-y-6">
@@ -141,7 +186,7 @@ export function SupplierDashboardPage() {
         <StatCard label="Today's Delivered" value={formatINR(todaysDeliveredVal)} icon={<Truck className="w-4 h-4" />} />
         <StatCard label="Today's Invoiced" value={formatINR(todaysInvoiced)} icon={<Receipt className="w-4 h-4" />} />
         <StatCard label="Monthly Invoiced" value={formatINR(monthlyInvoiced)} tone="success" icon={<IndianRupee className="w-4 h-4" />} />
-        <StatCard label="Active Customers" value={`${tCustomers.filter((c) => c.status === 'active').length} / ${tCustomers.length}`} icon={<Users className="w-4 h-4" />} />
+        <StatCard label="Active Customers" value={`${activeCustomerCount} / ${totalCustomerCount}`} icon={<Users className="w-4 h-4" />} />
         <StatCard label="Total Outstanding" value={formatINR(totalOutstanding)} tone="warning" icon={<CreditCard className="w-4 h-4" />} />
         <StatCard label="Overdue Amount" value={formatINR(overdueAmount)} tone="danger" icon={<AlertTriangle className="w-4 h-4" />} />
         <StatCard label="Today's Collections" value={formatINR(todaysCollections)} tone="success" icon={<Wallet className="w-4 h-4" />} />
@@ -237,13 +282,12 @@ export function SupplierDashboardPage() {
             action={<Link to="/app/orders" className="text-xs font-medium text-[#15803D] inline-flex items-center gap-1">View all <ArrowUpRight className="w-3.5 h-3.5" /></Link>}
           />
           <div className="divide-y divide-[#E2E8F0]">
-            {tOrders.slice(0, 6).map((o) => {
-              const c = tCustomers.find((x) => x.id === o.customer_id);
+            {recentOrdersDisplay.map((o) => {
               return (
                 <div key={o.id} className="px-5 py-3 flex items-center justify-between text-xs">
                   <div>
-                    <p className="font-semibold text-[#0F172A]">{o.order_number} • {c?.business_name}</p>
-                    <p className="text-[#64748B]">{formatDateIN(o.order_date)} • {o.items.length} items</p>
+                    <p className="font-semibold text-[#0F172A]">{o.order_number} • {o.customer_name}</p>
+                    <p className="text-[#64748B]">{formatDateIN(o.order_date)} • {o.item_count} items</p>
                   </div>
                   <div className="text-right">
                     <p className="font-semibold tabular-nums">{formatINR(o.total_amount)}</p>

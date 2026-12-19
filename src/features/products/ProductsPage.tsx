@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import ExcelJS from 'exceljs';
 import { Download, Grid, List, Package, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { useAppStore } from '@/services/engine';
 import { sbUploadProductImage } from '@/services/supabaseSync';
 import { Product, UnitCode } from '@/types/database';
@@ -192,6 +193,10 @@ export function ProductsPage() {
         `${p.name} ${p.product_code} ${p.sku}`.toLowerCase().includes(search.toLowerCase())
       );
   }, [products, tenantId, showArchived, catFilter, search]);
+
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+  const pagedProducts = useMemo(() => paginateSlice(filtered, page, pageSize), [filtered, page, pageSize]);
 
   const openNew = () => {
     setEditing(null);
@@ -427,7 +432,7 @@ export function ProductsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
-                {filtered.map((p) => (
+                {pagedProducts.map((p) => (
                   <tr key={p.id} className="hover:bg-[#F8FAFC]">
                     <td className="px-4 py-3 font-mono text-[11px]">{p.product_code}</td>
                     <td className="px-4 py-3 font-medium text-[#0F172A]">
@@ -476,10 +481,17 @@ export function ProductsPage() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={filtered.length}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
         </Card>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {filtered.map((p) => (
+          {pagedProducts.map((p) => (
             <Card key={p.id} className="overflow-hidden flex flex-col justify-between">
               <div>
                 <div className="relative h-36 w-full bg-[#F1F5F9] flex items-center justify-center overflow-hidden">

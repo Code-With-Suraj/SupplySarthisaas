@@ -111,6 +111,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'ANALYTICS',
     items: [
       { to: '/app/reports', label: 'Reports', icon: BarChart3, desc: 'Sales, GST & ageing reports' },
+      { to: '/app/analytics', label: 'Advanced Analytics', icon: BarChart3, desc: 'Revenue, DSO & cohort insights' },
       { to: '/app/tally', label: 'Tally XML Export', icon: FileSpreadsheet, desc: 'Export vouchers to Tally' },
     ],
   },
@@ -118,6 +119,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'ADMINISTRATION',
     items: [
       { to: '/app/staff', label: 'Staff Management', icon: ShieldCheck, perm: 'manage_staff', desc: 'Roles & team access' },
+      { to: '/app/audit-logs', label: 'Audit Logs', icon: ShieldCheck, desc: 'Immutable activity & security trail' },
       { to: '/app/subscription', label: 'Subscription', icon: CreditCard, perm: 'manage_subscription', desc: 'Plan, limits & billing' },
       { to: '/app/settings', label: 'Business Settings', icon: Settings, perm: 'manage_settings', desc: 'Company, GST & bank info' },
       { to: '/support', label: 'Help & Support', icon: LifeBuoy, desc: 'Contact platform support' },
@@ -133,10 +135,11 @@ export function SupplierLayout() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const { session, tenants, subscriptions, notifications, dataSource, syncStatus, logout, switchPortal, hasPermission } = useAppStore();
+  const { session, tenants, plans, subscriptions, notifications, dataSource, syncStatus, logout, switchPortal, hasPermission } = useAppStore();
   const activeTenant = tenants.find((t) => t.id === session?.activeTenantId) ?? tenants[0];
   const activeSub = subscriptions.find((s) => s.tenant_id === activeTenant?.id);
-  const planFeatures = getPlanFeatures(activeSub?.plan_code);
+  const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan);
   const unreadCount = notifications.filter((n) => n.tenant_id === activeTenant?.id && !n.is_read).length;
 
   useSupabaseRealtime({
@@ -155,20 +158,30 @@ export function SupplierLayout() {
     navigate('/login');
   };
 
+  const isNavItemVisible = (item: NavItem) => {
+    if (item.perm && !hasPermission(item.perm)) return false;
+    if (item.to === '/app/purchases' && !planFeatures.procurementStock) return false;
+    if (item.to === '/app/inventory' && (!planFeatures.procurementStock || !planFeatures.inventoryControl)) return false;
+    if (item.to === '/app/tally' && !planFeatures.tallyExport) return false;
+    if (item.to === '/app/analytics' && !planFeatures.advancedAnalytics) return false;
+    if (item.to === '/app/audit-logs' && !planFeatures.auditLogs) return false;
+    return true;
+  };
+
   const moreMenuGroups = useMemo<MoreMenuGroup[]>(() => {
     return NAV_GROUPS.map((group) => ({
       label: group.label,
       items: group.items
-        .filter((it) => !it.perm || hasPermission(it.perm))
+        .filter((it) => isNavItemVisible(it))
         .map((it) => ({
           to: it.to,
           label: it.label,
           description: it.desc,
           icon: it.icon,
-          badge: it.to === '/app/inventory' && !planFeatures.inventoryControl ? 'PRO' : undefined,
         })),
     })).filter((g) => g.items.length > 0);
-  }, [hasPermission, planFeatures.inventoryControl]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasPermission, planFeatures.procurementStock, planFeatures.inventoryControl, planFeatures.tallyExport, planFeatures.advancedAnalytics, planFeatures.auditLogs]);
 
   const quickActions = useMemo<QuickActionItem[]>(
     () => [
@@ -176,12 +189,14 @@ export function SupplierLayout() {
       { label: 'Deliveries', description: 'Record dispatch & qty', icon: Truck, to: '/app/deliveries' },
       { label: 'Receive Payment', description: 'Record collection', icon: Wallet, to: '/app/payments' },
       { label: 'New Invoice', description: 'Daily / monthly GST', icon: Receipt, to: '/app/invoices' },
-      { label: 'Purchases', description: 'POs & vendor bills', icon: ShoppingBag, to: '/app/purchases' },
+      ...(planFeatures.procurementStock
+        ? [{ label: 'Purchases', description: 'POs & vendor bills', icon: ShoppingBag, to: '/app/purchases' }]
+        : []),
       { label: 'Add Customer', description: 'Manage buyer accounts', icon: Users, to: '/app/customers' },
       { label: 'Add Product', description: 'Catalogue & pricing', icon: Package, to: '/app/products' },
       { label: 'Demand Sheet', description: 'Procurement totals', icon: BarChart3, to: '/app/demand' },
     ],
-    []
+    [planFeatures.procurementStock]
   );
 
   const sidebarContent = (
@@ -204,7 +219,7 @@ export function SupplierLayout() {
 
       <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
         {NAV_GROUPS.map((group) => {
-          const visibleItems = group.items.filter((it) => !it.perm || hasPermission(it.perm));
+          const visibleItems = group.items.filter((it) => isNavItemVisible(it));
           if (!visibleItems.length) return null;
           return (
             <div key={group.label}>

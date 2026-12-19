@@ -60,6 +60,8 @@ import { NotesPage } from '@/features/notes/NotesPage';
 import { ComplaintsPage } from '@/features/complaints/ComplaintsPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { ReportsPage } from '@/features/reports/ReportsPage';
+import { AdvancedAnalyticsPage } from '@/features/analytics/AdvancedAnalyticsPage';
+import { TenantAuditLogsPage } from '@/features/audit/TenantAuditLogsPage';
 import { TallyExportPage } from '@/features/tally/TallyExportPage';
 import { StaffPage } from '@/features/settings/StaffPage';
 import { SubscriptionPage } from '@/features/settings/SubscriptionPage';
@@ -82,7 +84,16 @@ import {
   PlatformTenantsPage,
 } from '@/platform/PlatformAdminPages';
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60 * 1000, // 5 minutes default for master/dashboard queries
+      gcTime: 30 * 60 * 1000, // 30 minutes garbage collection
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
 
 function ProtectedRoute({
   allowedPortal,
@@ -207,7 +218,9 @@ export function App() {
             <Route path="complaints" element={<ComplaintsPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="reports" element={<ReportsPage />} />
+            <Route path="analytics" element={<AdvancedAnalyticsPage />} />
             <Route path="tally" element={<TallyExportPage />} />
+            <Route path="audit-logs" element={<TenantAuditLogsPage />} />
             <Route path="staff" element={<StaffPage />} />
             <Route path="subscription" element={<SubscriptionPage />} />
             <Route path="settings" element={<BusinessSettingsPage />} />

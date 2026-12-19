@@ -87,6 +87,15 @@ export function BusinessSettingsPage() {
     upi_id: settings?.upi_id ?? '',
     invoice_footer: settings?.invoice_footer ?? '',
     terms_and_conditions: settings?.terms_and_conditions ?? '',
+    registrations: {
+      fssai_no: settings?.registrations?.fssai_no ?? '',
+      udyam_no: settings?.registrations?.udyam_no ?? '',
+      cin_no: settings?.registrations?.cin_no ?? '',
+      trade_license_no: settings?.registrations?.trade_license_no ?? '',
+      drug_license_no: settings?.registrations?.drug_license_no ?? '',
+      iec_code: settings?.registrations?.iec_code ?? '',
+      website: settings?.registrations?.website ?? '',
+    },
   });
 
   useEffect(() => {
@@ -128,6 +137,15 @@ export function BusinessSettingsPage() {
       upi_id: settings.upi_id,
       invoice_footer: settings.invoice_footer,
       terms_and_conditions: settings.terms_and_conditions,
+      registrations: {
+        fssai_no: settings.registrations?.fssai_no ?? '',
+        udyam_no: settings.registrations?.udyam_no ?? '',
+        cin_no: settings.registrations?.cin_no ?? '',
+        trade_license_no: settings.registrations?.trade_license_no ?? '',
+        drug_license_no: settings.registrations?.drug_license_no ?? '',
+        iec_code: settings.registrations?.iec_code ?? '',
+        website: settings.registrations?.website ?? '',
+      },
     });
   }, [settings]);
 
@@ -208,6 +226,15 @@ const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
     });
     updateBusinessSettings(tenantId, {
       ...settingsForm,
+      registrations: {
+        fssai_no: settingsForm.registrations.fssai_no.trim() || undefined,
+        udyam_no: settingsForm.registrations.udyam_no.trim().toUpperCase() || undefined,
+        cin_no: settingsForm.registrations.cin_no.trim().toUpperCase() || undefined,
+        trade_license_no: settingsForm.registrations.trade_license_no.trim() || undefined,
+        drug_license_no: settingsForm.registrations.drug_license_no.trim() || undefined,
+        iec_code: settingsForm.registrations.iec_code.trim().toUpperCase() || undefined,
+        website: settingsForm.registrations.website.trim() || undefined,
+      },
       starting_doc_number: Math.max(1, Number(settingsForm.starting_doc_number) || 1),
       default_credit_period_days: Math.max(0, Number(settingsForm.default_credit_period_days) || 0),
     });
@@ -219,9 +246,21 @@ const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
       <div>
         <h1 className="text-xl font-bold text-[#0F172A]">Business Settings</h1>
         <p className="text-xs text-[#64748B]">
-          {tenant.name} • {tenant.gst_registered && tenant.gstin ? `GSTIN: ${tenant.gstin}` : 'Unregistered'} •{' '}
-          {tenant.city}, {tenant.state} ({tenant.state_code})
+          {tenant.name} •{' '}
+          {tenant.gst_registered
+            ? tenant.gstin
+              ? `GSTIN: ${tenant.gstin}`
+              : 'GST Registered (GSTIN Pending)'
+            : 'Unregistered'}{' '}
+          • {tenant.city}, {tenant.state} ({tenant.state_code})
         </p>
+        {tenant.gst_registered && !tenant.gstin && (
+          <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Your business is marked as <strong>GST Registered</strong>, but your <strong>GSTIN</strong> and{' '}
+            <strong>PAN</strong> are not saved yet. Enter them below and click <strong>Save All Settings</strong> so
+            they print on your Tax Invoices, Challans, Notes, and Ledgers.
+          </div>
+        )}
       </div>
 
       <form onSubmit={handleSave} className="space-y-5">
@@ -512,6 +551,112 @@ const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
                 value={settingsForm.terms_and_conditions}
                 onChange={(e) => setSettingsForm({ ...settingsForm, terms_and_conditions: e.target.value })}
                 placeholder="Subject to local jurisdiction."
+              />
+            </div>
+          </div>
+        </Card>
+
+        {/* Optional Extra Business Registrations (Smartly Printed Only If Filled) */}
+        <Card className="p-5 space-y-4">
+          <div>
+            <h3 className="text-sm font-semibold text-[#0F172A]">
+              Additional Registrations &amp; Licenses (Optional)
+            </h3>
+            <p className="text-[11px] text-[#64748B]">
+              Only the fields you fill in will automatically print on your Invoices, Challans, Credit/Debit Notes,
+              Payment Receipts, and Customer Ledger Statements.
+            </p>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div>
+              <Label>FSSAI License No.</Label>
+              <Input
+                value={settingsForm.registrations.fssai_no}
+                onChange={(e) =>
+                  setSettingsForm({
+                    ...settingsForm,
+                    registrations: { ...settingsForm.registrations, fssai_no: e.target.value },
+                  })
+                }
+                placeholder="e.g. 1272XXXXXXXXXX"
+              />
+            </div>
+            <div>
+              <Label>Udyam / MSME No.</Label>
+              <Input
+                value={settingsForm.registrations.udyam_no}
+                onChange={(e) =>
+                  setSettingsForm({
+                    ...settingsForm,
+                    registrations: { ...settingsForm.registrations, udyam_no: e.target.value.toUpperCase() },
+                  })
+                }
+                placeholder="e.g. UDYAM-UP-XX-XXXXXXX"
+              />
+            </div>
+            <div>
+              <Label>CIN / LLPIN</Label>
+              <Input
+                value={settingsForm.registrations.cin_no}
+                onChange={(e) =>
+                  setSettingsForm({
+                    ...settingsForm,
+                    registrations: { ...settingsForm.registrations, cin_no: e.target.value.toUpperCase() },
+                  })
+                }
+                placeholder="Optional"
+              />
+            </div>
+            <div>
+              <Label>Shop / Trade License No.</Label>
+              <Input
+                value={settingsForm.registrations.trade_license_no}
+                onChange={(e) =>
+                  setSettingsForm({
+                    ...settingsForm,
+                    registrations: { ...settingsForm.registrations, trade_license_no: e.target.value },
+                  })
+                }
+                placeholder="Optional"
+              />
+            </div>
+            <div>
+              <Label>Drug License No.</Label>
+              <Input
+                value={settingsForm.registrations.drug_license_no}
+                onChange={(e) =>
+                  setSettingsForm({
+                    ...settingsForm,
+                    registrations: { ...settingsForm.registrations, drug_license_no: e.target.value },
+                  })
+                }
+                placeholder="Optional"
+              />
+            </div>
+            <div>
+              <Label>IEC (Import-Export Code)</Label>
+              <Input
+                value={settingsForm.registrations.iec_code}
+                onChange={(e) =>
+                  setSettingsForm({
+                    ...settingsForm,
+                    registrations: { ...settingsForm.registrations, iec_code: e.target.value.toUpperCase() },
+                  })
+                }
+                placeholder="Optional"
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <Label>Website</Label>
+              <Input
+                value={settingsForm.registrations.website}
+                onChange={(e) =>
+                  setSettingsForm({
+                    ...settingsForm,
+                    registrations: { ...settingsForm.registrations, website: e.target.value },
+                  })
+                }
+                placeholder="e.g. https://yourbusiness.in"
               />
             </div>
           </div>

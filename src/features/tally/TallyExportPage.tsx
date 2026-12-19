@@ -1,15 +1,20 @@
 import { useMemo, useState } from 'react';
 import { Download, FileCode } from 'lucide-react';
 import { Button, Card, Input, Label } from '@/components/ui/primitives';
+import { PlanUpgradeGate } from '@/components/ui/PlanUpgradeGate';
 import { useAppStore } from '@/services/engine';
 import { generateTallyVouchersXML } from '@/services/documents';
+import { getPlanFeatures } from '@/utils/planFeatures';
 import { toast } from 'sonner';
 
 export function TallyExportPage() {
-  const { session, tenants, businessSettings, invoices, payments, creditNotes, debitNotes, customers, updateBusinessSettings } = useAppStore();
+  const { session, tenants, plans, subscriptions, businessSettings, invoices, payments, creditNotes, debitNotes, customers, updateBusinessSettings } = useAppStore();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const tenant = tenants.find((t) => t.id === tenantId)!;
   const settings = businessSettings.find((b) => b.tenant_id === tenantId)!;
+  const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
+  const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan);
 
   const [config, setConfig] = useState(settings.tally_config);
 
@@ -37,6 +42,16 @@ export function TallyExportPage() {
     URL.revokeObjectURL(url);
     toast.success('Tally XML downloaded');
   };
+
+  if (!planFeatures.tallyExport) {
+    return (
+      <PlanUpgradeGate
+        featureName="Tally XML Export"
+        description="Export balanced Sales, Receipt, Credit Note, and Debit Note vouchers directly into TallyPrime / Tally.ERP 9 on Growth & Business plans."
+        currentPlanCode={activeSub?.plan_code}
+      />
+    );
+  }
 
   return (
     <div className="space-y-5">

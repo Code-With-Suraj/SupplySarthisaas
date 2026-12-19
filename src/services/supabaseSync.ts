@@ -18,6 +18,8 @@ import type {
   Payment,
   Plan,
   PlanCode,
+  PlanFeatureFlags,
+  PlanFeatureKey,
   Product,
   SitePrice,
   Subscription,
@@ -29,6 +31,43 @@ import type {
 function num(v: unknown, fallback = 0): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
+}
+
+const KNOWN_FEATURE_KEYS: PlanFeatureKey[] = [
+  'procurement_stock',
+  'inventory_control',
+  'site_wise_pricing',
+  'tally_export',
+  'advanced_analytics',
+  'audit_logs',
+];
+
+function mapPlanWithFeatures(p: Record<string, unknown>): Plan {
+  const rawFeatures = Array.isArray(p.plan_features) ? p.plan_features : [];
+  const features: Partial<PlanFeatureFlags> = {};
+  for (const row of rawFeatures) {
+    if (row && typeof row === 'object') {
+      const r = row as { feature_key?: string; is_enabled?: boolean };
+      if (r.feature_key && (KNOWN_FEATURE_KEYS as string[]).includes(r.feature_key)) {
+        features[r.feature_key as PlanFeatureKey] = Boolean(r.is_enabled);
+      }
+    }
+  }
+  return {
+    id: String(p.id),
+    code: p.code as PlanCode,
+    name: String(p.name),
+    description: String(p.description ?? ''),
+    monthly_price: num(p.monthly_price),
+    yearly_price: num(p.yearly_price),
+    trial_days: num(p.trial_days, 14),
+    grace_period_days: num(p.grace_period_days, 3),
+    max_customers: num(p.max_customers, 25),
+    max_monthly_orders: num(p.max_monthly_orders, 300),
+    max_staff_seats: num(p.max_staff_seats, 1),
+    is_active: Boolean(p.is_active ?? true),
+    ...(Object.keys(features).length > 0 ? { features } : {}),
+  };
 }
 
 export interface LiveWorkspaceSnapshot {
@@ -90,7 +129,7 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
     supabase.from('tenants').select('*').eq('id', tenantId),
     supabase.from('tenant_members').select('*, profiles!tenant_members_user_id_fkey(full_name, email)').eq('tenant_id', tenantId),
     supabase.from('business_settings').select('*').eq('tenant_id', tenantId),
-    supabase.from('plans').select('*').order('sort_order'),
+    supabase.from('plans').select('*, plan_features(feature_key, is_enabled)').order('sort_order'),
     supabase.from('subscriptions').select('*, plans(code)').eq('tenant_id', tenantId),
     supabase.from('categories').select('*').eq('tenant_id', tenantId).order('sort_order'),
     supabase.from('products').select('*').eq('tenant_id', tenantId).order('created_at', { ascending: false }),
@@ -456,6 +495,7 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
       upi_id: b.upi_id ?? '',
       invoice_footer: b.invoice_footer ?? '',
       terms_and_conditions: b.terms_and_conditions ?? '',
+      registrations: (b.registrations && typeof b.registrations === 'object') ? b.registrations : {},
       order_cutoff_time: String(b.order_cutoff_time ?? '20:00').slice(0, 5),
       working_days: Array.isArray(b.working_days) ? b.working_days : ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
       tally_config: b.tally_config ?? {
@@ -467,20 +507,7 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
         cashLedger: 'Cash',
       },
     })),
-    plans: (plansRes.data ?? []).map((p) => ({
-      id: p.id,
-      code: p.code as PlanCode,
-      name: p.name,
-      description: p.description ?? '',
-      monthly_price: num(p.monthly_price),
-      yearly_price: num(p.yearly_price),
-      trial_days: num(p.trial_days, 14),
-      grace_period_days: num(p.grace_period_days, 3),
-      max_customers: num(p.max_customers, 25),
-      max_monthly_orders: num(p.max_monthly_orders, 300),
-      max_staff_seats: num(p.max_staff_seats, 1),
-      is_active: Boolean(p.is_active),
-    })),
+    plans: (plansRes.data ?? []).map((p) => mapPlanWithFeatures(p as Record<string, unknown>)),
     subscriptions: (subsRes.data ?? []).map((s) => {
       const planObj = s.plans as { code?: PlanCode } | null;
       return {
@@ -1120,7 +1147,7 @@ export async function fetchPlatformWorkspaceFromSupabase(): Promise<Pick<LiveWor
   const [tenantsRes, subsRes, plansRes, custsRes, auditsRes] = await Promise.all([
     supabase.from('tenants').select('*').order('created_at', { ascending: false }),
     supabase.from('subscriptions').select('*, plans(code)'),
-    supabase.from('plans').select('*').order('sort_order'),
+    supabase.from('plans').select('*, plan_features(feature_key, is_enabled)').order('sort_order'),
     supabase.from('supplier_customers').select('id, tenant_id, customer_code, business_name, status, created_at'),
     supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(100),
   ]);
@@ -1159,20 +1186,7 @@ export async function fetchPlatformWorkspaceFromSupabase(): Promise<Pick<LiveWor
         grace_period_ends_at: s.grace_period_ends_at ?? undefined,
       };
     }),
-    plans: (plansRes.data ?? []).map((p) => ({
-      id: p.id,
-      code: p.code as PlanCode,
-      name: p.name,
-      description: p.description ?? '',
-      monthly_price: num(p.monthly_price),
-      yearly_price: num(p.yearly_price),
-      trial_days: num(p.trial_days, 14),
-      grace_period_days: num(p.grace_period_days, 3),
-      max_customers: num(p.max_customers, 25),
-      max_monthly_orders: num(p.max_monthly_orders, 300),
-      max_staff_seats: num(p.max_staff_seats, 1),
-      is_active: Boolean(p.is_active),
-    })),
+    plans: (plansRes.data ?? []).map((p) => mapPlanWithFeatures(p as Record<string, unknown>)),
     customers: (custsRes.data ?? []).map((c) => ({
       id: c.id,
       tenant_id: c.tenant_id,
@@ -1236,22 +1250,12 @@ export async function sbAdminUpdateSubscription(
 
 export async function sbFetchPublicPlans(): Promise<Plan[] | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase.from('plans').select('*').order('sort_order');
+  const { data, error } = await supabase
+    .from('plans')
+    .select('*, plan_features(feature_key, is_enabled)')
+    .order('sort_order');
   if (error || !data || !data.length) return null;
-  return data.map((p) => ({
-    id: String(p.id),
-    code: p.code as PlanCode,
-    name: String(p.name),
-    description: String(p.description ?? ''),
-    monthly_price: Number(p.monthly_price ?? 0),
-    yearly_price: Number(p.yearly_price ?? 0),
-    trial_days: Number(p.trial_days ?? 14),
-    grace_period_days: Number(p.grace_period_days ?? 3),
-    max_customers: Number(p.max_customers ?? 25),
-    max_monthly_orders: Number(p.max_monthly_orders ?? 300),
-    max_staff_seats: Number(p.max_staff_seats ?? 2),
-    is_active: Boolean(p.is_active ?? true),
-  }));
+  return data.map((p) => mapPlanWithFeatures(p as Record<string, unknown>));
 }
 
 export async function sbDeleteOrder(
@@ -1335,6 +1339,39 @@ export async function sbAdminUpdatePlan(
 
   const { error } = await supabase.from('plans').update(payload).eq('code', planCode);
   if (error) return { ok: false, error: error.message };
+
+  if (patch.features) {
+    const { data: planRow } = await supabase
+      .from('plans')
+      .select('id')
+      .eq('code', planCode)
+      .maybeSingle();
+    if (planRow?.id) {
+      const featureLabels: Record<PlanFeatureKey, string> = {
+        procurement_stock: 'Procurement & Stock (Purchases, Vendors & Inventory)',
+        inventory_control: 'Inventory & Stock Control',
+        site_wise_pricing: 'Site-wise Dynamic Pricing',
+        tally_export: 'Tally XML Export',
+        advanced_analytics: 'Advanced Analytics',
+        audit_logs: 'Audit Logs',
+      };
+      const rows = (Object.entries(patch.features) as Array<[PlanFeatureKey, boolean | undefined]>)
+        .filter(([, v]) => typeof v === 'boolean')
+        .map(([feature_key, is_enabled]) => ({
+          plan_id: planRow.id as string,
+          feature_key,
+          feature_label: featureLabels[feature_key],
+          is_enabled: Boolean(is_enabled),
+        }));
+      if (rows.length > 0) {
+        const { error: fErr } = await supabase
+          .from('plan_features')
+          .upsert(rows, { onConflict: 'plan_id,feature_key' });
+        if (fErr) return { ok: false, error: fErr.message };
+      }
+    }
+  }
+
   return { ok: true };
 }
 
@@ -1585,6 +1622,7 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
       default_credit_period_days: num(b.default_credit_period_days, 15), bank_name: b.bank_name ?? '',
       bank_account_no: b.bank_account_no ?? '', bank_ifsc: b.bank_ifsc ?? '', bank_branch: b.bank_branch ?? '',
       upi_id: b.upi_id ?? '', invoice_footer: b.invoice_footer ?? '', terms_and_conditions: b.terms_and_conditions ?? '',
+      registrations: (b.registrations && typeof b.registrations === 'object') ? b.registrations : {},
       order_cutoff_time: String(b.order_cutoff_time ?? '20:00').slice(0, 5),
       working_days: Array.isArray(b.working_days) ? b.working_days : ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
       tally_config: b.tally_config ?? { salesLedger: 'Sales Account', cgstLedger: 'Output CGST', sgstLedger: 'Output SGST', igstLedger: 'Output IGST', bankLedger: 'Bank Account', cashLedger: 'Cash' },

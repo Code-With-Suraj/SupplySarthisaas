@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, FileDown, Share2 } from 'lucide-react';
 import { Button, Card, Label, Select } from '@/components/ui/primitives';
+import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { computeLedgerWithRunningBalance } from '@/services/businessRules';
@@ -8,12 +9,15 @@ import { formatDateIN, formatINR } from '@/utils/formatters';
 import { downloadLedgerStatementPDF, exportToExcel } from '@/services/documents';
 
 export function LedgerPage() {
-  const { session, customers, tenants, ledgerEntries } = useAppStore();
+  const { session, customers, tenants, businessSettings, ledgerEntries } = useAppStore();
+  const settings = businessSettings.find((b) => b.tenant_id === (session?.activeTenantId ?? 'ten-fresh-basket'));
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const tenant = tenants.find((t) => t.id === tenantId)!;
 
   const tCustomers = customers.filter((c) => c.tenant_id === tenantId);
   const [customerId, setCustomerId] = useState(tCustomers[0]?.id ?? '');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const customer = tCustomers.find((c) => c.id === customerId);
 
   const entries = useMemo(() => {
@@ -22,6 +26,7 @@ export function LedgerPage() {
       .sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.created_at.localeCompare(b.created_at));
     return computeLedgerWithRunningBalance(raw);
   }, [ledgerEntries, tenantId, customerId]);
+  const pagedEntries = useMemo(() => paginateSlice(entries, page, pageSize), [entries, page, pageSize]);
 
   const totalDebit = entries.reduce((s, e) => s + e.debit, 0);
   const totalCredit = entries.reduce((s, e) => s + e.credit, 0);
@@ -36,7 +41,7 @@ export function LedgerPage() {
         </div>
         {customer && (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => downloadLedgerStatementPDF({ entries, tenant, customer })}>
+            <Button variant="outline" size="sm" onClick={() => downloadLedgerStatementPDF({ entries, tenant, customer, settings })}>
               <FileDown className="w-3.5 h-3.5" /> Statement PDF
             </Button>
             <Button
@@ -67,7 +72,7 @@ export function LedgerPage() {
       <Card className="p-4 flex flex-wrap items-end justify-between gap-4">
         <div className="w-full sm:w-72">
           <Label>Select Customer</Label>
-          <Select value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
+          <Select value={customerId} onChange={(e) => { setCustomerId(e.target.value); setPage(1); }}>
             {tCustomers.map((c) => <option key={c.id} value={c.id}>{c.business_name} ({c.customer_code})</option>)}
           </Select>
         </div>
@@ -80,7 +85,7 @@ export function LedgerPage() {
 
       {/* Mobile Ledger Timeline Cards */}
       <div className="md:hidden space-y-2.5">
-        {entries.map((e) => (
+        {pagedEntries.map((e) => (
           <MobileDataCard
             key={e.id}
             title={e.particulars}
@@ -113,7 +118,7 @@ export function LedgerPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E2E8F0]">
-              {entries.map((e) => (
+              {pagedEntries.map((e) => (
                 <tr key={e.id} className="hover:bg-[#F8FAFC]">
                   <td className="px-4 py-3">{formatDateIN(e.entry_date)}</td>
                   <td className="px-4 py-3 font-mono">{e.doc_number}</td>
@@ -126,6 +131,13 @@ export function LedgerPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          totalItems={entries.length}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </Card>
     </div>
   );

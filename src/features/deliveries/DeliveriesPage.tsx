@@ -9,7 +9,8 @@ import { downloadChallanPDF } from '@/services/documents';
 import { toast } from 'sonner';
 
 export function DeliveriesPage() {
-  const { session, orders, deliveries, customers, sites, tenants, recordDelivery } = useAppStore();
+  const { session, orders, deliveries, customers, sites, tenants, businessSettings, recordDelivery } = useAppStore();
+  const settings = businessSettings.find((b) => b.tenant_id === (session?.activeTenantId ?? 'ten-fresh-basket'));
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const tenant = tenants.find((t) => t.id === tenantId)!;
 
@@ -143,7 +144,7 @@ export function DeliveriesPage() {
                     size="sm"
                     variant="outline"
                     className="w-full h-9"
-                    onClick={() => downloadChallanPDF({ delivery: d, tenant, customer: cust, site, showRates: Boolean(d.challan_show_rates) })}
+                    onClick={() => downloadChallanPDF({ delivery: d, tenant, customer: cust, site, settings, showRates: Boolean(d.challan_show_rates) })}
                   >
                     <FileDown className="w-3.5 h-3.5" /> Download Challan PDF
                   </Button>
@@ -179,7 +180,7 @@ export function DeliveriesPage() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => downloadChallanPDF({ delivery: d, tenant, customer: cust, site, showRates: Boolean(d.challan_show_rates) })}
+                        onClick={() => downloadChallanPDF({ delivery: d, tenant, customer: cust, site, settings, showRates: Boolean(d.challan_show_rates) })}
                       >
                         <FileDown className="w-3.5 h-3.5" /> PDF
                       </Button>
