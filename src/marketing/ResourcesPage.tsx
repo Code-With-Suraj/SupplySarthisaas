@@ -1,16 +1,22 @@
 import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen } from 'lucide-react';
-import { BrandLogo } from '@/components/ui/BrandLogo';
-import { Button, Card } from '@/components/ui/primitives';
+import { PublicPageLayout } from '@/components/public/PublicPageLayout';
+import { PageHero } from '@/components/public/PageHero';
+import { PageSEO } from '@/components/public/PageSEO';
+import { BRAND } from '@/config/brand';
+import { NotFoundPage } from '@/pages/NotFoundPage';
+import { trackMarketingEvent } from './utils/marketingAnalytics';
 
 export interface Article {
   slug: string;
   title: string;
   metaDescription: string;
   category: string;
-  hypothesis: string;
   readTime: string;
+  datePublished: string;
+  dateModified: string;
+  relatedFeature?: { label: string; to: string };
   sections: { heading: string; body: string }[];
 }
 
@@ -20,20 +26,30 @@ export const SEO_ARTICLES: Article[] = [
     title: 'How Indian Vegetable & HORECA Suppliers Replace WhatsApp Orders with B2B Portals',
     metaDescription: 'Eliminate missed WhatsApp orders, quantity errors, and late-night procurement spreadsheets with a mobile-first B2B customer ordering portal.',
     category: 'B2B Ordering',
-    hypothesis: 'Search Demand Hypothesis: Indian vegetable, dairy, and HORECA suppliers searching for alternatives to manual WhatsApp & phone order taking.',
-    readTime: '4 min read',
+    readTime: '5 min read',
+    datePublished: '2026-10-15',
+    dateModified: '2026-12-20',
+    relatedFeature: { label: 'Customer Ordering Portal', to: '/features/customer-ordering-portal' },
     sections: [
+      {
+        heading: 'Direct Answer: Moving Beyond WhatsApp Orders',
+        body: 'To replace scattered WhatsApp orders without confusing regular buyers, invite each customer to a mobile-friendly B2B ordering portal where they see only their approved product list and active rates, submit structured quantities once, and let the software combine every active order into one morning procurement sheet.',
+      },
       {
         heading: 'The Hidden Cost of WhatsApp & Voice Note Orders',
         body: 'Wholesalers supplying restaurants, hotels, cloud kitchens, and corporate caterers often receive dozens of late-night WhatsApp messages with ambiguous units (e.g., "5 crate", "10 packet", "half bag"). Consolidating these manually into morning mandi procurement lists leads to missed items, wrong quantities, and unbilled deliveries.',
       },
       {
-        heading: 'Mobile-First Quick Ordering for Repeat Daily Buyers',
-        body: 'A dedicated B2B ordering portal lets purchase managers and site supervisors enter quantities for 50+ items on a single compact screen, repeat their previous day order in one tap, and submit orders before your configured daily cut-off time (such as 8:00 PM).',
+        heading: 'Mobile-First Ordering for Repeat Daily Buyers',
+        body: 'A dedicated B2B ordering portal lets purchase managers and site supervisors enter quantities for their approved catalogue from a mobile browser, review order history, and submit orders cleanly before morning dispatch. Staff can still enter phone orders manually when needed.',
       },
       {
         heading: 'Automatic Demand Consolidation for Morning Procurement',
-        body: 'Once customer orders are submitted, SupplySarthi automatically aggregates quantities across all active customers and delivery sites into a single Procurement Demand Sheet—excluding cancelled or rejected orders—ready to print or share.',
+        body: 'Once customer orders are submitted, SupplySarthi automatically aggregates quantities across all active customers and delivery sites into a single item-wise Procurement Demand Sheet—excluding cancelled or rejected orders automatically.',
+      },
+      {
+        heading: 'Scope Note',
+        body: 'SupplySarthi replaces manual WhatsApp order collection with a structured buyer portal; it does not parse free-text WhatsApp messages or connect to the WhatsApp Business API.',
       },
     ],
   },
@@ -42,8 +58,10 @@ export const SEO_ARTICLES: Article[] = [
     title: 'Multi-Site & Customer-Wise Pricing in B2B Distribution: Avoiding Rate Leakage',
     metaDescription: 'Learn how 3-level B2B pricing (Site Rate > Customer Rate > Default Rate) prevents margin leakage across corporate catering and multi-branch buyers.',
     category: 'Pricing Strategy',
-    hypothesis: 'Search Demand Hypothesis: Distributors managing different negotiated rates per delivery branch (e.g., Noida vs Gurugram sites) seeking rate-control software.',
-    readTime: '4 min read',
+    readTime: '5 min read',
+    datePublished: '2026-10-15',
+    dateModified: '2026-12-20',
+    relatedFeature: { label: 'Site-Wise Pricing', to: '/features/site-wise-pricing' },
     sections: [
       {
         heading: 'Why Flat Price Lists Break in Indian B2B Supply Chains',
@@ -51,33 +69,39 @@ export const SEO_ARTICLES: Article[] = [
       },
       {
         heading: 'The 3-Level Pricing Hierarchy',
-        body: 'SupplySarthi evaluates every product rate in strict priority on the backend: (1) Site-Specific Price, (2) Customer-Specific Price, and (3) Default Master Price. Because rates are resolved server-side with effective dates, buyers never see outdated rates or another customer’s negotiated pricing.',
+        body: 'SupplySarthi evaluates every product rate in strict priority: (1) Site-Specific Price (Growth & Business plans), (2) Customer-Specific Price (all plans), and (3) Default Master Price. Because rates are resolved server-side with effective dates, buyers never see outdated rates or another customer’s negotiated pricing.',
       },
       {
         heading: 'Pre-Invoicing Delivered Rate Adjustments',
-        body: 'When daily fresh-produce market rates fluctuate between order placement and morning dispatch, suppliers can review and revise billing rates on unbilled deliveries with an audit reason—without altering the original order rate or already posted invoices.',
+        body: 'When daily fresh-produce market rates fluctuate between order placement and morning dispatch, suppliers can review and revise billing rates on eligible unbilled deliveries with an audit reason—without altering the original order rate or already posted invoices.',
       },
     ],
   },
   {
     slug: 'monthly-consolidated-gst-invoicing',
-    title: 'Monthly Consolidated GST Invoicing: Turning 31 Delivery Challans into 1 Tax Invoice',
-    metaDescription: 'Consolidate daily B2B delivery challans into a single CGST/SGST or IGST monthly invoice while preserving distinct product rates and preventing duplicate billing.',
+    title: 'How to Convert Multiple Delivery Challans into One Monthly GST Invoice',
+    metaDescription: 'Step-by-step guide to consolidating daily B2B delivery challans into a single CGST/SGST or IGST monthly invoice while preserving distinct product rates and avoiding duplicate billing.',
     category: 'GST & Billing',
-    hypothesis: 'Search Demand Hypothesis: Indian B2B distributors needing monthly consolidated GST invoicing from daily delivery challans and Tally XML export.',
-    readTime: '5 min read',
+    readTime: '6 min read',
+    datePublished: '2026-10-15',
+    dateModified: '2026-12-20',
+    relatedFeature: { label: 'Monthly Consolidated Billing', to: '/features/monthly-consolidated-billing' },
     sections: [
+      {
+        heading: 'Direct Answer: Multiple Challan ka Ek Invoice Kaise Banaye',
+        body: 'To combine multiple delivery challans into one monthly GST invoice, select the customer and billing month inside SupplySarthi, filter eligible unbilled delivery records, verify each delivery’s applied billing rate, and generate a single consolidated invoice. Every billed challan is locked automatically so it cannot be invoiced twice.',
+      },
       {
         heading: 'The Challenge of Daily Deliveries & Monthly Billing',
         body: 'Many HORECA and institutional buyers require daily morning deliveries with a Delivery Challan, followed by a single consolidated GST invoice at month-end. Reconciling 31 challans in Excel often causes missed challans or accidental double billing.',
       },
       {
         heading: 'Preserving Rate Differences Without Averaging',
-        body: 'If Potato was delivered at ₹25/KG in week 1 and ₹28/KG in week 3, silently averaging rates creates GST and audit mismatches. SupplySarthi preserves each distinct billing rate and challan reference on the consolidated invoice.',
+        body: 'If Potato was delivered at ₹25/kg in week 1 and ₹28/kg in week 3, silently averaging rates creates GST and audit mismatches. SupplySarthi preserves each distinct billing rate and challan reference on the consolidated invoice.',
       },
       {
-        heading: 'CGST/SGST vs IGST & Tally XML Export',
-        body: 'SupplySarthi automatically determines intra-state (CGST + SGST) vs inter-state (IGST) tax treatment from supplier and customer state codes, generates A4 Tax Invoices or Bills of Supply, and exports balanced Sales, Receipt, Credit Note, and Debit Note vouchers to Tally XML.',
+        heading: 'Compliance Reminder',
+        body: 'Always confirm your business’s legal eligibility for periodic consolidated GST invoicing and time-of-supply rules with a qualified Chartered Accountant. SupplySarthi does not file GSTR-1/GSTR-3B automatically.',
       },
     ],
   },
@@ -86,8 +110,10 @@ export const SEO_ARTICLES: Article[] = [
     title: 'B2B Credit Limit & Receivables Ageing Management for Indian Wholesalers',
     metaDescription: 'Control overdue receivables with real-time available credit checks (Credit Limit - Outstanding - Reserved Orders), FIFO payment allocation, and ageing buckets.',
     category: 'Receivables & Credit',
-    hypothesis: 'Search Demand Hypothesis: Indian wholesalers struggling with customer credit overruns, unallocated payments, and overdue invoice follow-ups.',
-    readTime: '4 min read',
+    readTime: '5 min read',
+    datePublished: '2026-10-15',
+    dateModified: '2026-12-20',
+    relatedFeature: { label: 'Outstanding Payment Tracking', to: '/features/outstanding-payment-tracking' },
     sections: [
       {
         heading: 'Why Checking Only Invoiced Outstanding Is Dangerous',
@@ -95,11 +121,83 @@ export const SEO_ARTICLES: Article[] = [
       },
       {
         heading: 'Atomic Credit Reservation & Conversion',
-        body: 'SupplySarthi locks the customer record during order placement to prevent concurrent overspending, reserves credit for open orders, releases it if rejected/cancelled, and converts it into invoice outstanding without double counting upon billing.',
+        body: 'SupplySarthi checks available credit during order placement, reserves credit for open orders, releases it if rejected or cancelled, and converts it into invoice outstanding without double counting upon billing.',
       },
       {
         heading: 'Ageing Buckets & Complaint Credit Notes',
-        body: 'Track receivables across Not Due, Due Today, 1–30, 31–60, 61–90, and >90 day buckets. Approved product complaints generate atomic Credit Notes that immediately update the customer ledger and reduce outstanding balances.',
+        body: 'Track receivables across Not Due, Due Today, 1–30, 31–60, 61–90, and >90 day buckets. Approved product complaints can generate Credit Notes that immediately update the customer ledger and reduce outstanding balances.',
+      },
+    ],
+  },
+  {
+    slug: 'different-rates-for-different-customers',
+    title: 'How to Maintain Different Product Rates for Different Customers Without Excel Chaos',
+    metaDescription: 'Learn a practical system to manage negotiated customer-wise B2B price lists, effective dates, and daily market rate adjustments cleanly.',
+    category: 'Pricing Strategy',
+    readTime: '4 min read',
+    datePublished: '2026-12-20',
+    dateModified: '2026-12-20',
+    relatedFeature: { label: 'Customer-Wise Pricing', to: '/features/customer-wise-pricing' },
+    sections: [
+      {
+        heading: 'Why Spreadsheets Fail for Customer-Specific Rates',
+        body: 'Maintaining one Excel file per customer quickly leads to outdated rates, missed updates after price hikes, and billing disputes when staff pick the wrong sheet during busy morning dispatch.',
+      },
+      {
+        heading: 'Use a Single Priority-Based Rate Structure',
+        body: 'Keep one master Default Product Rate for every item (for example, ₹40/kg). Add Customer-Specific overrides only where a buyer has a negotiated contract (for example, ₹38/kg). On Growth and Business plans, add Site-Specific overrides (for example, ₹35/kg) for branches with distinct transport agreements.',
+      },
+      {
+        heading: 'Keep Effective Dates Clear',
+        body: 'Always store rate changes with an effective date so past orders and historical invoices remain untouched while new orders automatically pick up the updated price.',
+      },
+    ],
+  },
+  {
+    slug: 'track-unbilled-deliveries',
+    title: 'How to Track Unbilled Deliveries and Prevent Revenue Leakage in Wholesale Supply',
+    metaDescription: 'Stop losing track of delivered goods that were never invoiced. Learn how digital delivery challan status tracking protects monthly B2B revenue.',
+    category: 'Delivery Operations',
+    readTime: '4 min read',
+    datePublished: '2026-12-20',
+    dateModified: '2026-12-20',
+    relatedFeature: { label: 'Delivery Challan Software', to: '/features/delivery-challan-software' },
+    sections: [
+      {
+        heading: 'Where Unbilled Deliveries Hide',
+        body: 'In daily supply businesses, revenue leakage rarely happens from theft—it happens when a morning delivery slip falls out of a folder, a partial dispatch is forgotten, or a phone order is delivered before an invoice is raised.',
+      },
+      {
+        heading: 'Track Every Delivery Through Two Clear States',
+        body: 'Separating delivery completion from billing completion ensures every challan displays either Unbilled or Invoiced (with its linked invoice number). At month-end, filtering for Unbilled deliveries shows every rupee still waiting to be billed.',
+      },
+      {
+        heading: 'Reconcile Before Generating Invoices',
+        body: 'Review actual delivered quantities and adjust any eligible daily billing rates before converting unbilled challans into a consolidated GST invoice.',
+      },
+    ],
+  },
+  {
+    slug: 'export-sales-invoices-to-tallyprime-xml',
+    title: 'How to Export Sales Invoices & Receipts to TallyPrime Using XML',
+    metaDescription: 'Practical workflow for mapping Tally ledger names and importing Sales, Receipt, Credit Note, and Debit Note XML files into TallyPrime manually.',
+    category: 'Accounting & Tally',
+    readTime: '5 min read',
+    datePublished: '2026-12-20',
+    dateModified: '2026-12-20',
+    relatedFeature: { label: 'Tally XML Export', to: '/features/tally-xml-export' },
+    sections: [
+      {
+        heading: 'Manual XML Export vs Live Sync (Clear Difference)',
+        body: 'SupplySarthi provides a manual Tally-compatible XML file export workflow on Growth and Business plans. It is not an automatic real-time two-way sync. You download the XML file for your selected date range and import it into TallyPrime or Tally.ERP 9.',
+      },
+      {
+        heading: 'Step 1: Map Your Tally Ledger Names Once',
+        body: 'Before exporting, enter the exact ledger names used in your Tally company for Sales, CGST, SGST, IGST, Bank, and Cash so imported vouchers match your chart of accounts cleanly.',
+      },
+      {
+        heading: 'Step 2: Export & Test Import Safely',
+        body: 'Generate XML files for Sales, Receipt, Credit Note, or Debit Note vouchers. As good accounting practice, take a Tally company backup or test on a duplicate company before importing a large monthly batch.',
       },
     ],
   },
@@ -110,46 +208,46 @@ export function ResourcesPage() {
   const article = slug ? SEO_ARTICLES.find((a) => a.slug === slug) : undefined;
 
   useEffect(() => {
-    const title = article
-      ? `${article.title} | SupplySarthi Resources`
-      : 'B2B Distribution, GST Billing & Receivables Guides | SupplySarthi';
-    const desc = article
-      ? article.metaDescription
-      : 'Original guides for Indian wholesalers, HORECA suppliers, and B2B distributors on replacing WhatsApp orders, site pricing, monthly GST invoicing, and credit control.';
-    document.title = title;
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc) metaDesc.setAttribute('content', desc);
+    if (article) {
+      trackMarketingEvent('resource_article_view', { article: article.slug });
+    }
   }, [article]);
 
+  if (slug && !article) {
+    return <NotFoundPage />;
+  }
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
-      <header className="sticky top-0 z-40 bg-white border-b border-[#E2E8F0]">
-        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
-          <Link to="/"><BrandLogo size={30} /></Link>
-          <div className="flex items-center gap-3">
-            <Link to="/" className="text-xs font-medium text-[#475569] hover:text-[#15803D]">Home</Link>
-            <Link to="/resources" className="text-xs font-medium text-[#15803D]">Resources</Link>
-            <Link to="/onboarding"><Button size="sm">Start 14-Day Free Trial</Button></Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-5xl mx-auto px-4 py-12">
-        {!article ? (
-          <div className="space-y-8">
-            <div className="max-w-2xl">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#15803D] bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
-                <BookOpen className="w-3.5 h-3.5" /> Distribution & Accounting Guides
-              </span>
-              <h1 className="text-2xl sm:text-4xl font-bold mt-3">Resources for Indian B2B Suppliers</h1>
-              <p className="text-sm text-[#64748B] mt-2">
-                Practical playbooks on B2B customer ordering, multi-site pricing, monthly consolidated GST billing, and receivables management.
-              </p>
-            </div>
-
+    <PublicPageLayout>
+      {!article ? (
+        <>
+          <PageSEO
+            title="B2B Distribution, GST Billing & Receivables Guides"
+            description="Practical guides for Indian wholesalers, HORECA suppliers, and B2B distributors on replacing WhatsApp orders, site pricing, monthly GST invoicing, and Tally XML export."
+            path="/resources"
+            jsonLd={[
+              {
+                '@type': 'BreadcrumbList',
+                itemListElement: [
+                  { '@type': 'ListItem', position: 1, name: 'Home', item: `${BRAND.siteUrl}/` },
+                  { '@type': 'ListItem', position: 2, name: 'Resources', item: `${BRAND.siteUrl}/resources` },
+                ],
+              },
+            ]}
+          />
+          <PageHero
+            eyebrow="Distribution & Accounting Guides"
+            title="Resources for Indian B2B Suppliers"
+            description="Practical playbooks on B2B customer ordering, multi-site pricing, delivery challans, monthly consolidated GST billing, receivables tracking, and Tally XML export."
+            breadcrumbs={[{ label: 'Resources' }]}
+          />
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12">
             <div className="grid md:grid-cols-2 gap-5">
               {SEO_ARTICLES.map((art) => (
-                <Card key={art.slug} className="p-6 flex flex-col justify-between">
+                <article
+                  key={art.slug}
+                  className="rounded-xl border border-[#E2E8F0] bg-white p-6 flex flex-col justify-between hover:border-[#BBF7D0] transition-colors"
+                >
                   <div>
                     <div className="flex items-center justify-between text-[11px] text-[#64748B] mb-2">
                       <span className="font-semibold text-[#15803D]">{art.category}</span>
@@ -158,44 +256,119 @@ export function ResourcesPage() {
                     <h2 className="text-base font-bold text-[#0F172A]">{art.title}</h2>
                     <p className="text-xs text-[#64748B] mt-2 leading-relaxed">{art.metaDescription}</p>
                   </div>
-                  <div className="mt-4 pt-3 border-t border-[#E2E8F0]">
-                    <Link to={`/resources/${art.slug}`} className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803D] hover:underline">
-                      Read Guide <ArrowRight className="w-3.5 h-3.5" />
+                  <div className="mt-4 pt-3 border-t border-[#E2E8F0] flex items-center justify-between">
+                    <Link
+                      to={`/resources/${art.slug}`}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803D] hover:underline"
+                    >
+                      Read Guide <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </Link>
+                    <span className="text-[11px] text-[#94A3B8]">{art.dateModified}</span>
                   </div>
-                </Card>
+                </article>
               ))}
             </div>
           </div>
-        ) : (
-          <article className="max-w-3xl mx-auto bg-white border border-[#E2E8F0] rounded-xl p-6 sm:p-8 space-y-6">
-            <Link to="/resources" className="inline-flex items-center gap-1 text-xs font-medium text-[#15803D] hover:underline">
-              <ArrowLeft className="w-3.5 h-3.5" /> All Resources
-            </Link>
-            <div>
-              <span className="text-xs font-semibold text-[#15803D]">{article.category} • {article.readTime}</span>
-              <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] mt-1">{article.title}</h1>
-              <p className="text-xs text-[#64748B] mt-2 italic">{article.hypothesis}</p>
-            </div>
-            <div className="space-y-5 text-sm text-[#334155] leading-relaxed">
-              {article.sections.map((s) => (
-                <section key={s.heading}>
-                  <h2 className="text-base font-bold text-[#0F172A] mb-1.5">{s.heading}</h2>
-                  <p>{s.body}</p>
-                </section>
-              ))}
-            </div>
-            <div className="p-5 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-bold text-[#14532D]">Try SupplySarthi 2.0 Free for 14 Days</p>
-                <p className="text-xs text-[#15803D]">Set up your supplier portal, site pricing, and GST invoicing in minutes.</p>
+        </>
+      ) : (
+        <>
+          <PageSEO
+            title={`${article.title} | SupplySarthi Resources`}
+            description={article.metaDescription}
+            path={`/resources/${article.slug}`}
+            type="article"
+            jsonLd={[
+              {
+                '@type': 'Article',
+                headline: article.title,
+                description: article.metaDescription,
+                datePublished: article.datePublished,
+                dateModified: article.dateModified,
+                author: {
+                  '@type': 'Organization',
+                  name: BRAND.companyName,
+                },
+                publisher: {
+                  '@type': 'Organization',
+                  name: BRAND.companyName,
+                  logo: {
+                    '@type': 'ImageObject',
+                    url: `${BRAND.siteUrl}${BRAND.logoPath}`,
+                  },
+                },
+                mainEntityOfPage: `${BRAND.siteUrl}/resources/${article.slug}`,
+              },
+              {
+                '@type': 'BreadcrumbList',
+                itemListElement: [
+                  { '@type': 'ListItem', position: 1, name: 'Home', item: `${BRAND.siteUrl}/` },
+                  { '@type': 'ListItem', position: 2, name: 'Resources', item: `${BRAND.siteUrl}/resources` },
+                  { '@type': 'ListItem', position: 3, name: article.category, item: `${BRAND.siteUrl}/resources/${article.slug}` },
+                ],
+              },
+            ]}
+          />
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
+            <article className="bg-white border border-[#E2E8F0] rounded-xl p-6 sm:p-8 space-y-6">
+              <Link to="/resources" className="inline-flex items-center gap-1 text-xs font-medium text-[#15803D] hover:underline">
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> All Resources
+              </Link>
+              <div className="space-y-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#15803D]">
+                  <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                  {article.category} &middot; {article.readTime}
+                </span>
+                <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A]">{article.title}</h1>
+                <p className="text-xs text-[#64748B]">
+                  Published by {BRAND.companyName} &middot; Updated {article.dateModified}
+                </p>
               </div>
-              <Link to="/onboarding"><Button size="sm">Start 14-Day Free Trial</Button></Link>
-            </div>
-          </article>
-        )}
-      </main>
-    </div>
+              <div className="space-y-5 text-sm text-[#334155] leading-relaxed">
+                {article.sections.map((s) => (
+                  <section key={s.heading}>
+                    <h2 className="text-base font-bold text-[#0F172A] mb-1.5">{s.heading}</h2>
+                    <p>{s.body}</p>
+                  </section>
+                ))}
+              </div>
+              {article.relatedFeature && (
+                <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-[#64748B]">Related product workflow</p>
+                    <p className="text-sm font-bold text-[#0F172A]">{article.relatedFeature.label}</p>
+                  </div>
+                  <Link
+                    to={article.relatedFeature.to}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803D] hover:underline shrink-0"
+                  >
+                    Explore feature <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              )}
+              <div className="p-5 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-[#14532D]">Try SupplySarthi Free for 14 Days</p>
+                  <p className="text-xs text-[#15803D]">Set up customer orders, pricing, delivery challans, and GST billing in minutes.</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    to="/onboarding"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#15803D] px-4 py-2 text-xs font-semibold text-white hover:bg-[#14532D] transition-colors"
+                  >
+                    Start 14-Day Free Trial
+                  </Link>
+                  <Link
+                    to="/book-demo"
+                    className="inline-flex items-center rounded-lg border border-[#15803D] bg-white px-4 py-2 text-xs font-semibold text-[#15803D] hover:bg-[#F0FDF4] transition-colors"
+                  >
+                    Book Free Demo
+                  </Link>
+                </div>
+              </div>
+            </article>
+          </div>
+        </>
+      )}
+    </PublicPageLayout>
   );
 }
-

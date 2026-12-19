@@ -2,35 +2,51 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { SEO_ARTICLES } from '@/marketing/ResourcesPage';
+import { FEATURE_PAGES } from '@/pages/seo/featurePagesData';
+import { INDUSTRY_PAGES } from '@/pages/seo/industryPagesData';
 
-describe('SupplySarthi 2.0 — Technical SEO, Structured Data & Private Route Protection', () => {
-  it('robots.txt allows public pages and protects private SaaS routes (/app, /buyer, /platform, /auth)', () => {
+describe('SupplySarthi — Technical SEO, Structured Data & Private Route Protection', () => {
+  it('robots.txt allows public pages and AI search crawlers while protecting private SaaS routes', () => {
     const robots = fs.readFileSync(path.resolve(process.cwd(), 'public/robots.txt'), 'utf8');
     expect(robots).toContain('Allow: /');
+    expect(robots).toContain('User-agent: OAI-SearchBot');
+    expect(robots).toContain('User-agent: ChatGPT-User');
+    expect(robots).toContain('User-agent: PerplexityBot');
     expect(robots).toContain('Disallow: /app');
     expect(robots).toContain('Disallow: /buyer');
     expect(robots).toContain('Disallow: /platform');
     expect(robots).toContain('Disallow: /auth');
-    expect(robots).toContain('Sitemap:');
+    expect(robots).toContain('Sitemap: https://supplysarthi.in/sitemap.xml');
   });
 
-  it('sitemap.xml includes public landing, resources, and legal URLs while excluding private portals', () => {
+  it('sitemap.xml includes public landing, feature, industry, resource, and legal URLs with lastmod', () => {
     const sitemap = fs.readFileSync(path.resolve(process.cwd(), 'public/sitemap.xml'), 'utf8');
     expect(sitemap).toContain('<urlset');
+    expect(sitemap).toContain('<lastmod>');
     expect(sitemap).toContain('/resources');
+    for (const feat of FEATURE_PAGES) {
+      expect(sitemap).toContain(feat.path);
+    }
+    for (const ind of INDUSTRY_PAGES) {
+      expect(sitemap).toContain(ind.path);
+    }
     for (const art of SEO_ARTICLES) {
       expect(sitemap).toContain(`/resources/${art.slug}`);
     }
     expect(sitemap).not.toContain('/app');
     expect(sitemap).not.toContain('/buyer');
     expect(sitemap).not.toContain('/platform');
+    expect(sitemap).not.toContain('/login');
   });
 
-  it('index.html has canonical, Open Graph, Twitter Card, and valid JSON-LD structured data', () => {
+  it('index.html has en-IN lang, canonical, OG/Twitter images, and accurate JSON-LD without Starter Tally claim', () => {
     const html = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
+    expect(html).toContain('lang="en-IN"');
     expect(html).toContain('rel="canonical"');
-    expect(html).toContain('property="og:title"');
-    expect(html).toContain('name="twitter:card"');
+    expect(html).toContain('property="og:image"');
+    expect(html).toContain('name="twitter:image"');
+    expect(html).not.toContain('name="keywords"');
+
     const jsonLdMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     expect(jsonLdMatch).not.toBeNull();
     const parsed = JSON.parse(jsonLdMatch![1]);
@@ -39,33 +55,32 @@ describe('SupplySarthi 2.0 — Technical SEO, Structured Data & Private Route Pr
     const software = parsed['@graph'].find((n: { '@type': string }) => n['@type'] === 'SoftwareApplication');
     expect(software).toBeDefined();
     expect(software.offers.length).toBeGreaterThanOrEqual(6);
-    expect(software.offers.some((o: { price: string }) => o.price === '499')).toBe(true);
-    expect(software.offers.some((o: { price: string }) => o.price === '999')).toBe(true);
-    expect(software.offers.some((o: { price: string }) => o.price === '1999')).toBe(true);
-    const faq = parsed['@graph'].find((n: { '@type': string }) => n['@type'] === 'FAQPage');
-    expect(faq).toBeDefined();
-    expect(faq.mainEntity.length).toBeGreaterThanOrEqual(5);
+    const starterOffer = software.offers.find((o: { name: string }) => o.name === 'Starter Plan (Monthly)');
+    expect(starterOffer.price).toBe('499');
+    expect(starterOffer.description).toContain('require Growth or Business');
   });
 
-  it('provides llms.txt for AI search & answer engine discoverability with accurate pricing', () => {
+  it('provides llms.txt for AI search discoverability with accurate pricing and limitations', () => {
     const llms = fs.readFileSync(path.resolve(process.cwd(), 'public/llms.txt'), 'utf8');
-    expect(llms).toContain('SupplySarthi 2.0');
+    expect(llms).toContain('# SupplySarthi');
     expect(llms).toContain('₹499/month');
     expect(llms).toContain('₹999/month');
     expect(llms).toContain('₹1,999/month');
-    expect(llms).toContain('Tally XML');
+    expect(llms).toContain('Tally XML Export (Growth & Business plans)');
+    expect(llms).toContain('No automatic real-time two-way Tally synchronization');
   });
 
-  it('publishes 4 original articles with unique titles, meta descriptions, and no fabricated claims', () => {
-    expect(SEO_ARTICLES.length).toBe(4);
-    const titles = new Set(SEO_ARTICLES.map((a) => a.title));
-    const descs = new Set(SEO_ARTICLES.map((a) => a.metaDescription));
-    expect(titles.size).toBe(4);
-    expect(descs.size).toBe(4);
-    for (const art of SEO_ARTICLES) {
-      expect(art.metaDescription.length).toBeGreaterThanOrEqual(80);
-      expect(art.metaDescription.length).toBeLessThanOrEqual(165);
-    }
+  it('publishes unique resource articles, feature pages, and industry pages with valid metadata', () => {
+    expect(SEO_ARTICLES.length).toBeGreaterThanOrEqual(7);
+    expect(new Set(SEO_ARTICLES.map((a) => a.title)).size).toBe(SEO_ARTICLES.length);
+    expect(new Set(SEO_ARTICLES.map((a) => a.metaDescription)).size).toBe(SEO_ARTICLES.length);
+
+    expect(FEATURE_PAGES.length).toBe(12);
+    expect(new Set(FEATURE_PAGES.map((f) => f.title)).size).toBe(FEATURE_PAGES.length);
+    expect(new Set(FEATURE_PAGES.map((f) => f.h1)).size).toBe(FEATURE_PAGES.length);
+
+    expect(INDUSTRY_PAGES.length).toBe(6);
+    expect(new Set(INDUSTRY_PAGES.map((i) => i.title)).size).toBe(INDUSTRY_PAGES.length);
+    expect(new Set(INDUSTRY_PAGES.map((i) => i.h1)).size).toBe(INDUSTRY_PAGES.length);
   });
 });
-

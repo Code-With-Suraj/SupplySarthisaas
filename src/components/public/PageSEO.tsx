@@ -8,6 +8,7 @@ export interface PageSEOProps {
   path: string;
   noindex?: boolean;
   type?: 'website' | 'article';
+  image?: string;
   jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
 }
 
@@ -41,6 +42,7 @@ export function PageSEO({
   path,
   noindex = false,
   type = 'website',
+  image = `${BRAND.siteUrl}/og-image.png`,
   jsonLd,
 }: PageSEOProps) {
   const fullTitle = title.includes(BRAND.productName) ? title : `${title} | ${BRAND.productName}`;
@@ -64,11 +66,14 @@ export function PageSEO({
     upsertMeta('property', 'og:title', fullTitle);
     upsertMeta('property', 'og:description', description);
     upsertMeta('property', 'og:url', canonicalUrl);
+    upsertMeta('property', 'og:image', image);
+    upsertMeta('property', 'og:image:alt', fullTitle);
 
     upsertMeta('name', 'twitter:card', 'summary_large_image');
     upsertMeta('name', 'twitter:title', fullTitle);
     upsertMeta('name', 'twitter:description', description);
-  }, [fullTitle, description, canonicalUrl, noindex, type]);
+    upsertMeta('name', 'twitter:image', image);
+  }, [fullTitle, description, canonicalUrl, noindex, type, image]);
 
   useEffect(() => {
     if (!jsonLd) return;

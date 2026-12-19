@@ -1,12 +1,13 @@
-import React, { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import React, { lazy, Suspense, useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { MobileOfflineBanner, MobileUpdatePrompt } from '@/components/mobile';
+import { PageSEO } from '@/components/public/PageSEO';
 import { useAppStore } from '@/services/engine';
 import { supabase } from '@/lib/supabase';
 
-// Public & Auth
+// Public & Marketing
 import { LandingPage } from '@/marketing/LandingPage';
 import { LegalPage } from '@/marketing/LegalPage';
 import { ResourcesPage } from '@/marketing/ResourcesPage';
@@ -32,58 +33,76 @@ import { DataDeletionPage } from '@/pages/legal/DataDeletionPage';
 import { AccountDeletionPage } from '@/pages/legal/AccountDeletionPage';
 import { GrievancePage } from '@/pages/legal/GrievancePage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
-import { LoginPage } from '@/features/auth/LoginPage';
-import { OnboardingPage } from '@/features/onboarding/OnboardingPage';
+import { FeatureLandingPage } from '@/pages/seo/FeatureLandingPage';
+import { IndustryLandingPage } from '@/pages/seo/IndustryLandingPage';
+import { FEATURE_PAGES } from '@/pages/seo/featurePagesData';
+import { INDUSTRY_PAGES } from '@/pages/seo/industryPagesData';
 
-// Layouts
-import { SupplierLayout } from '@/components/layouts/SupplierLayout';
-import { BuyerLayout } from '@/components/layouts/BuyerLayout';
-import { PlatformLayout } from '@/components/layouts/PlatformLayout';
+// Code-split Auth & Authenticated Portals (keeps public marketing bundle fast)
+const LoginPage = lazy(() => import('@/features/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
+const OnboardingPage = lazy(() => import('@/features/onboarding/OnboardingPage').then((m) => ({ default: m.OnboardingPage })));
 
-// Supplier Pages
-import { SupplierDashboardPage } from '@/features/dashboard/SupplierDashboardPage';
-import { ProductsPage } from '@/features/products/ProductsPage';
-import { CustomersPage } from '@/features/customers/CustomersPage';
-import { SitesPage } from '@/features/customers/SitesPage';
-import { PricingPage } from '@/features/pricing/PricingPage';
-import { DeliveredPricingPage } from '@/features/pricing/DeliveredPricingPage';
-import { PurchasesPage } from '@/features/purchases/PurchasesPage';
-import { InventoryPage } from '@/features/inventory/InventoryPage';
-import { OrdersPage } from '@/features/orders/OrdersPage';
-import { DemandPage } from '@/features/demand/DemandPage';
-import { DeliveriesPage } from '@/features/deliveries/DeliveriesPage';
-import { ChallansPage } from '@/features/deliveries/ChallansPage';
-import { InvoicesPage } from '@/features/invoices/InvoicesPage';
-import { PaymentsPage } from '@/features/payments/PaymentsPage';
-import { LedgerPage } from '@/features/ledger/LedgerPage';
-import { OutstandingPage } from '@/features/outstanding/OutstandingPage';
-import { NotesPage } from '@/features/notes/NotesPage';
-import { ComplaintsPage } from '@/features/complaints/ComplaintsPage';
-import { NotificationsPage } from '@/features/notifications/NotificationsPage';
-import { ReportsPage } from '@/features/reports/ReportsPage';
-import { AdvancedAnalyticsPage } from '@/features/analytics/AdvancedAnalyticsPage';
-import { TenantAuditLogsPage } from '@/features/audit/TenantAuditLogsPage';
-import { TallyExportPage } from '@/features/tally/TallyExportPage';
-import { StaffPage } from '@/features/settings/StaffPage';
-import { SubscriptionPage } from '@/features/settings/SubscriptionPage';
-import { BusinessSettingsPage } from '@/features/settings/BusinessSettingsPage';
+const SupplierLayout = lazy(() => import('@/components/layouts/SupplierLayout').then((m) => ({ default: m.SupplierLayout })));
+const BuyerLayout = lazy(() => import('@/components/layouts/BuyerLayout').then((m) => ({ default: m.BuyerLayout })));
+const PlatformLayout = lazy(() => import('@/components/layouts/PlatformLayout').then((m) => ({ default: m.PlatformLayout })));
 
-// Buyer Pages
-import {
-  BuyerAccountPage,
-  BuyerCartPage,
-  BuyerCataloguePage,
-  BuyerHomePage,
-  BuyerOrdersPage,
-} from '@/buyer/BuyerPortalPages';
+const SupplierDashboardPage = lazy(() => import('@/features/dashboard/SupplierDashboardPage').then((m) => ({ default: m.SupplierDashboardPage })));
+const ProductsPage = lazy(() => import('@/features/products/ProductsPage').then((m) => ({ default: m.ProductsPage })));
+const CustomersPage = lazy(() => import('@/features/customers/CustomersPage').then((m) => ({ default: m.CustomersPage })));
+const SitesPage = lazy(() => import('@/features/customers/SitesPage').then((m) => ({ default: m.SitesPage })));
+const PricingPage = lazy(() => import('@/features/pricing/PricingPage').then((m) => ({ default: m.PricingPage })));
+const DeliveredPricingPage = lazy(() => import('@/features/pricing/DeliveredPricingPage').then((m) => ({ default: m.DeliveredPricingPage })));
+const PurchasesPage = lazy(() => import('@/features/purchases/PurchasesPage').then((m) => ({ default: m.PurchasesPage })));
+const InventoryPage = lazy(() => import('@/features/inventory/InventoryPage').then((m) => ({ default: m.InventoryPage })));
+const OrdersPage = lazy(() => import('@/features/orders/OrdersPage').then((m) => ({ default: m.OrdersPage })));
+const DemandPage = lazy(() => import('@/features/demand/DemandPage').then((m) => ({ default: m.DemandPage })));
+const DeliveriesPage = lazy(() => import('@/features/deliveries/DeliveriesPage').then((m) => ({ default: m.DeliveriesPage })));
+const ChallansPage = lazy(() => import('@/features/deliveries/ChallansPage').then((m) => ({ default: m.ChallansPage })));
+const InvoicesPage = lazy(() => import('@/features/invoices/InvoicesPage').then((m) => ({ default: m.InvoicesPage })));
+const PaymentsPage = lazy(() => import('@/features/payments/PaymentsPage').then((m) => ({ default: m.PaymentsPage })));
+const LedgerPage = lazy(() => import('@/features/ledger/LedgerPage').then((m) => ({ default: m.LedgerPage })));
+const OutstandingPage = lazy(() => import('@/features/outstanding/OutstandingPage').then((m) => ({ default: m.OutstandingPage })));
+const NotesPage = lazy(() => import('@/features/notes/NotesPage').then((m) => ({ default: m.NotesPage })));
+const ComplaintsPage = lazy(() => import('@/features/complaints/ComplaintsPage').then((m) => ({ default: m.ComplaintsPage })));
+const NotificationsPage = lazy(() => import('@/features/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
+const ReportsPage = lazy(() => import('@/features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })));
+const AdvancedAnalyticsPage = lazy(() => import('@/features/analytics/AdvancedAnalyticsPage').then((m) => ({ default: m.AdvancedAnalyticsPage })));
+const TenantAuditLogsPage = lazy(() => import('@/features/audit/TenantAuditLogsPage').then((m) => ({ default: m.TenantAuditLogsPage })));
+const TallyExportPage = lazy(() => import('@/features/tally/TallyExportPage').then((m) => ({ default: m.TallyExportPage })));
+const StaffPage = lazy(() => import('@/features/settings/StaffPage').then((m) => ({ default: m.StaffPage })));
+const SubscriptionPage = lazy(() => import('@/features/settings/SubscriptionPage').then((m) => ({ default: m.SubscriptionPage })));
+const BusinessSettingsPage = lazy(() => import('@/features/settings/BusinessSettingsPage').then((m) => ({ default: m.BusinessSettingsPage })));
 
-// Platform Super Admin Pages
-import {
-  PlatformAuditPage,
-  PlatformOverviewPage,
-  PlatformPlansPage,
-  PlatformTenantsPage,
-} from '@/platform/PlatformAdminPages';
+const BuyerHomePage = lazy(() => import('@/buyer/BuyerPortalPages').then((m) => ({ default: m.BuyerHomePage })));
+const BuyerCataloguePage = lazy(() => import('@/buyer/BuyerPortalPages').then((m) => ({ default: m.BuyerCataloguePage })));
+const BuyerCartPage = lazy(() => import('@/buyer/BuyerPortalPages').then((m) => ({ default: m.BuyerCartPage })));
+const BuyerOrdersPage = lazy(() => import('@/buyer/BuyerPortalPages').then((m) => ({ default: m.BuyerOrdersPage })));
+const BuyerAccountPage = lazy(() => import('@/buyer/BuyerPortalPages').then((m) => ({ default: m.BuyerAccountPage })));
+
+const PlatformOverviewPage = lazy(() => import('@/platform/PlatformAdminPages').then((m) => ({ default: m.PlatformOverviewPage })));
+const PlatformTenantsPage = lazy(() => import('@/platform/PlatformAdminPages').then((m) => ({ default: m.PlatformTenantsPage })));
+const PlatformPlansPage = lazy(() => import('@/platform/PlatformAdminPages').then((m) => ({ default: m.PlatformPlansPage })));
+const PlatformAuditPage = lazy(() => import('@/platform/PlatformAdminPages').then((m) => ({ default: m.PlatformAuditPage })));
+
+function FeatureDetailRoute() {
+  const { slug } = useParams<{ slug?: string }>();
+  const data = FEATURE_PAGES.find((f) => f.slug === slug);
+  return data ? <FeatureLandingPage data={data} /> : <NotFoundPage />;
+}
+
+function IndustryDetailRoute() {
+  const { slug } = useParams<{ slug?: string }>();
+  const data = INDUSTRY_PAGES.find((i) => i.slug === slug);
+  return data ? <IndustryLandingPage data={data} /> : <NotFoundPage />;
+}
+
+function PortalLoadingFallback() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] text-sm text-[#64748B]">
+      Loading SupplySarthi workspace...
+    </div>
+  );
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -198,8 +217,10 @@ export function App() {
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />
           <Route path="/features" element={<FeaturesPage />} />
+          <Route path="/features/:slug" element={<FeatureDetailRoute />} />
           <Route path="/how-it-works" element={<HowItWorksPage />} />
           <Route path="/solutions" element={<SolutionsPage />} />
+          <Route path="/solutions/:slug" element={<IndustryDetailRoute />} />
           <Route path="/pricing" element={<PublicPricingPage />} />
           <Route path="/book-demo" element={<BookDemoPage />} />
           <Route path="/faq" element={<FAQPage />} />
@@ -219,16 +240,57 @@ export function App() {
           <Route path="/resources" element={<ResourcesPage />} />
           <Route path="/resources/:slug" element={<ResourcesPage />} />
           <Route path="/legal/:doc" element={<LegalPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/auth/callback" element={<AuthCallbackPage />} />
-          <Route path="/onboarding" element={<OnboardingPage />} />
+          <Route
+            path="/login"
+            element={
+              <Suspense fallback={<PortalLoadingFallback />}>
+                <PageSEO
+                  title="Sign In | SupplySarthi"
+                  description="Sign in to your SupplySarthi supplier or buyer portal."
+                  path="/login"
+                  noindex
+                />
+                <LoginPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/auth/callback"
+            element={
+              <>
+                <PageSEO
+                  title="Completing Sign In | SupplySarthi"
+                  description="Completing SupplySarthi authentication."
+                  path="/auth/callback"
+                  noindex
+                />
+                <AuthCallbackPage />
+              </>
+            }
+          />
+          <Route
+            path="/onboarding"
+            element={
+              <Suspense fallback={<PortalLoadingFallback />}>
+                <PageSEO
+                  title="Start 14-Day Free Trial | SupplySarthi"
+                  description="Create your SupplySarthi supplier workspace and start a 14-day free trial."
+                  path="/onboarding"
+                  noindex
+                />
+                <OnboardingPage />
+              </Suspense>
+            }
+          />
 
           {/* Supplier Business Portal */}
           <Route
             path="/app"
             element={
               <ProtectedRoute allowedPortal="supplier">
-                <SupplierLayout />
+                <Suspense fallback={<PortalLoadingFallback />}>
+                  <SupplierLayout />
+                </Suspense>
               </ProtectedRoute>
             }
           >
@@ -265,7 +327,9 @@ export function App() {
             path="/buyer"
             element={
               <ProtectedRoute allowedPortal="buyer">
-                <BuyerLayout />
+                <Suspense fallback={<PortalLoadingFallback />}>
+                  <BuyerLayout />
+                </Suspense>
               </ProtectedRoute>
             }
           >
@@ -281,7 +345,9 @@ export function App() {
             path="/platform"
             element={
               <ProtectedRoute allowedPortal="platform">
-                <PlatformLayout />
+                <Suspense fallback={<PortalLoadingFallback />}>
+                  <PlatformLayout />
+                </Suspense>
               </ProtectedRoute>
             }
           >
