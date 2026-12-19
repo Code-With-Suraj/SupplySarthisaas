@@ -22,7 +22,7 @@ function recoverFromStaleAssets() {
       }
       if ('serviceWorker' in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((r) => r.update()));
+        await Promise.all(regs.map((r) => r.unregister()));
       }
     } catch {
       // Ignore cleanup errors and still reload
