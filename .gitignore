@@ -17,6 +17,9 @@ dist-ssr/
 # Archives & local bundles
 *.zip
 
+# Markdown documentation
+*.md
+
 # Testing
 coverage/
 playwright-report/
