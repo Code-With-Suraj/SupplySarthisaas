@@ -156,7 +156,7 @@ export function recommendSupplySarthiPlan(
       input.monthlyOrders <= p.max_monthly_orders &&
       input.staffSeats <= p.max_staff_seats;
     if (!withinLimits) return false;
-    const features = getPlanFeatures(p.code);
+    const features = getPlanFeatures(p.code, p);
     if (input.requiresSiteWisePricing && !features.siteWisePricing) return false;
     if (input.requiresInventoryControl && !features.inventoryControl) return false;
     return true;
@@ -181,7 +181,7 @@ export function recommendSupplySarthiPlan(
     `${match.max_monthly_orders.toLocaleString('en-IN')} monthly orders`,
     `${match.max_staff_seats} staff ${match.max_staff_seats === 1 ? 'seat' : 'seats'}`,
   ];
-  const feat = getPlanFeatures(match.code);
+  const feat = getPlanFeatures(match.code, match);
   if (feat.siteWisePricing && feat.inventoryControl) {
     parts.push('site-wise pricing & inventory control');
   }

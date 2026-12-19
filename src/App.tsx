@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { MobileOfflineBanner, MobileUpdatePrompt } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
+import { supabase } from '@/lib/supabase';
 
 // Public & Auth
 import { LandingPage } from '@/marketing/LandingPage';
@@ -151,6 +152,39 @@ export function App() {
   useEffect(() => {
     void fetchPublicPlans();
     void hydrateSupabaseSession();
+
+    const handleFocus = () => {
+      void fetchPublicPlans();
+    };
+    window.addEventListener('focus', handleFocus);
+
+    const client = supabase;
+    const channel = client
+      ? client
+          .channel('ss-rt-public-plans')
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'plans' },
+            () => {
+              void fetchPublicPlans();
+            }
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'plan_features' },
+            () => {
+              void fetchPublicPlans();
+            }
+          )
+          .subscribe()
+      : null;
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      if (client && channel) {
+        void client.removeChannel(channel);
+      }
+    };
   }, [fetchPublicPlans, hydrateSupabaseSession]);
 
   return (

@@ -8,6 +8,7 @@ import { useAppStore } from '@/services/engine';
 import { startRazorpaySubscriptionCheckout } from '@/services/razorpay';
 import { PlanCode } from '@/types/database';
 import { formatDateIN, formatINR } from '@/utils/formatters';
+import { getPlanFeatures, PLAN_FEATURE_META } from '@/utils/planFeatures';
 import { toast } from 'sonner';
 
 export function SubscriptionPage() {
@@ -168,6 +169,15 @@ export function SubscriptionPage() {
           .map((plan) => {
             const isCurrent = sub?.plan_code === plan.code;
             const isBusy = busyPlan === plan.code;
+            const planFeat = getPlanFeatures(plan.code, plan);
+            const featureAccessMap = {
+              procurement_stock: planFeat.procurementStock,
+              inventory_control: planFeat.inventoryControl,
+              site_wise_pricing: planFeat.siteWisePricing,
+              tally_export: planFeat.tallyExport,
+              advanced_analytics: planFeat.advancedAnalytics,
+              audit_logs: planFeat.auditLogs,
+            };
             return (
               <Card
                 key={plan.id}
@@ -191,21 +201,22 @@ export function SubscriptionPage() {
                   <li className="flex items-center gap-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 text-[#15803D]" /> {plan.max_staff_seats} Staff Seats
                   </li>
-                  <li className="flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#15803D]" />
-                    {plan.code === 'starter'
-                      ? 'Customer-wise Pricing only'
-                      : 'Customer & Site-wise Dynamic Pricing'}
-                  </li>
-                  {plan.code !== 'starter' ? (
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#15803D]" /> Inventory &amp; Stock Control included
-                    </li>
-                  ) : (
-                    <li className="flex items-center gap-1.5 text-[#94A3B8]">
-                      <span className="w-3.5 text-center font-bold">—</span> No Site-wise Pricing / Inventory Control
-                    </li>
-                  )}
+                  {PLAN_FEATURE_META.map((feat) => {
+                    const enabled = featureAccessMap[feat.key];
+                    return (
+                      <li
+                        key={feat.key}
+                        className={`flex items-center gap-1.5 ${enabled ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}
+                      >
+                        {enabled ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#15803D] shrink-0" />
+                        ) : (
+                          <span className="w-3.5 text-center font-bold shrink-0">—</span>
+                        )}
+                        {feat.label}
+                      </li>
+                    );
+                  })}
                 </ul>
                 <Button
                   variant={isCurrent ? 'outline' : 'primary'}

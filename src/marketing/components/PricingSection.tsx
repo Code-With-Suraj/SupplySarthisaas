@@ -77,7 +77,7 @@ export function PricingSection({ onOpenDemo }: PricingSectionProps) {
         <div id="pricing-plans-cards" className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
           {paidPlans.map((plan) => {
             const isRecommended = plan.code === 'growth';
-            const features = getPlanFeatures(plan.code);
+            const features = getPlanFeatures(plan.code, plan);
             const annualSavings = plan.monthly_price * 12 - plan.yearly_price;
             const effectiveMonthly = Math.round(plan.yearly_price / 12);
 
@@ -138,7 +138,23 @@ export function PricingSection({ onOpenDemo }: PricingSectionProps) {
                   </li>
                   <li className="flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
-                    Customer portal, challans, ledger &amp; Tally XML
+                    Customer portal, challans &amp; ledger
+                  </li>
+                  <li className={`flex items-center gap-2 ${features.procurementStock ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                    {features.procurementStock ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                    ) : (
+                      <Minus className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                    )}
+                    Procurement &amp; Stock module
+                  </li>
+                  <li className={`flex items-center gap-2 ${features.inventoryControl ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                    {features.inventoryControl ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                    ) : (
+                      <Minus className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                    )}
+                    Inventory &amp; Stock Control
                   </li>
                   <li className={`flex items-center gap-2 ${features.siteWisePricing ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
                     {features.siteWisePricing ? (
@@ -148,13 +164,29 @@ export function PricingSection({ onOpenDemo }: PricingSectionProps) {
                     )}
                     Site-wise dynamic pricing
                   </li>
-                  <li className={`flex items-center gap-2 ${features.inventoryControl ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
-                    {features.inventoryControl ? (
+                  <li className={`flex items-center gap-2 ${features.tallyExport ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                    {features.tallyExport ? (
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
                     ) : (
                       <Minus className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden="true" />
                     )}
-                    Inventory &amp; Stock Control module
+                    Tally XML export
+                  </li>
+                  <li className={`flex items-center gap-2 ${features.advancedAnalytics ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                    {features.advancedAnalytics ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                    ) : (
+                      <Minus className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                    )}
+                    Advanced Analytics
+                  </li>
+                  <li className={`flex items-center gap-2 ${features.auditLogs ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                    {features.auditLogs ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                    ) : (
+                      <Minus className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                    )}
+                    Audit Logs
                   </li>
                 </ul>
 
@@ -190,8 +222,8 @@ export function PricingSection({ onOpenDemo }: PricingSectionProps) {
 
         <p className="mt-6 text-xs text-[#64748B]">
           Note: The {trialDays}-day free trial supports up to {trialPlan?.max_customers ?? 25} customers,{' '}
-          {trialPlan?.max_monthly_orders ?? 300} monthly orders, and {trialPlan?.max_staff_seats ?? 2} staff seats
-          with customer-wise pricing. Site-wise pricing and Inventory &amp; Stock Control are enabled on Growth and Business plans.
+          {trialPlan?.max_monthly_orders ?? 300} monthly orders, and {trialPlan?.max_staff_seats ?? 2} staff seats.
+          Plan pricing, limits, and module availability sync automatically from platform configuration.
         </p>
       </div>
     </section>
