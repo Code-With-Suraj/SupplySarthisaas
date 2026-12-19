@@ -37,6 +37,7 @@ export function ProductsPage() {
     product_code: '',
     sku: '',
     name: '',
+    description: '',
     category_id: '',
     unit_code: 'KG' as UnitCode,
     hsn_sac_code: '',
@@ -65,6 +66,7 @@ export function ProductsPage() {
       product_code: `PRD-${String(filtered.length + 1).padStart(3, '0')}`,
       sku: '',
       name: '',
+      description: '',
       category_id: tenantCats[0]?.id ?? '',
       unit_code: 'KG',
       hsn_sac_code: '0701',
@@ -92,6 +94,7 @@ export function ProductsPage() {
       product_code: p.product_code,
       sku: p.sku,
       name: p.name,
+      description: p.description ?? '',
       category_id: p.category_id,
       unit_code: p.unit_code,
       hsn_sac_code: p.hsn_sac_code,
@@ -114,6 +117,7 @@ export function ProductsPage() {
       product_code: form.product_code,
       sku: form.sku || form.product_code,
       name: form.name,
+      description: form.description.trim() || undefined,
       category_id: form.category_id,
       category_name: cat?.name,
       unit_code: form.unit_code,
@@ -270,13 +274,20 @@ export function ProductsPage() {
                 {filtered.map((p) => (
                   <tr key={p.id} className="hover:bg-[#F8FAFC]">
                     <td className="px-4 py-3 font-mono text-[11px]">{p.product_code}</td>
-                    <td className="px-4 py-3 font-medium text-[#0F172A] flex items-center gap-2">
-                      {p.image_url ? (
-                        <img src={p.image_url} alt={p.name} className="w-7 h-7 rounded object-cover border border-[#E2E8F0]" />
-                      ) : (
-                        <div className="w-7 h-7 rounded bg-emerald-50 text-[#15803D] flex items-center justify-center"><Package className="w-3.5 h-3.5" /></div>
-                      )}
-                      {p.name}
+                    <td className="px-4 py-3 font-medium text-[#0F172A]">
+                      <div className="flex items-center gap-2.5">
+                        {p.image_url ? (
+                          <img src={p.image_url} alt={p.name} className="w-8 h-8 rounded-md object-cover border border-[#E2E8F0] shrink-0" />
+                        ) : (
+                          <div className="w-8 h-8 rounded-md bg-emerald-50 text-[#15803D] flex items-center justify-center shrink-0"><Package className="w-3.5 h-3.5" /></div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="truncate">{p.name}</div>
+                          {p.description && (
+                            <div className="text-[11px] font-normal text-[#64748B] truncate max-w-[260px]">{p.description}</div>
+                          )}
+                        </div>
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-[#64748B]">{p.category_name ?? '—'}</td>
                     <td className="px-4 py-3">{p.unit_code}</td>
@@ -324,6 +335,9 @@ export function ProductsPage() {
                   <span className="text-[11px] font-mono text-[#64748B]">{p.product_code}</span>
                   <h4 className="text-sm font-semibold text-[#0F172A] mt-0.5 line-clamp-1">{p.name}</h4>
                   <p className="text-xs text-[#64748B] mt-0.5">{p.category_name || 'Uncategorized'} • {p.unit_code}</p>
+                  {p.description && (
+                    <p className="text-[11px] text-[#475569] mt-1.5 line-clamp-2 leading-relaxed">{p.description}</p>
+                  )}
                 </div>
               </div>
               <div className="p-4 pt-3 mt-3 border-t border-[#E2E8F0] flex items-center justify-between">
@@ -342,6 +356,16 @@ export function ProductsPage() {
             <div><Label>SKU</Label><Input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} /></div>
           </div>
           <div><Label>Product Name</Label><Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Potato (Agra)" /></div>
+          <div>
+            <Label>Description</Label>
+            <textarea
+              rows={2}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              placeholder="e.g. Fresh farm-grade Agra potatoes, ideal for hotel kitchens & catering"
+              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#15803D]/30 focus:border-[#15803D] resize-none"
+            />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <div className="flex items-center justify-between">

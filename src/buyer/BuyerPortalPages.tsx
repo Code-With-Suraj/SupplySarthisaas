@@ -8,6 +8,8 @@ import {
   Download,
   FileDown,
   FileText,
+  Grid,
+  List,
   MapPin,
   MessageSquareWarning,
   Minus,
@@ -179,16 +181,43 @@ export function BuyerHomePage() {
               sitePrices,
             });
             return (
-              <Card key={p.id} className="p-3 flex flex-col justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-[#0F172A] line-clamp-2">{p.name}</p>
-                  <p className="text-[11px] text-[#64748B] mt-0.5">{p.unit_code}</p>
-                </div>
-                <div className="mt-3">
-                  <p className="text-sm font-bold text-[#15803D] tabular-nums">{formatINR(rate)}</p>
-                  {source !== 'default' && <span className="text-[10px] text-[#15803D] capitalize">{source} rate</span>}
-                </div>
-              </Card>
+              <Link key={p.id} to="/buyer/products" className="group">
+                <Card className="h-full overflow-hidden flex flex-col justify-between transition-all hover:shadow-md hover:border-[#15803D]/40">
+                  <div>
+                    <div className="h-24 w-full bg-[#F8FAFC] overflow-hidden flex items-center justify-center">
+                      {p.image_url ? (
+                        <img
+                          src={p.image_url}
+                          alt={p.name}
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-full bg-emerald-50 text-[#15803D] flex items-center justify-center">
+                          <Package className="w-5 h-5" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="p-2.5 pb-0">
+                      <p className="text-xs font-semibold text-[#0F172A] line-clamp-1">{p.name}</p>
+                      {p.description ? (
+                        <p className="text-[10px] text-[#64748B] mt-0.5 line-clamp-2 leading-snug">{p.description}</p>
+                      ) : (
+                        <p className="text-[10px] text-[#94A3B8] mt-0.5">{p.unit_code}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="p-2.5 pt-2 flex items-baseline justify-between gap-1">
+                    <span className="text-sm font-bold text-[#15803D] tabular-nums">{formatINR(rate)}</span>
+                    <span className="text-[10px] text-[#64748B] shrink-0">/{p.unit_code}</span>
+                  </div>
+                  {source !== 'default' && (
+                    <div className="px-2.5 pb-2 -mt-1">
+                      <Badge variant="default" className="text-[9px] capitalize">{source} rate</Badge>
+                    </div>
+                  )}
+                </Card>
+              </Link>
             );
           })}
         </div>
@@ -214,6 +243,7 @@ export function BuyerCataloguePage() {
 
   const [search, setSearch] = useState('');
   const [catId, setCatId] = useState('all');
+  const [view, setView] = useState<'grid' | 'list'>('grid');
 
   const tCats = categories.filter((c) => c.tenant_id === activeTenantId);
   const tProds = useMemo(
@@ -221,7 +251,7 @@ export function BuyerCataloguePage() {
       products
         .filter((p) => p.tenant_id === activeTenantId && !p.is_archived && p.is_available)
         .filter((p) => (catId === 'all' ? true : p.category_id === catId))
-        .filter((p) => `${p.name} ${p.product_code}`.toLowerCase().includes(search.toLowerCase())),
+        .filter((p) => `${p.name} ${p.product_code} ${p.description ?? ''}`.toLowerCase().includes(search.toLowerCase())),
     [products, activeTenantId, catId, search]
   );
 
@@ -234,7 +264,7 @@ export function BuyerCataloguePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold text-[#0F172A]">Quick Order Catalogue</h1>
-          <p className="text-xs text-[#64748B]">Enter quantities directly for rapid multi-item ordering</p>
+          <p className="text-xs text-[#64748B]">{tProds.length} products available • Enter quantities for instant ordering</p>
         </div>
         <div className="flex items-center gap-2">
           <MapPin className="w-4 h-4 text-[#15803D]" />
@@ -249,19 +279,43 @@ export function BuyerCataloguePage() {
         </div>
       </div>
 
-      <Card className="p-3 flex flex-wrap gap-2">
+      <Card className="p-3 flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products..." className="pl-9" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products or description..." className="pl-9" />
         </div>
         <Select value={catId} onChange={(e) => setCatId(e.target.value)} className="w-44">
           <option value="all">All Categories</option>
           {tCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
+        <div className="flex rounded-lg border border-[#E2E8F0] p-0.5 bg-[#F8FAFC]">
+          <button
+            type="button"
+            onClick={() => setView('grid')}
+            aria-label="Grid view"
+            className={`px-2.5 py-1.5 rounded-md text-xs flex items-center gap-1 transition-colors ${view === 'grid' ? 'bg-white text-[#15803D] shadow-sm font-medium' : 'text-[#64748B]'}`}
+          >
+            <Grid className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('list')}
+            aria-label="List view"
+            className={`px-2.5 py-1.5 rounded-md text-xs flex items-center gap-1 transition-colors ${view === 'list' ? 'bg-white text-[#15803D] shadow-sm font-medium' : 'text-[#64748B]'}`}
+          >
+            <List className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </Card>
 
-      <Card className="overflow-hidden">
-        <div className="divide-y divide-[#E2E8F0]">
+      {tProds.length === 0 ? (
+        <Card className="p-10 text-center">
+          <Package className="w-8 h-8 text-[#CBD5E1] mx-auto mb-2" />
+          <p className="text-sm font-medium text-[#0F172A]">No matching products found</p>
+          <p className="text-xs text-[#64748B] mt-0.5">Try clearing your search or selecting another category.</p>
+        </Card>
+      ) : view === 'grid' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {tProds.map((p) => {
             const { rate, source } = resolveEffectivePrice({
               product: p,
@@ -272,48 +326,168 @@ export function BuyerCataloguePage() {
             });
             const qty = getQty(p.id);
             return (
-              <div key={p.id} className="p-3 sm:px-4 flex items-center justify-between gap-3 hover:bg-[#F8FAFC]">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[#0F172A] truncate">{p.name}</p>
-                  <p className="text-xs text-[#64748B]">
-                    {p.unit_code} • <span className="font-bold text-[#15803D] tabular-nums">{formatINR(rate)}</span>
-                    {source !== 'default' && <Badge variant="default" className="ml-1.5 text-[10px]">{source} price</Badge>}
-                  </p>
+              <Card
+                key={p.id}
+                className={`overflow-hidden flex flex-col justify-between transition-all hover:shadow-md ${qty > 0 ? 'ring-2 ring-[#15803D]/40 border-[#15803D]' : ''}`}
+              >
+                <div>
+                  <div className="relative h-40 w-full bg-[#F8FAFC] flex items-center justify-center overflow-hidden">
+                    {p.image_url ? (
+                      <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" loading="lazy" />
+                    ) : (
+                      <div className="flex flex-col items-center gap-1.5 text-[#94A3B8]">
+                        <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-[#15803D] flex items-center justify-center">
+                          <Package className="w-6 h-6" />
+                        </div>
+                        <span className="text-[10px]">No image</span>
+                      </div>
+                    )}
+                    {p.category_name && (
+                      <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-white/90 backdrop-blur-sm text-[10px] font-medium text-[#0F172A] shadow-sm">
+                        {p.category_name}
+                      </span>
+                    )}
+                    {source !== 'default' && (
+                      <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-[#15803D] text-white text-[10px] font-medium capitalize shadow-sm">
+                        {source} rate
+                      </span>
+                    )}
+                  </div>
+                  <div className="p-3.5 pb-0">
+                    <h3 className="text-sm font-semibold text-[#0F172A] line-clamp-1">{p.name}</h3>
+                    {p.description ? (
+                      <p className="text-xs text-[#64748B] mt-1 line-clamp-2 leading-relaxed">{p.description}</p>
+                    ) : (
+                      <p className="text-[11px] text-[#94A3B8] mt-1">Min order: {formatQty(p.min_order_qty)} {p.unit_code}</p>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    aria-label={`Decrease ${p.name}`}
-                    onClick={() => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, p.id, Math.max(0, qty - p.qty_increment))}
-                    className="w-8 h-8 rounded-lg border border-[#E2E8F0] flex items-center justify-center hover:bg-[#F1F5F9]"
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    aria-label={`Quantity for ${p.name}`}
-                    value={qty || ''}
-                    placeholder="0"
-                    onChange={(e) => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, p.id, Number(e.target.value) || 0)}
-                    className="w-16 h-8 text-center border border-[#E2E8F0] rounded-lg text-xs font-semibold tabular-nums"
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Increase ${p.name}`}
-                    onClick={() => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, p.id, qty + p.qty_increment)}
-                    className="w-8 h-8 rounded-lg bg-[#15803D] text-white flex items-center justify-center hover:bg-[#14532D]"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
+                <div className="p-3.5 pt-3 mt-3 border-t border-[#F1F5F9] flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-base font-bold text-[#15803D] tabular-nums">{formatINR(rate)}</span>
+                    <span className="text-[11px] text-[#64748B] ml-1">/{p.unit_code}</span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {qty > 0 ? (
+                      <>
+                        <button
+                          type="button"
+                          aria-label={`Decrease ${p.name}`}
+                          onClick={() => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, p.id, Math.max(0, qty - p.qty_increment))}
+                          className="w-8 h-8 rounded-lg border border-[#E2E8F0] flex items-center justify-center hover:bg-[#F1F5F9]"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          aria-label={`Quantity for ${p.name}`}
+                          value={qty}
+                          onChange={(e) => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, p.id, Number(e.target.value) || 0)}
+                          className="w-12 h-8 text-center border border-[#15803D]/40 bg-emerald-50/40 rounded-lg text-xs font-semibold tabular-nums text-[#0F172A]"
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Increase ${p.name}`}
+                          onClick={() => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, p.id, qty + p.qty_increment)}
+                          className="w-8 h-8 rounded-lg bg-[#15803D] text-white flex items-center justify-center hover:bg-[#14532D]"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        aria-label={`Add ${p.name}`}
+                        onClick={() => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, p.id, Math.max(p.min_order_qty, p.qty_increment))}
+                        className="h-8 px-3 text-xs"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Add
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              </div>
+              </Card>
             );
           })}
         </div>
-      </Card>
+      ) : (
+        <Card className="overflow-hidden">
+          <div className="divide-y divide-[#E2E8F0]">
+            {tProds.map((p) => {
+              const { rate, source } = resolveEffectivePrice({
+                product: p,
+                customerId: activeCustomer.id,
+                siteId: selectedSiteId,
+                customerPrices,
+                sitePrices,
+              });
+              const qty = getQty(p.id);
+              return (
+                <div key={p.id} className="p-3 sm:px-4 flex items-center justify-between gap-3 hover:bg-[#F8FAFC]">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    {p.image_url ? (
+                      <img
+                        src={p.image_url}
+                        alt={p.name}
+                        className="w-14 h-14 rounded-xl object-cover border border-[#E2E8F0] shrink-0"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-xl bg-emerald-50 border border-emerald-100 text-[#15803D] flex items-center justify-center shrink-0">
+                        <Package className="w-5 h-5" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-[#0F172A] truncate">{p.name}</p>
+                      {p.description && (
+                        <p className="text-[11px] text-[#64748B] line-clamp-1 mt-0.5">{p.description}</p>
+                      )}
+                      <p className="text-xs text-[#64748B] mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold text-[#15803D] tabular-nums">{formatINR(rate)}</span>
+                        <span>/{p.unit_code}</span>
+                        {source !== 'default' && <Badge variant="default" className="text-[10px] capitalize">{source} price</Badge>}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      aria-label={`Decrease ${p.name}`}
+                      onClick={() => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, p.id, Math.max(0, qty - p.qty_increment))}
+                      className="w-8 h-8 rounded-lg border border-[#E2E8F0] flex items-center justify-center hover:bg-[#F1F5F9]"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      aria-label={`Quantity for ${p.name}`}
+                      value={qty || ''}
+                      placeholder="0"
+                      onChange={(e) => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, p.id, Number(e.target.value) || 0)}
+                      className="w-14 h-8 text-center border border-[#E2E8F0] rounded-lg text-xs font-semibold tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Increase ${p.name}`}
+                      onClick={() => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, p.id, qty + p.qty_increment)}
+                      className="w-8 h-8 rounded-lg bg-[#15803D] text-white flex items-center justify-center hover:bg-[#14532D]"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
     </div>
   );
 }
