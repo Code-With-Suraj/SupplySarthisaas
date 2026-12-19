@@ -780,6 +780,32 @@ export async function sbToggleProductArchive(tenantId: string, productId: string
   await supabase.from('products').update({ is_archived: archive }).eq('tenant_id', tenantId).eq('id', productId);
 }
 
+export async function sbDeleteProduct(
+  tenantId: string,
+  productId: string,
+  imagePath?: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: false, error: 'Supabase not configured.' };
+  const { error } = await supabase
+    .from('products')
+    .delete()
+    .eq('tenant_id', tenantId)
+    .eq('id', productId);
+  if (error) {
+    if (error.code === '23503' || error.message.toLowerCase().includes('foreign key')) {
+      return {
+        ok: false,
+        error: 'This product is linked to existing orders, deliveries, or purchases. Please Archive it instead.',
+      };
+    }
+    return { ok: false, error: error.message };
+  }
+  if (imagePath) {
+    await supabase.storage.from('product-images').remove([imagePath]).catch(() => undefined);
+  }
+  return { ok: true };
+}
+
 export async function sbCreateCustomer(tenantId: string, c: Omit<SupplierCustomer, 'id' | 'tenant_id' | 'created_at'>) {
   if (!supabase) return { error: 'Supabase not configured' };
   const { data, error } = await supabase.rpc('create_supplier_customer_with_balance', {

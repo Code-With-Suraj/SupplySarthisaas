@@ -71,6 +71,7 @@ import {
   sbRejectComplaint,
   sbReversePayment,
   sbSubmitComplaint,
+  sbDeleteProduct,
   sbToggleProductArchive,
   sbUpdateBusinessSettings,
   sbUpdateCustomer,
@@ -200,6 +201,7 @@ interface AppState {
   createCategory: (tenantId: string, name: string, description?: string) => Promise<{ ok: boolean; category?: Category; error?: string }>;
   upsertProduct: (tenantId: string, prod: Omit<Product, 'id' | 'tenant_id' | 'updated_at'> & { id?: string }) => Product;
   toggleProductArchive: (tenantId: string, productId: string, archive: boolean) => void;
+  deleteProduct: (tenantId: string, productId: string) => Promise<{ ok: boolean; error?: string }>;
   createCustomer: (tenantId: string, cust: Omit<SupplierCustomer, 'id' | 'tenant_id' | 'created_at'>) => { ok: boolean; customer?: SupplierCustomer; error?: string };
   updateCustomer: (tenantId: string, customerId: string, patch: Partial<Omit<SupplierCustomer, 'id' | 'tenant_id' | 'created_at'>>) => { ok: boolean; customer?: SupplierCustomer; error?: string };
   createSite: (tenantId: string, site: Omit<CustomerSite, 'id' | 'tenant_id'>) => CustomerSite;
@@ -1124,6 +1126,38 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (get().dataSource === 'supabase') {
       void sbToggleProductArchive(tenantId, productId, archive).then(() => get().syncFromSupabase(tenantId));
     }
+  },
+
+  deleteProduct: async (tenantId, productId) => {
+    const state = get();
+    const target = state.products.find((p) => p.tenant_id === tenantId && p.id === productId);
+    if (!target) {
+      return { ok: false, error: 'Product not found.' };
+    }
+    if (state.dataSource === 'supabase') {
+      const res = await sbDeleteProduct(tenantId, productId, target.primary_image_path);
+      if (!res.ok) {
+        return res;
+      }
+      set({
+        products: get().products.filter((p) => !(p.tenant_id === tenantId && p.id === productId)),
+        inventoryItems: get().inventoryItems.filter((i) => !(i.tenant_id === tenantId && i.product_id === productId)),
+      });
+      void get().syncFromSupabase(tenantId);
+      return { ok: true };
+    }
+    const usedInOrders = state.orders.some((o) => o.tenant_id === tenantId && o.items.some((i) => i.product_id === productId));
+    if (usedInOrders) {
+      return {
+        ok: false,
+        error: 'This product is linked to existing orders. Please Archive it instead.',
+      };
+    }
+    set({
+      products: state.products.filter((p) => !(p.tenant_id === tenantId && p.id === productId)),
+      inventoryItems: state.inventoryItems.filter((i) => !(i.tenant_id === tenantId && i.product_id === productId)),
+    });
+    return { ok: true };
   },
 
   createCustomer: (tenantId, cust) => {

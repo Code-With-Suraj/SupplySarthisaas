@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import ExcelJS from 'exceljs';
-import { Download, Grid, List, Package, Plus, Search, Upload } from 'lucide-react';
+import { Download, Grid, List, Package, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
 import { sbUploadProductImage } from '@/services/supabaseSync';
@@ -13,8 +13,72 @@ import { toast } from 'sonner';
 
 const UNITS: UnitCode[] = ['KG', 'GM', 'PCS', 'BOX', 'PACKET', 'LTR', 'BAG', 'DOZEN', 'CRATE', 'BOTTLE'];
 
+const CSV_TEMPLATE_HEADERS = [
+  'Product Code',
+  'SKU',
+  'Product Name',
+  'Description',
+  'Category',
+  'Unit',
+  'HSN/SAC',
+  'GST Rate %',
+  'Default Selling Price',
+  'Min Order Qty',
+  'Qty Increment',
+  'Available',
+];
+
+function escapeCsvCell(value: string | number | boolean): string {
+  const s = String(value);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function parseCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        current += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      cells.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+interface ParsedImportRow {
+  code: string;
+  sku: string;
+  name: string;
+  description: string;
+  category: string;
+  unit: UnitCode;
+  hsn: string;
+  gst: number;
+  price: number;
+  minOrderQty: number;
+  qtyIncrement: number;
+  isAvailable: boolean;
+  status: 'ready' | 'duplicate' | 'invalid';
+}
+
 export function ProductsPage() {
-  const { session, dataSource, products, categories, createCategory, upsertProduct, toggleProductArchive } = useAppStore();
+  const { session, dataSource, products, categories, createCategory, upsertProduct, toggleProductArchive, deleteProduct } = useAppStore();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -30,8 +94,10 @@ export function ProductsPage() {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [dupMode, setDupMode] = useState<'skip' | 'update' | 'reject'>('skip');
-  const [importRows, setImportRows] = useState<{ code: string; sku: string; name: string; unit: UnitCode; hsn: string; gst: number; price: number; status: string }[]>([]);
+  const [importRows, setImportRows] = useState<ParsedImportRow[]>([]);
   const [editing, setEditing] = useState<Product | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
 
   const [form, setForm] = useState({
     product_code: '',
@@ -183,8 +249,21 @@ export function ProductsPage() {
               exportToExcel({
                 filename: 'SupplySarthi-Products',
                 sheetName: 'Products',
-                headers: ['Code', 'SKU', 'Name', 'Unit', 'HSN', 'GST%', 'Default Price'],
-                rows: filtered.map((p) => [p.product_code, p.sku, p.name, p.unit_code, p.hsn_sac_code, p.gst_rate_pct, p.default_selling_price]),
+                headers: CSV_TEMPLATE_HEADERS,
+                rows: filtered.map((p) => [
+                  p.product_code,
+                  p.sku,
+                  p.name,
+                  p.description ?? '',
+                  p.category_name ?? '',
+                  p.unit_code,
+                  p.hsn_sac_code,
+                  p.gst_rate_pct,
+                  p.default_selling_price,
+                  p.min_order_qty,
+                  p.qty_increment,
+                  p.is_available ? 'TRUE' : 'FALSE',
+                ]),
               })
             }
           >
@@ -198,21 +277,31 @@ export function ProductsPage() {
               setImportOpen(true);
             }}
           >
-            <Upload className="w-3.5 h-3.5" /> Import Excel
+            <Upload className="w-3.5 h-3.5" /> Import CSV / Excel
           </Button>
           <Button
             variant="outline"
             size="sm"
-            onClick={() =>
-              exportToExcel({
-                filename: 'Product-Import-Template',
-                sheetName: 'Template',
-                headers: ['Product Code', 'SKU', 'Product Name', 'Unit', 'HSN/SAC', 'GST Rate %', 'Default Selling Price'],
-                rows: [['PRD-100', 'SKU-100', 'Sample Tomato', 'KG', '0702', 0, 40]],
-              })
-            }
+            onClick={() => {
+              const sampleCategory = tenantCats[0]?.name ?? 'Vegetables';
+              const rows = [
+                CSV_TEMPLATE_HEADERS,
+                ['PRD-100', 'SKU-100', 'Fresh Tomato (Hybrid)', 'Farm fresh red tomatoes, suitable for hotels & catering', sampleCategory, 'KG', '0702', 0, 40, 5, 1, 'TRUE'],
+                ['PRD-101', 'SKU-101', 'Potato (Agra)', 'Clean graded Agra potatoes for daily kitchen supply', sampleCategory, 'KG', '0701', 0, 28, 10, 5, 'TRUE'],
+              ];
+              const csvContent = rows.map((r) => r.map(escapeCsvCell).join(',')).join('\r\n');
+              const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = 'Product-Import-Template.csv';
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              URL.revokeObjectURL(url);
+            }}
           >
-            <Download className="w-3.5 h-3.5" /> Sample Template
+            <Download className="w-3.5 h-3.5" /> CSV Template
           </Button>
           <Button
             variant="outline"
@@ -298,13 +387,21 @@ export function ProductsPage() {
                         {p.is_archived ? 'Archived' : p.is_available ? 'Available' : 'Out of Stock'}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3 text-right space-x-2">
+                    <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
                       <button onClick={() => openEdit(p)} className="text-[#15803D] font-medium hover:underline">Edit</button>
                       <button
                         onClick={() => toggleProductArchive(tenantId, p.id, !p.is_archived)}
-                        className="text-[#64748B] hover:text-[#DC2626]"
+                        className="text-[#64748B] hover:text-[#D97706]"
                       >
                         {p.is_archived ? 'Restore' : 'Archive'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingProduct(p)}
+                        className="text-[#DC2626] hover:underline inline-flex items-center gap-0.5"
+                        title="Delete product"
+                      >
+                        <Trash2 className="w-3 h-3" /> Delete
                       </button>
                     </td>
                   </tr>
@@ -340,9 +437,20 @@ export function ProductsPage() {
                   )}
                 </div>
               </div>
-              <div className="p-4 pt-3 mt-3 border-t border-[#E2E8F0] flex items-center justify-between">
+              <div className="p-4 pt-3 mt-3 border-t border-[#E2E8F0] flex items-center justify-between gap-2">
                 <span className="text-base font-bold tabular-nums text-[#15803D]">{formatINR(p.default_selling_price)}</span>
-                <Button variant="outline" size="sm" onClick={() => openEdit(p)}>Edit</Button>
+                <div className="flex items-center gap-1.5">
+                  <Button variant="outline" size="sm" onClick={() => openEdit(p)}>Edit</Button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${p.name}`}
+                    onClick={() => setDeletingProduct(p)}
+                    className="h-8 w-8 rounded-lg border border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2] flex items-center justify-center"
+                    title="Delete product"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             </Card>
           ))}
@@ -487,43 +595,116 @@ export function ProductsPage() {
         </form>
       </Modal>
 
-      <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Bulk Import Products (Excel)" maxWidth="max-w-2xl">
+      <Modal open={Boolean(deletingProduct)} onClose={() => { if (!deletingBusy) setDeletingProduct(null); }} title="Delete Product">
+        <div className="space-y-4">
+          <p className="text-xs text-[#475569] leading-relaxed">
+            Are you sure you want to permanently delete{' '}
+            <span className="font-semibold text-[#0F172A]">{deletingProduct?.name}</span>
+            {deletingProduct?.product_code ? ` (${deletingProduct.product_code})` : ''}?
+            This will also remove its stored product image.
+          </p>
+          <p className="text-[11px] text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-3 py-2">
+            Note: Products already used in orders, deliveries, or purchases cannot be deleted — use Archive instead.
+          </p>
+          <div className="flex justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
+            <Button type="button" variant="outline" disabled={deletingBusy} onClick={() => setDeletingProduct(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={deletingBusy}
+              onClick={async () => {
+                if (!deletingProduct) return;
+                setDeletingBusy(true);
+                const res = await deleteProduct(tenantId, deletingProduct.id);
+                setDeletingBusy(false);
+                if (!res.ok) {
+                  toast.error(res.error ?? 'Failed to delete product.');
+                  return;
+                }
+                toast.success(`Deleted "${deletingProduct.name}"`);
+                setDeletingProduct(null);
+              }}
+            >
+              <Trash2 className="w-3.5 h-3.5" /> {deletingBusy ? 'Deleting...' : 'Delete Product'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Bulk Import Products (CSV / Excel)" maxWidth="max-w-3xl">
         <div className="space-y-4 text-xs">
+          <p className="text-[11px] text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-3 py-2">
+            Columns: <span className="font-medium text-[#0F172A]">{CSV_TEMPLATE_HEADERS.join(', ')}</span>
+          </p>
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <Label>Upload .xlsx File</Label>
+              <Label>Upload .csv or .xlsx File</Label>
               <input
                 type="file"
-                accept=".xlsx"
+                accept=".csv,.xlsx"
                 onChange={async (e) => {
                   const f = e.target.files?.[0];
                   if (!f) return;
-                  const buf = await f.arrayBuffer();
-                  const wb = new ExcelJS.Workbook();
-                  await wb.xlsx.load(buf);
-                  const ws = wb.worksheets[0];
-                  const parsed: typeof importRows = [];
-                  ws?.eachRow((row, idx) => {
-                    if (idx === 1) return;
-                    const code = String(row.getCell(1).value ?? '').trim();
-                    const sku = String(row.getCell(2).value ?? code).trim();
-                    const name = String(row.getCell(3).value ?? '').trim();
-                    const unitRaw = String(row.getCell(4).value ?? 'KG').trim().toUpperCase();
+                  const toParsedRow = (cells: string[]): ParsedImportRow => {
+                    const isNewFormat = cells.length >= 9;
+                    const code = (cells[0] ?? '').trim();
+                    const sku = (cells[1] ?? code).trim() || code;
+                    const name = (cells[2] ?? '').trim();
+                    const description = isNewFormat ? (cells[3] ?? '').trim() : '';
+                    const category = isNewFormat ? (cells[4] ?? '').trim() : '';
+                    const unitRaw = (cells[isNewFormat ? 5 : 3] ?? 'KG').trim().toUpperCase();
                     const unit = UNITS.includes(unitRaw as UnitCode) ? (unitRaw as UnitCode) : 'KG';
-                    const hsn = String(row.getCell(5).value ?? '').trim();
-                    const gst = Number(row.getCell(6).value ?? 0);
-                    const price = Number(row.getCell(7).value ?? 0);
+                    const hsn = (cells[isNewFormat ? 6 : 4] ?? '').trim();
+                    const gst = Number(cells[isNewFormat ? 7 : 5] ?? 0) || 0;
+                    const price = Number(cells[isNewFormat ? 8 : 6] ?? 0) || 0;
+                    const minOrderQty = isNewFormat ? Math.max(0.1, Number(cells[9] ?? 1) || 1) : 1;
+                    const qtyIncrement = isNewFormat ? Math.max(0.1, Number(cells[10] ?? 1) || 1) : 1;
+                    const availRaw = isNewFormat ? (cells[11] ?? 'TRUE').trim().toLowerCase() : 'true';
+                    const isAvailable = !['false', '0', 'no', 'n'].includes(availRaw);
                     const isDup = products.some((p) => p.tenant_id === tenantId && p.product_code === code);
-                    parsed.push({
+                    return {
                       code,
                       sku,
                       name,
+                      description,
+                      category,
                       unit,
                       hsn,
                       gst,
                       price,
+                      minOrderQty,
+                      qtyIncrement,
+                      isAvailable,
                       status: !code || !name ? 'invalid' : isDup ? 'duplicate' : 'ready',
-                    });
+                    };
+                  };
+
+                  if (f.name.toLowerCase().endsWith('.csv')) {
+                    const text = await f.text();
+                    const lines = text
+                      .replace(/^\uFEFF/, '')
+                      .split(/\r?\n/)
+                      .filter((l) => l.trim().length > 0);
+                    const parsed = lines.slice(1).map((line) => toParsedRow(parseCsvLine(line)));
+                    setImportRows(parsed);
+                    return;
+                  }
+
+                  const buf = await f.arrayBuffer();
+                  const wb = new ExcelJS.Workbook();
+                  await wb.xlsx.load(buf);
+                  const ws = wb.worksheets[0];
+                  const parsed: ParsedImportRow[] = [];
+                  ws?.eachRow((row, idx) => {
+                    if (idx === 1) return;
+                    const cells: string[] = [];
+                    for (let col = 1; col <= 12; col++) {
+                      const val = row.getCell(col).value;
+                      cells.push(val == null ? '' : String(val));
+                    }
+                    parsed.push(toParsedRow(cells));
                   });
                   setImportRows(parsed);
                 }}
@@ -540,18 +721,31 @@ export function ProductsPage() {
           </div>
 
           {importRows.length > 0 && (
-            <div className="border border-[#E2E8F0] rounded-lg max-h-56 overflow-y-auto">
+            <div className="border border-[#E2E8F0] rounded-lg max-h-56 overflow-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0]">
-                  <tr><th className="px-3 py-2">Code</th><th className="px-3 py-2">Name</th><th className="px-3 py-2">Unit</th><th className="px-3 py-2 text-right">Price</th><th className="px-3 py-2">Validation</th></tr>
+                  <tr>
+                    <th className="px-3 py-2">Code</th>
+                    <th className="px-3 py-2">Name</th>
+                    <th className="px-3 py-2">Category</th>
+                    <th className="px-3 py-2">Unit</th>
+                    <th className="px-3 py-2 text-right">Price</th>
+                    <th className="px-3 py-2">MOQ</th>
+                    <th className="px-3 py-2">Validation</th>
+                  </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]">
                   {importRows.map((r, i) => (
                     <tr key={i}>
                       <td className="px-3 py-1.5 font-mono">{r.code}</td>
-                      <td className="px-3 py-1.5">{r.name}</td>
+                      <td className="px-3 py-1.5">
+                        <div>{r.name}</div>
+                        {r.description && <div className="text-[10px] text-[#64748B] truncate max-w-[180px]">{r.description}</div>}
+                      </td>
+                      <td className="px-3 py-1.5 text-[#64748B]">{r.category || '—'}</td>
                       <td className="px-3 py-1.5">{r.unit}</td>
                       <td className="px-3 py-1.5 text-right">{formatINR(r.price)}</td>
+                      <td className="px-3 py-1.5">{r.minOrderQty}</td>
                       <td className="px-3 py-1.5"><Badge variant={r.status === 'ready' ? 'success' : r.status === 'duplicate' ? 'warning' : 'danger'}>{r.status}</Badge></td>
                     </tr>
                   ))}
@@ -574,21 +768,31 @@ export function ProductsPage() {
                   if (r.status === 'invalid') continue;
                   const existing = products.find((p) => p.tenant_id === tenantId && p.product_code === r.code);
                   if (existing && dupMode === 'skip') continue;
+                  const matchedCat = r.category
+                    ? tenantCats.find((c) => c.name.trim().toLowerCase() === r.category.trim().toLowerCase())
+                    : undefined;
+                  const fallbackCat = existing
+                    ? tenantCats.find((c) => c.id === existing.category_id)
+                    : tenantCats[0];
+                  const chosenCat = matchedCat ?? fallbackCat;
                   upsertProduct(tenantId, {
                     id: existing?.id,
                     product_code: r.code,
                     sku: r.sku,
                     name: r.name,
-                    category_id: tenantCats[0]?.id ?? '',
-                    category_name: tenantCats[0]?.name,
+                    description: r.description || existing?.description,
+                    category_id: chosenCat?.id ?? '',
+                    category_name: chosenCat?.name,
                     unit_code: r.unit,
                     hsn_sac_code: r.hsn,
                     gst_rate_pct: r.gst,
                     default_selling_price: r.price,
-                    min_order_qty: 1,
-                    qty_increment: 1,
-                    is_available: true,
-                    is_archived: false,
+                    min_order_qty: r.minOrderQty,
+                    qty_increment: r.qtyIncrement,
+                    is_available: r.isAvailable,
+                    is_archived: existing?.is_archived ?? false,
+                    primary_image_path: existing?.primary_image_path,
+                    image_url: existing?.image_url,
                   });
                   imported++;
                 }
