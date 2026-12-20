@@ -107,3 +107,5 @@ export function PlatformLayout() {
     </div>
   );
 }
+
+export default PlatformLayout;

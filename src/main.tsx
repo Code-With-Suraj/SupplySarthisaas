@@ -47,8 +47,14 @@ function recoverFromStaleAssets(): void {
 }
 
 window.addEventListener('vite:preloadError', (event) => {
-  event.preventDefault();
-  recoverFromStaleAssets();
+  try {
+    if (window.sessionStorage.getItem(RECOVERY_KEY) !== '1') {
+      event.preventDefault();
+      recoverFromStaleAssets();
+    }
+  } catch {
+    // Allow error boundary to display the reload button
+  }
 });
 
 class RootErrorBoundary extends React.Component<

@@ -42,9 +42,10 @@ import { INDUSTRY_PAGES } from '@/pages/seo/industryPagesData';
 const LoginPage = lazy(() => import('@/features/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
 const OnboardingPage = lazy(() => import('@/features/onboarding/OnboardingPage').then((m) => ({ default: m.OnboardingPage })));
 
+import { PlatformLayout } from '@/components/layouts/PlatformLayout';
+
 const SupplierLayout = lazy(() => import('@/components/layouts/SupplierLayout').then((m) => ({ default: m.SupplierLayout })));
 const BuyerLayout = lazy(() => import('@/components/layouts/BuyerLayout').then((m) => ({ default: m.BuyerLayout })));
-const PlatformLayout = lazy(() => import('@/components/layouts/PlatformLayout').then((m) => ({ default: m.PlatformLayout })));
 
 const SupplierDashboardPage = lazy(() => import('@/features/dashboard/SupplierDashboardPage').then((m) => ({ default: m.SupplierDashboardPage })));
 const ProductsPage = lazy(() => import('@/features/products/ProductsPage').then((m) => ({ default: m.ProductsPage })));
