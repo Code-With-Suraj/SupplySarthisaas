@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Minus } from 'lucide-react';
 import { useAppStore } from '@/services/engine';
 import { formatINR } from '@/utils/formatters';
-import { PLAN_FEATURE_META, resolvePlanFeatureFlags } from '@/utils/planFeatures';
+import { getPlanFeatures } from '@/utils/planFeatures';
 import { trackMarketingEvent } from '../utils/marketingAnalytics';
 
 interface PricingSectionProps {
@@ -77,7 +77,7 @@ export function PricingSection({ onOpenDemo }: PricingSectionProps) {
         <div id="pricing-plans-cards" className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
           {paidPlans.map((plan) => {
             const isRecommended = plan.code === 'growth';
-            const featureFlags = resolvePlanFeatureFlags(plan.code, plan);
+            const features = getPlanFeatures(plan.code, plan);
             const annualSavings = plan.monthly_price * 12 - plan.yearly_price;
             const effectiveMonthly = Math.round(plan.yearly_price / 12);
 
@@ -140,22 +140,54 @@ export function PricingSection({ onOpenDemo }: PricingSectionProps) {
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
                     Customer portal, challans &amp; ledger
                   </li>
-                  {PLAN_FEATURE_META.map((feat) => {
-                    const enabled = featureFlags[feat.key];
-                    return (
-                      <li
-                        key={feat.key}
-                        className={`flex items-center gap-2 ${enabled ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}
-                      >
-                        {enabled ? (
-                          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
-                        ) : (
-                          <Minus className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden="true" />
-                        )}
-                        {feat.label}
-                      </li>
-                    );
-                  })}
+                  <li className={`flex items-center gap-2 ${features.procurementStock ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                    {features.procurementStock ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                    ) : (
+                      <Minus className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                    )}
+                    Procurement &amp; Stock module
+                  </li>
+                  <li className={`flex items-center gap-2 ${features.inventoryControl ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                    {features.inventoryControl ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                    ) : (
+                      <Minus className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                    )}
+                    Inventory &amp; Stock Control
+                  </li>
+                  <li className={`flex items-center gap-2 ${features.siteWisePricing ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                    {features.siteWisePricing ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                    ) : (
+                      <Minus className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                    )}
+                    Site-wise dynamic pricing
+                  </li>
+                  <li className={`flex items-center gap-2 ${features.tallyExport ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                    {features.tallyExport ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                    ) : (
+                      <Minus className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                    )}
+                    Tally XML export
+                  </li>
+                  <li className={`flex items-center gap-2 ${features.advancedAnalytics ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                    {features.advancedAnalytics ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                    ) : (
+                      <Minus className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                    )}
+                    Advanced Analytics
+                  </li>
+                  <li className={`flex items-center gap-2 ${features.auditLogs ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                    {features.auditLogs ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
+                    ) : (
+                      <Minus className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                    )}
+                    Audit Logs
+                  </li>
                 </ul>
 
                 <div className="space-y-2">

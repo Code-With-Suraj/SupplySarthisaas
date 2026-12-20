@@ -69,9 +69,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/app/orders', label: 'Orders', icon: ClipboardList, desc: 'Customer orders & entry' },
       { to: '/app/demand', label: 'Demand Planning', icon: BarChart3, desc: 'Consolidated procurement' },
-      { to: '/app/smart-procurement', label: 'Smart Procurement', icon: ShoppingBag, desc: 'Kal kitna maal kharidna hai?' },
-      { to: '/app/deliveries', label: 'Deliveries', icon: Truck, desc: 'Dispatch & rate changes' },
-      { to: '/app/delivery-proofs', label: 'Delivery Proofs (POD)', icon: FileCheck, desc: 'Photos & receiver signature' },
+      { to: '/app/deliveries', label: 'Deliveries', icon: Truck, desc: 'Dispatch & delivery tracking' },
       { to: '/app/challans', label: 'Delivery Challans', icon: FileCheck, desc: 'Challans & billing status' },
       { to: '/app/delivered-pricing', label: 'Delivered Pricing', icon: Tags, desc: 'Revise rates before billing' },
     ],
@@ -95,19 +93,11 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'ACCOUNTING',
     items: [
-      { to: '/app/invoices', label: 'Invoices', icon: Receipt, desc: 'Daily, monthly & manual GST' },
+      { to: '/app/invoices', label: 'Invoices', icon: Receipt, desc: 'Daily & monthly GST invoices' },
       { to: '/app/payments', label: 'Payments', icon: Wallet, desc: 'Collections & FIFO allocation' },
       { to: '/app/ledger', label: 'Customer Ledger', icon: FileText, desc: 'Running debit/credit history' },
       { to: '/app/outstanding', label: 'Outstanding', icon: CreditCard, desc: 'Receivables & ageing buckets' },
-      { to: '/app/payment-recovery', label: 'Payment Recovery', icon: Bell, desc: 'Auto reminders & promises' },
       { to: '/app/notes', label: 'Credit / Debit Notes', icon: FileSpreadsheet, desc: 'GST adjustments & returns' },
-    ],
-  },
-  {
-    label: 'GST & COMPLIANCE',
-    items: [
-      { to: '/app/eway-bills', label: 'E-Way Bills', icon: Truck, desc: 'Part A/B & NIC bulk JSON' },
-      { to: '/app/gstr1', label: 'GSTR-1 Export', icon: FileSpreadsheet, desc: 'B2B, HSN 12A/12B & JSON' },
     ],
   },
   {
@@ -121,7 +111,6 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'ANALYTICS',
     items: [
       { to: '/app/reports', label: 'Reports', icon: BarChart3, desc: 'Sales, GST & ageing reports' },
-      { to: '/app/profitability', label: 'Customer Profitability', icon: IndianRupee, desc: 'Actual margin & expenses' },
       { to: '/app/analytics', label: 'Advanced Analytics', icon: BarChart3, desc: 'Revenue, DSO & cohort insights' },
       { to: '/app/tally', label: 'Tally XML Export', icon: FileSpreadsheet, desc: 'Export vouchers to Tally' },
     ],
@@ -176,12 +165,6 @@ export function SupplierLayout() {
     if (item.to === '/app/tally' && !planFeatures.tallyExport) return false;
     if (item.to === '/app/analytics' && !planFeatures.advancedAnalytics) return false;
     if (item.to === '/app/audit-logs' && !planFeatures.auditLogs) return false;
-    if (item.to === '/app/smart-procurement' && !planFeatures.smartProcurement) return false;
-    if (item.to === '/app/delivery-proofs' && !planFeatures.digitalPod) return false;
-    if (item.to === '/app/payment-recovery' && !planFeatures.automaticPaymentRecovery) return false;
-    if (item.to === '/app/profitability' && !planFeatures.customerProfitability) return false;
-    if (item.to === '/app/eway-bills' && !planFeatures.ewayBill) return false;
-    if (item.to === '/app/gstr1' && !planFeatures.gstr1Export) return false;
     return true;
   };
 

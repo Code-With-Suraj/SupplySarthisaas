@@ -5,8 +5,7 @@ import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pa
 import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { Plan, PlanCode, PlanFeatureFlags, PlanFeatureKey, Subscription } from '@/types/database';
-import { CheckCircle2, Minus } from 'lucide-react';
-import { getDefaultPlanFeatureFlags, PLAN_FEATURE_CATEGORIES, PLAN_FEATURE_META, resolvePlanFeatureFlags } from '@/utils/planFeatures';
+import { getDefaultPlanFeatureFlags, PLAN_FEATURE_META } from '@/utils/planFeatures';
 import { formatDateIN, formatDateTimeIN, formatINR } from '@/utils/formatters';
 import { toast } from 'sonner';
 
@@ -378,102 +377,30 @@ function PlanEditorCard({
         </div>
       </div>
 
-      <div className="pt-2 border-t border-[#F1F5F9] space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
-              Configurable Module Entitlements
-            </p>
-            <Badge variant="success">
-              {Object.values(featureDraft).filter(Boolean).length} / {PLAN_FEATURE_META.length} enabled
-            </Badge>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() =>
-                setFeatureDraft(
-                  PLAN_FEATURE_META.reduce(
-                    (acc, f) => ({ ...acc, [f.key]: true }),
-                    {} as PlanFeatureFlags
-                  )
-                )
-              }
-              className="text-[10px] font-semibold px-2 py-1 rounded border border-[#CBD5E1] text-[#15803D] hover:bg-emerald-50"
+      <div className="pt-2 border-t border-[#F1F5F9] space-y-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+          Configurable Module Entitlements
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {PLAN_FEATURE_META.map((feat) => (
+            <label
+              key={feat.key}
+              className="flex items-start gap-2 p-2 rounded-lg border border-[#E2E8F0] hover:bg-[#F8FAFC] cursor-pointer"
             >
-              Enable All
-            </button>
-            <button
-              type="button"
-              onClick={() => setFeatureDraft(getDefaultPlanFeatureFlags(plan.code))}
-              className="text-[10px] font-semibold px-2 py-1 rounded border border-[#CBD5E1] text-[#334155] hover:bg-[#F1F5F9]"
-            >
-              Plan Defaults
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setFeatureDraft(
-                  PLAN_FEATURE_META.reduce(
-                    (acc, f) => ({ ...acc, [f.key]: false }),
-                    {} as PlanFeatureFlags
-                  )
-                )
-              }
-              className="text-[10px] font-semibold px-2 py-1 rounded border border-[#CBD5E1] text-[#DC2626] hover:bg-red-50"
-            >
-              Disable All
-            </button>
-          </div>
-        </div>
-
-        <div className="space-y-2.5">
-          {PLAN_FEATURE_CATEGORIES.map((category) => {
-            const catFeatures = PLAN_FEATURE_META.filter((f) => f.category === category);
-            return (
-              <div key={category} className="space-y-1.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#475569] bg-[#F8FAFC] px-2 py-1 rounded border border-[#E2E8F0]">
-                  {category}
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {catFeatures.map((feat) => (
-                    <label
-                      key={feat.key}
-                      className={`flex items-start gap-2 p-2 rounded-lg border cursor-pointer transition-colors ${
-                        featureDraft[feat.key]
-                          ? 'border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50/70'
-                          : 'border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={featureDraft[feat.key]}
-                        onChange={(e) =>
-                          setFeatureDraft({ ...featureDraft, [feat.key]: e.target.checked })
-                        }
-                        className="mt-0.5 h-4 w-4 rounded accent-[#15803D]"
-                      />
-                      <span className="leading-tight flex-1 min-w-0">
-                        <span className="flex items-start justify-between gap-2">
-                          <span className="font-medium text-[#0F172A]">{feat.label}</span>
-                          <span
-                            className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 uppercase tracking-wide ${
-                              featureDraft[feat.key]
-                                ? 'bg-emerald-100 text-[#15803D]'
-                                : 'bg-slate-100 text-[#64748B]'
-                            }`}
-                          >
-                            {featureDraft[feat.key] ? 'ON' : 'OFF'}
-                          </span>
-                        </span>
-                        <span className="block text-[10px] text-[#64748B] mt-0.5">{feat.description}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+              <input
+                type="checkbox"
+                checked={featureDraft[feat.key]}
+                onChange={(e) =>
+                  setFeatureDraft({ ...featureDraft, [feat.key]: e.target.checked })
+                }
+                className="mt-0.5 h-4 w-4 rounded accent-[#15803D]"
+              />
+              <span className="leading-tight">
+                <span className="block font-medium text-[#0F172A]">{feat.label}</span>
+                <span className="block text-[10px] text-[#64748B]">{feat.description}</span>
+              </span>
+            </label>
+          ))}
         </div>
       </div>
 
@@ -516,60 +443,13 @@ export function PlatformPlansPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-[#0F172A]">Subscription Plans &amp; Limits</h1>
-          <p className="text-xs text-[#64748B]">
-            Full Super Admin control — choose exactly which of the {PLAN_FEATURE_META.length} features belong in each plan.
-            Changes sync live to Supplier Portal, Subscription Page, Landing Page &amp; Pricing Page.
-          </p>
-        </div>
-        <Badge variant="success">{PLAN_FEATURE_META.length} Configurable Modules Synced Live</Badge>
+      <div>
+        <h1 className="text-xl font-bold text-[#0F172A]">Subscription Plans &amp; Limits</h1>
+        <p className="text-xs text-[#64748B]">
+          Changes saved here automatically update the Landing Page, Pricing Page, Plan Finder,
+          Supplier Portal, and Razorpay checkout pricing.
+        </p>
       </div>
-
-      {/* Quick Side-by-Side Feature Access Matrix */}
-      <Card className="overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between">
-          <p className="text-xs font-semibold text-[#0F172A]">Live Feature Access Matrix (All Plans)</p>
-          <p className="text-[10px] text-[#64748B]">Mirrors Supplier Portal &amp; Landing Page</p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-[11px]">
-            <thead className="border-b border-[#E2E8F0] text-[#64748B] bg-white">
-              <tr>
-                <th className="px-3 py-2 font-semibold">Module / Feature</th>
-                <th className="px-3 py-2 font-semibold">Category</th>
-                {plans.map((p) => (
-                  <th key={p.code} className="px-3 py-2 font-semibold text-center uppercase">
-                    {p.name}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F1F5F9]">
-              {PLAN_FEATURE_META.map((feat) => (
-                <tr key={feat.key} className="hover:bg-[#F8FAFC]">
-                  <td className="px-3 py-1.5 font-medium text-[#0F172A]">{feat.label}</td>
-                  <td className="px-3 py-1.5 text-[#64748B]">{feat.category}</td>
-                  {plans.map((p) => {
-                    const enabled = resolvePlanFeatureFlags(p.code, p)[feat.key];
-                    return (
-                      <td key={p.code} className="px-3 py-1.5 text-center">
-                        {enabled ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#15803D] inline" />
-                        ) : (
-                          <Minus className="w-3.5 h-3.5 text-[#CBD5E1] inline" />
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
       <div className="grid xl:grid-cols-2 gap-4">
         {plans.map((p) => (
           <PlanEditorCard key={p.id} plan={p} onSave={adminUpdatePlan} />

@@ -8,13 +8,10 @@ import { useAppStore } from '@/services/engine';
 import { Invoice } from '@/types/database';
 import { formatDateIN, formatINR } from '@/utils/formatters';
 import { downloadInvoicePDF } from '@/services/documents';
-import { getPlanFeatures } from '@/utils/planFeatures';
-import { ManualInvoiceModal } from './ManualInvoiceModal';
 import { toast } from 'sonner';
 
 export function InvoicesPage() {
-  const { session, invoices, deliveries, customers, sites, tenants, plans, subscriptions, businessSettings, generateInvoice, deleteInvoice } = useAppStore();
-  const [manualOpen, setManualOpen] = useState(false);
+  const { session, invoices, deliveries, customers, sites, tenants, businessSettings, generateInvoice, deleteInvoice } = useAppStore();
 
   const handleDeleteInvoice = async (inv: Invoice) => {
     if (!window.confirm(`Delete invoice ${inv.invoice_number}? Linked challans will become unbilled and the ledger entry will be removed.`)) {
@@ -30,9 +27,6 @@ export function InvoicesPage() {
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const tenant = tenants.find((t) => t.id === tenantId)!;
   const settings = businessSettings.find((b) => b.tenant_id === tenantId);
-  const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
-  const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
-  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [genOpen, setGenOpen] = useState(searchParams.get('new') === '1');
@@ -97,19 +91,10 @@ export function InvoicesPage() {
           <h1 className="text-xl font-bold text-[#0F172A]">GST & Invoice Management</h1>
           <p className="text-xs text-[#64748B]">Daily, Monthly Consolidated & Selected Delivery invoicing with duplicate billing protection</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {planFeatures.manualInvoice && (
-            <Button size="sm" variant="outline" onClick={() => setManualOpen(true)}>
-              <Plus className="w-3.5 h-3.5" /> Create Manual Invoice
-            </Button>
-          )}
-          <Button size="sm" onClick={() => setGenOpen(true)}>
-            <Plus className="w-3.5 h-3.5" /> Generate Invoice
-          </Button>
-        </div>
+        <Button size="sm" onClick={() => setGenOpen(true)}>
+          <Plus className="w-3.5 h-3.5" /> Generate Invoice
+        </Button>
       </div>
-
-      <ManualInvoiceModal open={manualOpen} onClose={() => setManualOpen(false)} />
 
       {/* Mobile Invoice Cards */}
       <div className="md:hidden space-y-3">

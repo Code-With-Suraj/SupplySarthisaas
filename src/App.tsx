@@ -42,10 +42,9 @@ import { INDUSTRY_PAGES } from '@/pages/seo/industryPagesData';
 const LoginPage = lazy(() => import('@/features/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
 const OnboardingPage = lazy(() => import('@/features/onboarding/OnboardingPage').then((m) => ({ default: m.OnboardingPage })));
 
-import { PlatformLayout } from '@/components/layouts/PlatformLayout';
-
 const SupplierLayout = lazy(() => import('@/components/layouts/SupplierLayout').then((m) => ({ default: m.SupplierLayout })));
 const BuyerLayout = lazy(() => import('@/components/layouts/BuyerLayout').then((m) => ({ default: m.BuyerLayout })));
+const PlatformLayout = lazy(() => import('@/components/layouts/PlatformLayout').then((m) => ({ default: m.PlatformLayout })));
 
 const SupplierDashboardPage = lazy(() => import('@/features/dashboard/SupplierDashboardPage').then((m) => ({ default: m.SupplierDashboardPage })));
 const ProductsPage = lazy(() => import('@/features/products/ProductsPage').then((m) => ({ default: m.ProductsPage })));
@@ -57,23 +56,17 @@ const PurchasesPage = lazy(() => import('@/features/purchases/PurchasesPage').th
 const InventoryPage = lazy(() => import('@/features/inventory/InventoryPage').then((m) => ({ default: m.InventoryPage })));
 const OrdersPage = lazy(() => import('@/features/orders/OrdersPage').then((m) => ({ default: m.OrdersPage })));
 const DemandPage = lazy(() => import('@/features/demand/DemandPage').then((m) => ({ default: m.DemandPage })));
-const SmartProcurementPage = lazy(() => import('@/features/demand/SmartProcurementPage').then((m) => ({ default: m.SmartProcurementPage })));
 const DeliveriesPage = lazy(() => import('@/features/deliveries/DeliveriesPage').then((m) => ({ default: m.DeliveriesPage })));
-const DeliveryProofsPage = lazy(() => import('@/features/deliveries/DeliveryProofsPage').then((m) => ({ default: m.DeliveryProofsPage })));
 const ChallansPage = lazy(() => import('@/features/deliveries/ChallansPage').then((m) => ({ default: m.ChallansPage })));
 const InvoicesPage = lazy(() => import('@/features/invoices/InvoicesPage').then((m) => ({ default: m.InvoicesPage })));
 const PaymentsPage = lazy(() => import('@/features/payments/PaymentsPage').then((m) => ({ default: m.PaymentsPage })));
 const LedgerPage = lazy(() => import('@/features/ledger/LedgerPage').then((m) => ({ default: m.LedgerPage })));
 const OutstandingPage = lazy(() => import('@/features/outstanding/OutstandingPage').then((m) => ({ default: m.OutstandingPage })));
-const PaymentRecoveryPage = lazy(() => import('@/features/outstanding/PaymentRecoveryPage').then((m) => ({ default: m.PaymentRecoveryPage })));
 const NotesPage = lazy(() => import('@/features/notes/NotesPage').then((m) => ({ default: m.NotesPage })));
 const ComplaintsPage = lazy(() => import('@/features/complaints/ComplaintsPage').then((m) => ({ default: m.ComplaintsPage })));
 const NotificationsPage = lazy(() => import('@/features/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
 const ReportsPage = lazy(() => import('@/features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })));
 const AdvancedAnalyticsPage = lazy(() => import('@/features/analytics/AdvancedAnalyticsPage').then((m) => ({ default: m.AdvancedAnalyticsPage })));
-const CustomerProfitabilityPage = lazy(() => import('@/features/analytics/CustomerProfitabilityPage').then((m) => ({ default: m.CustomerProfitabilityPage })));
-const EWayBillsPage = lazy(() => import('@/features/gst/EWayBillsPage').then((m) => ({ default: m.EWayBillsPage })));
-const GSTR1ExportPage = lazy(() => import('@/features/gst/GSTR1ExportPage').then((m) => ({ default: m.GSTR1ExportPage })));
 const TenantAuditLogsPage = lazy(() => import('@/features/audit/TenantAuditLogsPage').then((m) => ({ default: m.TenantAuditLogsPage })));
 const TallyExportPage = lazy(() => import('@/features/tally/TallyExportPage').then((m) => ({ default: m.TallyExportPage })));
 const StaffPage = lazy(() => import('@/features/settings/StaffPage').then((m) => ({ default: m.StaffPage })));
@@ -304,9 +297,7 @@ export function App() {
             <Route index element={<SupplierDashboardPage />} />
             <Route path="orders" element={<OrdersPage />} />
             <Route path="demand" element={<DemandPage />} />
-            <Route path="smart-procurement" element={<SmartProcurementPage />} />
             <Route path="deliveries" element={<DeliveriesPage />} />
-            <Route path="delivery-proofs" element={<DeliveryProofsPage />} />
             <Route path="challans" element={<ChallansPage />} />
             <Route path="delivered-pricing" element={<DeliveredPricingPage />} />
             <Route path="purchases" element={<PurchasesPage />} />
@@ -319,15 +310,11 @@ export function App() {
             <Route path="payments" element={<PaymentsPage />} />
             <Route path="ledger" element={<LedgerPage />} />
             <Route path="outstanding" element={<OutstandingPage />} />
-            <Route path="payment-recovery" element={<PaymentRecoveryPage />} />
             <Route path="notes" element={<NotesPage />} />
             <Route path="complaints" element={<ComplaintsPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route path="analytics" element={<AdvancedAnalyticsPage />} />
-            <Route path="profitability" element={<CustomerProfitabilityPage />} />
-            <Route path="eway-bills" element={<EWayBillsPage />} />
-            <Route path="gstr1" element={<GSTR1ExportPage />} />
             <Route path="tally" element={<TallyExportPage />} />
             <Route path="audit-logs" element={<TenantAuditLogsPage />} />
             <Route path="staff" element={<StaffPage />} />

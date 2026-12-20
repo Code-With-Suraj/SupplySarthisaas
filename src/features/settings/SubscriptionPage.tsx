@@ -8,7 +8,7 @@ import { useAppStore } from '@/services/engine';
 import { startRazorpaySubscriptionCheckout } from '@/services/razorpay';
 import { PlanCode } from '@/types/database';
 import { formatDateIN, formatINR } from '@/utils/formatters';
-import { PLAN_FEATURE_META, resolvePlanFeatureFlags } from '@/utils/planFeatures';
+import { getPlanFeatures, PLAN_FEATURE_META } from '@/utils/planFeatures';
 import { toast } from 'sonner';
 
 export function SubscriptionPage() {
@@ -169,7 +169,15 @@ export function SubscriptionPage() {
           .map((plan) => {
             const isCurrent = sub?.plan_code === plan.code;
             const isBusy = busyPlan === plan.code;
-            const featureAccessMap = resolvePlanFeatureFlags(plan.code, plan);
+            const planFeat = getPlanFeatures(plan.code, plan);
+            const featureAccessMap = {
+              procurement_stock: planFeat.procurementStock,
+              inventory_control: planFeat.inventoryControl,
+              site_wise_pricing: planFeat.siteWisePricing,
+              tally_export: planFeat.tallyExport,
+              advanced_analytics: planFeat.advancedAnalytics,
+              audit_logs: planFeat.auditLogs,
+            };
             return (
               <Card
                 key={plan.id}
