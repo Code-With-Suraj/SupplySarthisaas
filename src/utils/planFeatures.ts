@@ -33,91 +33,151 @@ export interface PlanFeatureAccess {
   gstr1Export: boolean;
 }
 
+export type PlanFeatureCategory =
+  | 'Delivery & Invoicing'
+  | 'Procurement & Stock'
+  | 'Collections & Profitability'
+  | 'GST & Compliance'
+  | 'Pricing, Analytics & Security';
+
+export const PLAN_FEATURE_CATEGORIES: PlanFeatureCategory[] = [
+  'Delivery & Invoicing',
+  'Procurement & Stock',
+  'Collections & Profitability',
+  'GST & Compliance',
+  'Pricing, Analytics & Security',
+];
+
 export const PLAN_FEATURE_META: Array<{
   key: PlanFeatureKey;
   label: string;
   description: string;
+  category: PlanFeatureCategory;
   allPlansDefault?: boolean;
 }> = [
   {
     key: 'digital_pod',
     label: 'Digital Proof of Delivery (POD)',
     description: 'Delivery photos, receiver signature, accepted/rejected qty & POD PDF',
+    category: 'Delivery & Invoicing',
     allPlansDefault: true,
   },
   {
     key: 'delivery_rate_override',
     label: 'Delivery Time Rate Change',
     description: 'Edit selling rate at delivery with reason & full audit history',
+    category: 'Delivery & Invoicing',
     allPlansDefault: true,
   },
   {
     key: 'manual_invoice',
     label: 'Manual Invoice Generation',
     description: 'Create GST invoices directly without order or delivery challan',
+    category: 'Delivery & Invoicing',
     allPlansDefault: true,
   },
   {
     key: 'smart_procurement',
     label: 'Smart Procurement Planning',
     description: 'Net purchase calculation ("Kal kitna maal kharidna hai?")',
+    category: 'Procurement & Stock',
   },
   {
     key: 'procurement_pdf',
     label: 'Professional Procurement PDF',
     description: 'Mandi list, vendor-wise, category-wise & detailed A4 PDFs',
-  },
-  {
-    key: 'automatic_payment_recovery',
-    label: 'Automatic Payment Recovery',
-    description: 'Reminder rules, 8-bucket ageing, promise-to-pay & WhatsApp/Email queue',
-  },
-  {
-    key: 'customer_profitability',
-    label: 'Customer-wise Actual Profitability',
-    description: 'COGS, direct/shared expenses, contribution profit & margin reports',
-  },
-  {
-    key: 'eway_bill',
-    label: 'E-Way Bill Generation',
-    description: 'Part A/B validation, NIC JSON bulk upload & E-Way Bill register',
-  },
-  {
-    key: 'gstr1_export',
-    label: 'GSTR-1 Export & Validation',
-    description: 'Accounting-grade B2B/B2CL/B2CS/HSN Table 12A/12B JSON & CA Excel',
+    category: 'Procurement & Stock',
   },
   {
     key: 'procurement_stock',
     label: 'Procurement & Stock',
     description: 'Purchases, Vendors, GRN & Vendor Ledger',
+    category: 'Procurement & Stock',
   },
   {
     key: 'inventory_control',
     label: 'Inventory & Stock Control',
     description: 'Stock levels, adjustments & movement ledger',
+    category: 'Procurement & Stock',
   },
   {
-    key: 'site_wise_pricing',
-    label: 'Site-wise Dynamic Pricing',
-    description: 'Different product rates per customer delivery site',
+    key: 'automatic_payment_recovery',
+    label: 'Automatic Payment Recovery',
+    description: 'Reminder rules, 8-bucket ageing, promise-to-pay & WhatsApp/Email queue',
+    category: 'Collections & Profitability',
+  },
+  {
+    key: 'customer_profitability',
+    label: 'Customer-wise Actual Profitability',
+    description: 'COGS, direct/shared expenses, contribution profit & margin reports',
+    category: 'Collections & Profitability',
+  },
+  {
+    key: 'eway_bill',
+    label: 'E-Way Bill Generation',
+    description: 'Part A/B validation, NIC JSON bulk upload & E-Way Bill register',
+    category: 'GST & Compliance',
+  },
+  {
+    key: 'gstr1_export',
+    label: 'GSTR-1 Export & Validation',
+    description: 'Accounting-grade B2B/B2CL/B2CS/HSN Table 12A/12B JSON & CA Excel',
+    category: 'GST & Compliance',
   },
   {
     key: 'tally_export',
     label: 'Tally XML Export',
     description: 'Export Sales, Receipt & Note vouchers to TallyPrime',
+    category: 'GST & Compliance',
+  },
+  {
+    key: 'site_wise_pricing',
+    label: 'Site-wise Dynamic Pricing',
+    description: 'Different product rates per customer delivery site',
+    category: 'Pricing, Analytics & Security',
   },
   {
     key: 'advanced_analytics',
     label: 'Advanced Analytics',
     description: 'Revenue trends, DSO, customer concentration & cohorts',
+    category: 'Pricing, Analytics & Security',
   },
   {
     key: 'audit_logs',
     label: 'Audit Logs',
     description: 'Searchable, filterable security & action audit trail',
+    category: 'Pricing, Analytics & Security',
   },
 ];
+
+/**
+ * Resolves a plan's feature flags as a raw Record keyed by PlanFeatureKey
+ * (handy for dynamic rendering in Super Admin, SubscriptionPage, and Landing Page).
+ */
+export function resolvePlanFeatureFlags(
+  planCode?: PlanCode | null,
+  plan?: Pick<Plan, 'features'> | null
+): PlanFeatureFlags {
+  const defaults = getDefaultPlanFeatureFlags(planCode);
+  const overrides = plan?.features;
+  return {
+    procurement_stock: overrides?.procurement_stock ?? defaults.procurement_stock,
+    inventory_control: overrides?.inventory_control ?? defaults.inventory_control,
+    site_wise_pricing: overrides?.site_wise_pricing ?? defaults.site_wise_pricing,
+    tally_export: overrides?.tally_export ?? defaults.tally_export,
+    advanced_analytics: overrides?.advanced_analytics ?? defaults.advanced_analytics,
+    audit_logs: overrides?.audit_logs ?? defaults.audit_logs,
+    smart_procurement: overrides?.smart_procurement ?? defaults.smart_procurement,
+    procurement_pdf: overrides?.procurement_pdf ?? defaults.procurement_pdf,
+    digital_pod: overrides?.digital_pod ?? defaults.digital_pod,
+    automatic_payment_recovery: overrides?.automatic_payment_recovery ?? defaults.automatic_payment_recovery,
+    customer_profitability: overrides?.customer_profitability ?? defaults.customer_profitability,
+    delivery_rate_override: overrides?.delivery_rate_override ?? defaults.delivery_rate_override,
+    manual_invoice: overrides?.manual_invoice ?? defaults.manual_invoice,
+    eway_bill: overrides?.eway_bill ?? defaults.eway_bill,
+    gstr1_export: overrides?.gstr1_export ?? defaults.gstr1_export,
+  };
+}
 
 export function getDefaultPlanFeatureFlags(planCode?: PlanCode | null): PlanFeatureFlags {
   const isAdvanced = planCode === 'growth' || planCode === 'business';
