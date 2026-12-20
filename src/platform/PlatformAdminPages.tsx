@@ -396,7 +396,18 @@ function PlanEditorCard({
                 className="mt-0.5 h-4 w-4 rounded accent-[#15803D]"
               />
               <span className="leading-tight">
-                <span className="block font-medium text-[#0F172A]">{feat.label}</span>
+                <span className="flex items-center gap-1.5 font-medium text-[#0F172A]">
+                  <span>{feat.label}</span>
+                  <span
+                    className={`text-[9px] font-semibold px-1.5 py-0.5 rounded ${
+                      feat.defaultScope === 'all'
+                        ? 'bg-emerald-50 text-[#15803D]'
+                        : 'bg-blue-50 text-[#2563EB]'
+                    }`}
+                  >
+                    {feat.defaultScope === 'all' ? 'All Plans' : 'Growth+'}
+                  </span>
+                </span>
                 <span className="block text-[10px] text-[#64748B]">{feat.description}</span>
               </span>
             </label>

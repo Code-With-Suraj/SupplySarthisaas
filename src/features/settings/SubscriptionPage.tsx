@@ -177,6 +177,15 @@ export function SubscriptionPage() {
               tally_export: planFeat.tallyExport,
               advanced_analytics: planFeat.advancedAnalytics,
               audit_logs: planFeat.auditLogs,
+              digital_pod: planFeat.digitalPod,
+              delivery_rate_override: planFeat.deliveryRateOverride,
+              manual_invoice: planFeat.manualInvoice,
+              smart_procurement: planFeat.smartProcurement,
+              procurement_pdf: planFeat.procurementPdf,
+              automatic_payment_recovery: planFeat.automaticPaymentRecovery,
+              customer_profitability: planFeat.customerProfitability,
+              eway_bill: planFeat.ewayBill,
+              gstr1_export: planFeat.gstr1Export,
             };
             return (
               <Card

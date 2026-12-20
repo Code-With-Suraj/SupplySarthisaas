@@ -33,14 +33,9 @@ function num(v: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-const KNOWN_FEATURE_KEYS: PlanFeatureKey[] = [
-  'procurement_stock',
-  'inventory_control',
-  'site_wise_pricing',
-  'tally_export',
-  'advanced_analytics',
-  'audit_logs',
-];
+import { ALL_PLAN_FEATURE_KEYS } from '@/utils/planFeatures';
+
+const KNOWN_FEATURE_KEYS: PlanFeatureKey[] = ALL_PLAN_FEATURE_KEYS;
 
 function mapPlanWithFeatures(p: Record<string, unknown>): Plan {
   const rawFeatures = Array.isArray(p.plan_features) ? p.plan_features : [];
@@ -1354,6 +1349,15 @@ export async function sbAdminUpdatePlan(
         tally_export: 'Tally XML Export',
         advanced_analytics: 'Advanced Analytics',
         audit_logs: 'Audit Logs',
+        digital_pod: 'Digital Proof of Delivery (POD)',
+        delivery_rate_override: 'Delivery-Time Rate Change',
+        manual_invoice: 'Manual Invoice Generation',
+        smart_procurement: 'Smart Procurement Planning',
+        procurement_pdf: 'Professional Procurement PDF',
+        automatic_payment_recovery: 'Automatic Payment Recovery',
+        customer_profitability: 'Customer-wise Actual Profitability',
+        eway_bill: 'E-Way Bill Generation',
+        gstr1_export: 'GSTR-1 Export & Validation',
       };
       const rows = (Object.entries(patch.features) as Array<[PlanFeatureKey, boolean | undefined]>)
         .filter(([, v]) => typeof v === 'boolean')

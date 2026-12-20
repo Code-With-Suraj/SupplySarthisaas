@@ -483,7 +483,16 @@ export type PlanFeatureKey =
   | 'site_wise_pricing'
   | 'tally_export'
   | 'advanced_analytics'
-  | 'audit_logs';
+  | 'audit_logs'
+  | 'digital_pod'
+  | 'delivery_rate_override'
+  | 'manual_invoice'
+  | 'smart_procurement'
+  | 'procurement_pdf'
+  | 'automatic_payment_recovery'
+  | 'customer_profitability'
+  | 'eway_bill'
+  | 'gstr1_export';
 
 export interface PlanFeatureFlags {
   procurement_stock: boolean;
@@ -492,6 +501,15 @@ export interface PlanFeatureFlags {
   tally_export: boolean;
   advanced_analytics: boolean;
   audit_logs: boolean;
+  digital_pod: boolean;
+  delivery_rate_override: boolean;
+  manual_invoice: boolean;
+  smart_procurement: boolean;
+  procurement_pdf: boolean;
+  automatic_payment_recovery: boolean;
+  customer_profitability: boolean;
+  eway_bill: boolean;
+  gstr1_export: boolean;
 }
 
 export interface Plan {

@@ -11,7 +11,7 @@ import { downloadInvoicePDF } from '@/services/documents';
 import { toast } from 'sonner';
 
 export function InvoicesPage() {
-  const { session, invoices, deliveries, customers, sites, tenants, businessSettings, generateInvoice, deleteInvoice } = useAppStore();
+  const { session, invoices, deliveries, customers, sites, tenants, businessSettings, plans, subscriptions, generateInvoice, deleteInvoice } = useAppStore();
 
   const handleDeleteInvoice = async (inv: Invoice) => {
     if (!window.confirm(`Delete invoice ${inv.invoice_number}? Linked challans will become unbilled and the ledger entry will be removed.`)) {
@@ -27,6 +27,10 @@ export function InvoicesPage() {
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const tenant = tenants.find((t) => t.id === tenantId)!;
   const settings = businessSettings.find((b) => b.tenant_id === tenantId);
+  const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
+  const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
+  const canManualInvoice = activePlan?.features?.manual_invoice ?? true;
+  void canManualInvoice;
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [genOpen, setGenOpen] = useState(searchParams.get('new') === '1');
