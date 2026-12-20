@@ -17,9 +17,8 @@ dist-ssr/
 # Archives & local bundles
 *.zip
 
-# Markdown documentation & CSV files
+# Markdown documentation
 *.md
-*.csv
 
 # Testing
 coverage/

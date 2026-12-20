@@ -165,12 +165,6 @@ export function SupplierLayout() {
     if (item.to === '/app/tally' && !planFeatures.tallyExport) return false;
     if (item.to === '/app/analytics' && !planFeatures.advancedAnalytics) return false;
     if (item.to === '/app/audit-logs' && !planFeatures.auditLogs) return false;
-    if (item.to === '/app/smart-procurement' && !planFeatures.smartProcurement) return false;
-    if (item.to === '/app/delivery-proofs' && !planFeatures.digitalPod) return false;
-    if (item.to === '/app/payment-recovery' && !planFeatures.automaticPaymentRecovery) return false;
-    if (item.to === '/app/profitability' && !planFeatures.customerProfitability) return false;
-    if (item.to === '/app/eway-bills' && !planFeatures.ewayBill) return false;
-    if (item.to === '/app/gstr1' && !planFeatures.gstr1Export) return false;
     return true;
   };
 
@@ -187,20 +181,7 @@ export function SupplierLayout() {
         })),
     })).filter((g) => g.items.length > 0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    hasPermission,
-    planFeatures.procurementStock,
-    planFeatures.inventoryControl,
-    planFeatures.tallyExport,
-    planFeatures.advancedAnalytics,
-    planFeatures.auditLogs,
-    planFeatures.smartProcurement,
-    planFeatures.digitalPod,
-    planFeatures.automaticPaymentRecovery,
-    planFeatures.customerProfitability,
-    planFeatures.ewayBill,
-    planFeatures.gstr1Export,
-  ]);
+  }, [hasPermission, planFeatures.procurementStock, planFeatures.inventoryControl, planFeatures.tallyExport, planFeatures.advancedAnalytics, planFeatures.auditLogs]);
 
   const quickActions = useMemo<QuickActionItem[]>(
     () => [
