@@ -454,16 +454,16 @@ function PlanEditorCard({
                         className="mt-0.5 h-4 w-4 rounded accent-[#15803D]"
                       />
                       <span className="leading-tight flex-1 min-w-0">
-                        <span className="flex items-center justify-between gap-1">
-                          <span className="font-medium text-[#0F172A] truncate">{feat.label}</span>
+                        <span className="flex items-start justify-between gap-2">
+                          <span className="font-medium text-[#0F172A]">{feat.label}</span>
                           <span
-                            className={`text-[9px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
-                              feat.allPlansDefault
-                                ? 'bg-blue-50 text-[#2563EB]'
-                                : 'bg-amber-50 text-[#D97706]'
+                            className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 uppercase tracking-wide ${
+                              featureDraft[feat.key]
+                                ? 'bg-emerald-100 text-[#15803D]'
+                                : 'bg-slate-100 text-[#64748B]'
                             }`}
                           >
-                            {feat.allPlansDefault ? 'All' : 'Growth+'}
+                            {featureDraft[feat.key] ? 'ON' : 'OFF'}
                           </span>
                         </span>
                         <span className="block text-[10px] text-[#64748B] mt-0.5">{feat.description}</span>
@@ -520,8 +520,8 @@ export function PlatformPlansPage() {
         <div>
           <h1 className="text-xl font-bold text-[#0F172A]">Subscription Plans &amp; Limits</h1>
           <p className="text-xs text-[#64748B]">
-            Every toggle saved here updates the Landing Page, Pricing Page, Plan Finder,
-            Supplier Portal, Subscription Page, and Razorpay checkout automatically.
+            Full Super Admin control — choose exactly which of the {PLAN_FEATURE_META.length} features belong in each plan.
+            Changes sync live to Supplier Portal, Subscription Page, Landing Page &amp; Pricing Page.
           </p>
         </div>
         <Badge variant="success">{PLAN_FEATURE_META.length} Configurable Modules Synced Live</Badge>

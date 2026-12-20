@@ -33,14 +33,9 @@ function num(v: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-const KNOWN_FEATURE_KEYS: PlanFeatureKey[] = [
-  'procurement_stock',
-  'inventory_control',
-  'site_wise_pricing',
-  'tally_export',
-  'advanced_analytics',
-  'audit_logs',
-];
+import { PLAN_FEATURE_META } from '@/utils/planFeatures';
+
+const KNOWN_FEATURE_KEYS: PlanFeatureKey[] = PLAN_FEATURE_META.map((f) => f.key);
 
 function mapPlanWithFeatures(p: Record<string, unknown>): Plan {
   const rawFeatures = Array.isArray(p.plan_features) ? p.plan_features : [];
