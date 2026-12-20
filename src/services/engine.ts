@@ -34,6 +34,7 @@ import {
   Tenant,
   TenantMember,
   TenantRole,
+  UnitCode,
   UserProfile,
   Vendor,
   VendorCreditNote,
@@ -43,6 +44,7 @@ import {
 } from '@/types/database';
 import {
   calculateCreditSummary,
+  resolveGSTTreatment,
   resolveInvoiceType,
   calculateGSTLine,
   resolveEffectiveDiscountPct,
@@ -69,6 +71,7 @@ import {
   sbCreateDebitNote,
   sbCreateSite,
   sbCreateStaffInvitation,
+  sbCreateManualInvoice,
   sbGenerateInvoice,
   sbMarkNotificationRead,
   sbPlaceOrder,
@@ -316,6 +319,9 @@ interface AppState {
     remarks?: string;
     generateChallan?: boolean;
     challanShowRates?: boolean;
+    podConfirmed?: boolean;
+    podSignatureName?: string;
+    podPhotoUrl?: string;
     idempotencyKey?: string;
   }) => { ok: boolean; delivery?: Delivery; error?: string };
   updateDeliveredRate: (tenantId: string, deliveryId: string, deliveryItemId: string, newRate: number, reason: string) => { ok: boolean; error?: string };
@@ -329,6 +335,23 @@ interface AppState {
     invoiceDate: string;
     siteId?: string;
     remarks?: string;
+  }) => { ok: boolean; invoice?: Invoice; error?: string };
+  createManualInvoice: (params: {
+    tenantId: string;
+    customerId: string;
+    siteId?: string;
+    invoiceDate: string;
+    discountPct?: number;
+    remarks?: string;
+    items: Array<{
+      productId?: string;
+      productName: string;
+      hsnSacCode?: string;
+      unitCode: UnitCode;
+      quantity: number;
+      rate: number;
+      gstRatePct: number;
+    }>;
   }) => { ok: boolean; invoice?: Invoice; error?: string };
   recordPayment: (params: {
     tenantId: string;
@@ -2264,6 +2287,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       delivered_by: state.session?.user.id ?? 'system',
       receiver_name: params.receiverName,
       remarks: params.remarks,
+      pod_confirmed: Boolean(params.podConfirmed),
+      pod_signature_name: params.podSignatureName?.trim() || undefined,
+      pod_photo_url: params.podPhotoUrl || undefined,
+      pod_captured_at: params.podConfirmed ? new Date().toISOString() : undefined,
       billing_status: 'unbilled',
       challan_number: challanNum,
       challan_show_rates: Boolean(params.challanShowRates),
@@ -2366,7 +2393,24 @@ export const useAppStore = create<AppState>((set, get) => ({
       return { ok: false, error: 'Selected deliveries are already billed or ineligible (duplicate billing prevented).' };
     }
 
-    const isInterState = tenant.state_code !== cust.state_code;
+    const site = params.siteId
+      ? state.sites.find((s) => s.tenant_id === params.tenantId && s.id === params.siteId)
+      : undefined;
+    const treatment = resolveGSTTreatment({
+      gstRegistered: tenant.gst_registered,
+      supplierStateCode: tenant.state_code,
+      supplierGstin: tenant.gstin,
+      customerStateCode: cust.state_code,
+      customerState: cust.state,
+      customerGstin: cust.gstin,
+      siteStateCode: site?.state_code,
+      siteState: site?.state,
+      siteGstin: site?.gstin,
+      items: eligibleDeliveries.flatMap((d) =>
+        d.items.filter((di) => di.billed_qty < di.delivered_qty).map((di) => ({ gst_rate_pct: di.gst_rate_pct }))
+      ),
+    });
+    const isInterState = treatment.isInterState;
     const discPct = cust.default_discount_pct;
     let subTotal = 0;
     let discTotal = 0;
@@ -2445,8 +2489,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       due_date: dueDate,
       customer_id: cust.id,
       site_id: params.siteId,
-      place_of_supply_state: cust.state,
-      place_of_supply_code: cust.state_code,
+      place_of_supply_state: treatment.placeOfSupplyState || cust.state,
+      place_of_supply_code: treatment.placeOfSupplyCode || cust.state_code,
       is_inter_state: isInterState,
       status: 'posted',
       subtotal_amount: subTotal,
@@ -2498,6 +2542,158 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     if (state.dataSource === 'supabase') {
       void sbGenerateInvoice(params).then(() => get().syncFromSupabase(params.tenantId));
+    }
+
+    return { ok: true, invoice: newInvoice };
+  },
+
+  createManualInvoice: (params) => {
+    const state = get();
+    const tenant = state.tenants.find((t) => t.id === params.tenantId);
+    const cust = state.customers.find((c) => c.tenant_id === params.tenantId && c.id === params.customerId);
+    if (!tenant || !cust) return { ok: false, error: 'Tenant or customer not found.' };
+
+    const validItems = params.items.filter((it) => it.productName.trim() && it.quantity > 0 && it.rate >= 0);
+    if (!validItems.length) {
+      return { ok: false, error: 'Add at least one valid product line with quantity greater than 0.' };
+    }
+
+    const site = params.siteId
+      ? state.sites.find((s) => s.tenant_id === params.tenantId && s.id === params.siteId)
+      : undefined;
+    const settings = state.businessSettings.find((b) => b.tenant_id === params.tenantId);
+
+    const treatment = resolveGSTTreatment({
+      gstRegistered: tenant.gst_registered,
+      supplierStateCode: tenant.state_code,
+      supplierGstin: tenant.gstin,
+      customerStateCode: cust.state_code,
+      customerState: cust.state,
+      customerGstin: cust.gstin,
+      siteStateCode: site?.state_code,
+      siteState: site?.state,
+      siteGstin: site?.gstin,
+      items: validItems.map((it) => ({ gst_rate_pct: Number(it.gstRatePct) || 0 })),
+    });
+
+    const discPct =
+      params.discountPct !== undefined && Number.isFinite(params.discountPct)
+        ? Math.max(0, Math.min(100, params.discountPct))
+        : resolveEffectiveDiscountPct({
+            customerDiscountPct: cust.default_discount_pct,
+            siteDiscountPct: site?.site_discount_pct,
+          }).discountPct;
+
+    let subTotal = 0;
+    let discTotal = 0;
+    let taxableTotal = 0;
+    let cgstTotal = 0;
+    let sgstTotal = 0;
+    let igstTotal = 0;
+    let grandTotal = 0;
+
+    const invoiceItems = validItems.map((it) => {
+      const gstRate = Math.max(0, Number(it.gstRatePct) || 0);
+      const calc = calculateGSTLine({
+        quantity: it.quantity,
+        rate: it.rate,
+        discountPct: discPct,
+        gstRatePct: gstRate,
+        isInterState: treatment.isInterState,
+        gstRegistered: tenant.gst_registered,
+        taxInclusive: settings?.tax_inclusive_pricing ?? false,
+      });
+      subTotal = round2(subTotal + calc.grossAmount);
+      discTotal = round2(discTotal + calc.discountAmount);
+      taxableTotal = round2(taxableTotal + calc.taxableAmount);
+      cgstTotal = round2(cgstTotal + calc.cgstAmount);
+      sgstTotal = round2(sgstTotal + calc.sgstAmount);
+      igstTotal = round2(igstTotal + calc.igstAmount);
+      grandTotal = round2(grandTotal + calc.lineTotal);
+
+      return {
+        id: `ii-${crypto.randomUUID().slice(0, 8)}`,
+        product_id: it.productId,
+        product_name: it.productName.trim(),
+        hsn_sac_code: it.hsnSacCode?.trim() || undefined,
+        unit_code: it.unitCode,
+        quantity: it.quantity,
+        rate: it.rate,
+        gross_amount: calc.grossAmount,
+        discount_amount: calc.discountAmount,
+        taxable_amount: calc.taxableAmount,
+        gst_rate_pct: gstRate,
+        cgst_amount: calc.cgstAmount,
+        sgst_amount: calc.sgstAmount,
+        igst_amount: calc.igstAmount,
+        line_total: calc.lineTotal,
+      };
+    });
+
+    const { num: invNum, nextCounters } = nextNumber(state.docCounters, settings?.invoice_prefix ?? 'INV', '2627');
+    const dueDate = new Date(new Date(params.invoiceDate).getTime() + (cust.credit_period_days || 15) * 86400000)
+      .toISOString()
+      .slice(0, 10);
+    const invId = `inv-${crypto.randomUUID().slice(0, 8)}`;
+    const resolvedType = resolveInvoiceType({
+      gstRegistered: tenant.gst_registered,
+      items: invoiceItems,
+      totalTaxAmount: cgstTotal + sgstTotal + igstTotal,
+    });
+
+    const newInvoice: Invoice = {
+      id: invId,
+      tenant_id: params.tenantId,
+      invoice_number: invNum,
+      invoice_type: resolvedType,
+      billing_mode: 'selected_deliveries',
+      invoice_date: params.invoiceDate,
+      due_date: dueDate,
+      customer_id: cust.id,
+      site_id: params.siteId,
+      place_of_supply_state: treatment.placeOfSupplyState || cust.state,
+      place_of_supply_code: treatment.placeOfSupplyCode || cust.state_code,
+      is_inter_state: treatment.isInterState,
+      status: 'posted',
+      subtotal_amount: subTotal,
+      discount_amount: discTotal,
+      taxable_amount: taxableTotal,
+      cgst_amount: cgstTotal,
+      sgst_amount: sgstTotal,
+      igst_amount: igstTotal,
+      round_off: 0,
+      grand_total: grandTotal,
+      paid_amount: 0,
+      outstanding_amount: grandTotal,
+      delivery_ids: [],
+      remarks: params.remarks,
+      created_at: new Date().toISOString().slice(0, 10),
+      items: invoiceItems,
+    };
+
+    set({
+      invoices: [newInvoice, ...state.invoices],
+      ledgerEntries: [
+        ...state.ledgerEntries,
+        {
+          id: `led-${crypto.randomUUID().slice(0, 8)}`,
+          tenant_id: params.tenantId,
+          customer_id: cust.id,
+          entry_date: params.invoiceDate,
+          doc_type: 'invoice',
+          doc_id: invId,
+          doc_number: invNum,
+          particulars: `${resolvedType === 'bill_of_supply' ? 'Bill of Supply' : 'Sales Invoice'} ${invNum} (Manual)`,
+          debit: grandTotal,
+          credit: 0,
+          created_at: new Date().toISOString(),
+        },
+      ],
+      docCounters: nextCounters,
+    });
+
+    if (state.dataSource === 'supabase') {
+      void sbCreateManualInvoice(params).then(() => get().syncFromSupabase(params.tenantId));
     }
 
     return { ok: true, invoice: newInvoice };

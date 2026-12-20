@@ -6,8 +6,10 @@ import {
   computeLedgerWithRunningBalance,
   resolveEffectiveDiscountPct,
   resolveEffectivePrice,
+  resolveGSTTreatment,
   resolveInvoiceType,
 } from '@/services/businessRules';
+import { getPlanFeatures } from '@/utils/planFeatures';
 import { useAppStore } from '@/services/engine';
 import { generateTallyVouchersXML } from '@/services/documents';
 import { sanitizeSpreadsheetCell } from '@/utils/formatters';
@@ -378,6 +380,121 @@ describe('SupplySarthi 2.0 — 25 Mandatory Business & Security Tests', () => {
         totalTaxAmount: 0,
       })
     ).toBe('bill_of_supply');
+  });
+
+  it('TEST 27 — GST TREATMENT AUTO-DETECTION: CGST+SGST vs IGST & Place of Supply precedence', () => {
+    // Intra-state (same state code 07 -> 07) with GST product => Tax Invoice + CGST/SGST
+    const intra = resolveGSTTreatment({
+      gstRegistered: true,
+      supplierStateCode: '07',
+      customerStateCode: '07',
+      customerState: 'Delhi',
+      items: [{ gst_rate_pct: 18 }],
+    });
+    expect(intra.invoiceType).toBe('tax_invoice');
+    expect(intra.isInterState).toBe(false);
+    expect(intra.taxMode).toBe('cgst_sgst');
+
+    // Inter-state (07 -> 09) with GST product => Tax Invoice + IGST
+    const inter = resolveGSTTreatment({
+      gstRegistered: true,
+      supplierStateCode: '07',
+      customerStateCode: '09',
+      customerState: 'Uttar Pradesh',
+      items: [{ gst_rate_pct: 5 }],
+    });
+    expect(inter.invoiceType).toBe('tax_invoice');
+    expect(inter.isInterState).toBe(true);
+    expect(inter.taxMode).toBe('igst');
+
+    // Delivery site state overrides customer state (Place of Supply rule)
+    const siteOverride = resolveGSTTreatment({
+      gstRegistered: true,
+      supplierStateCode: '07',
+      customerStateCode: '07',
+      customerState: 'Delhi',
+      siteStateCode: '09',
+      siteState: 'Uttar Pradesh',
+      items: [{ gst_rate_pct: 12 }],
+    });
+    expect(siteOverride.placeOfSupplyCode).toBe('09');
+    expect(siteOverride.isInterState).toBe(true);
+    expect(siteOverride.taxMode).toBe('igst');
+
+    // GSTIN prefix fallback when explicit state_code is missing
+    const gstinFallback = resolveGSTTreatment({
+      gstRegistered: true,
+      supplierGstin: '07AABCU9603R1ZM',
+      customerGstin: '27AAACR5055K1Z5',
+      items: [{ gst_rate_pct: 18 }],
+    });
+    expect(gstinFallback.supplierStateCode).toBe('07');
+    expect(gstinFallback.placeOfSupplyCode).toBe('27');
+    expect(gstinFallback.taxMode).toBe('igst');
+
+    // All 0% GST products => Bill of Supply + none
+    const bos = resolveGSTTreatment({
+      gstRegistered: true,
+      supplierStateCode: '07',
+      customerStateCode: '09',
+      items: [{ gst_rate_pct: 0 }],
+    });
+    expect(bos.invoiceType).toBe('bill_of_supply');
+    expect(bos.taxMode).toBe('none');
+  });
+
+  it('TEST 28 — DIGITAL POD ENTITLEMENT: Enabled for all plans by default & Super Admin configurable', () => {
+    expect(getPlanFeatures('trial').digitalPod).toBe(true);
+    expect(getPlanFeatures('starter').digitalPod).toBe(true);
+    expect(getPlanFeatures('growth').digitalPod).toBe(true);
+    expect(getPlanFeatures('business').digitalPod).toBe(true);
+
+    // Super Admin override disables POD on starter
+    expect(getPlanFeatures('starter', { features: { digital_pod: false } }).digitalPod).toBe(false);
+    // Super Admin override explicitly keeps POD on trial
+    expect(getPlanFeatures('trial', { features: { digital_pod: true } }).digitalPod).toBe(true);
+  });
+
+  it('TEST 29 — MANUAL CREATE INVOICE: Auto-detects Bill of Supply vs Tax Invoice and CGST+SGST vs IGST', () => {
+    const store = useAppStore.getState();
+    store.login('owner@freshbasket.in', 'DevPassword@2026!');
+
+    // Fresh Basket is in Delhi (07). Non-GST item => Bill of Supply
+    const bosRes = store.createManualInvoice({
+      tenantId: 'ten-fresh-basket',
+      customerId: 'cust-fb-abc',
+      invoiceDate: '2026-12-20',
+      items: [{ productName: 'Fresh Potato', unitCode: 'KG', quantity: 10, rate: 30, gstRatePct: 0 }],
+    });
+    expect(bosRes.ok).toBe(true);
+    expect(bosRes.invoice?.invoice_type).toBe('bill_of_supply');
+    expect(bosRes.invoice?.cgst_amount).toBe(0);
+    expect(bosRes.invoice?.sgst_amount).toBe(0);
+    expect(bosRes.invoice?.igst_amount).toBe(0);
+
+    // GST item (with explicit 0% discount) => Tax Invoice with ₹50 GST on ₹1,000 taxable
+    const taxRes = useAppStore.getState().createManualInvoice({
+      tenantId: 'ten-fresh-basket',
+      customerId: 'cust-fb-abc',
+      invoiceDate: '2026-12-20',
+      discountPct: 0,
+      items: [{ productName: 'Packaged Oil', unitCode: 'LTR', quantity: 10, rate: 100, gstRatePct: 5 }],
+    });
+    expect(taxRes.ok).toBe(true);
+    expect(taxRes.invoice?.invoice_type).toBe('tax_invoice');
+    expect((taxRes.invoice?.cgst_amount ?? 0) + (taxRes.invoice?.sgst_amount ?? 0) + (taxRes.invoice?.igst_amount ?? 0)).toBe(50);
+
+    // Default customer discount (5% on cust-fb-abc) automatically applies when discountPct is omitted:
+    // ₹1,000 - 5% = ₹950 taxable, 5% GST = ₹47.50
+    const discRes = useAppStore.getState().createManualInvoice({
+      tenantId: 'ten-fresh-basket',
+      customerId: 'cust-fb-abc',
+      invoiceDate: '2026-12-20',
+      items: [{ productName: 'Packaged Oil', unitCode: 'LTR', quantity: 10, rate: 100, gstRatePct: 5 }],
+    });
+    expect(discRes.ok).toBe(true);
+    expect(discRes.invoice?.taxable_amount).toBe(950);
+    expect((discRes.invoice?.cgst_amount ?? 0) + (discRes.invoice?.sgst_amount ?? 0) + (discRes.invoice?.igst_amount ?? 0)).toBe(47.5);
   });
 });
 

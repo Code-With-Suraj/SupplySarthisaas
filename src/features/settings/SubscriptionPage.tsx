@@ -171,6 +171,7 @@ export function SubscriptionPage() {
             const isBusy = busyPlan === plan.code;
             const planFeat = getPlanFeatures(plan.code, plan);
             const featureAccessMap = {
+              digital_pod: planFeat.digitalPod,
               procurement_stock: planFeat.procurementStock,
               inventory_control: planFeat.inventoryControl,
               site_wise_pricing: planFeat.siteWisePricing,

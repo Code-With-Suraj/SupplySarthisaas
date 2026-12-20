@@ -34,6 +34,7 @@ function num(v: unknown, fallback = 0): number {
 }
 
 const KNOWN_FEATURE_KEYS: PlanFeatureKey[] = [
+  'digital_pod',
   'procurement_stock',
   'inventory_control',
   'site_wise_pricing',
@@ -1062,6 +1063,45 @@ export async function sbGenerateInvoice(params: {
   return { id: data as string | null, error: error?.message };
 }
 
+export async function sbCreateManualInvoice(params: {
+  tenantId: string;
+  customerId: string;
+  siteId?: string;
+  invoiceDate: string;
+  discountPct?: number;
+  remarks?: string;
+  items: Array<{
+    productId?: string;
+    productName: string;
+    hsnSacCode?: string;
+    unitCode: string;
+    quantity: number;
+    rate: number;
+    gstRatePct: number;
+  }>;
+}) {
+  if (!supabase) return { error: 'Supabase not configured' };
+  const payloadItems = params.items.map((it) => ({
+    product_id: it.productId || null,
+    product_name: it.productName,
+    hsn_sac_code: it.hsnSacCode || null,
+    unit_code: it.unitCode,
+    quantity: it.quantity,
+    rate: it.rate,
+    gst_rate_pct: it.gstRatePct,
+  }));
+  const { data, error } = await supabase.rpc('create_manual_invoice', {
+    p_tenant_id: params.tenantId,
+    p_customer_id: params.customerId,
+    p_items: payloadItems,
+    p_invoice_date: params.invoiceDate,
+    p_site_id: params.siteId ?? null,
+    p_discount_pct: params.discountPct ?? null,
+    p_remarks: params.remarks ?? null,
+  });
+  return { id: data as string | null, error: error?.message };
+}
+
 export async function sbRecordPayment(params: {
   tenantId: string; customerId: string; amount: number; paymentMode: string; paymentDate: string;
   referenceNumber?: string; bankName?: string; remarks?: string; allocations?: { invoice_id: string; amount: number }[]; idempotencyKey?: string;
@@ -1348,6 +1388,7 @@ export async function sbAdminUpdatePlan(
       .maybeSingle();
     if (planRow?.id) {
       const featureLabels: Record<PlanFeatureKey, string> = {
+        digital_pod: 'Digital Proof of Delivery (POD)',
         procurement_stock: 'Procurement & Stock (Purchases, Vendors & Inventory)',
         inventory_control: 'Inventory & Stock Control',
         site_wise_pricing: 'Site-wise Dynamic Pricing',

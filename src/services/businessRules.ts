@@ -308,3 +308,86 @@ export function resolveInvoiceType(params: {
   return 'bill_of_supply';
 }
 
+/**
+ * Safely extract a 2-digit Indian GST State Code from explicit state_code or GSTIN prefix.
+ */
+export function resolveGSTStateCode(stateCode?: string | null, gstin?: string | null): string {
+  const cleanCode = (stateCode ?? '').trim().replace(/\D/g, '');
+  if (cleanCode.length >= 1 && cleanCode.length <= 2) {
+    return cleanCode.padStart(2, '0');
+  }
+  const cleanGstin = (gstin ?? '').trim().toUpperCase();
+  if (/^\d{2}/.test(cleanGstin)) {
+    return cleanGstin.slice(0, 2);
+  }
+  return '';
+}
+
+export type GSTTaxMode = 'cgst_sgst' | 'igst' | 'none';
+
+export interface GSTTreatment {
+  supplierStateCode: string;
+  placeOfSupplyCode: string;
+  placeOfSupplyState: string;
+  isInterState: boolean;
+  taxMode: GSTTaxMode;
+  invoiceType: 'tax_invoice' | 'bill_of_supply';
+  hasGstItems: boolean;
+}
+
+/**
+ * Auto-detect Indian GST Accounting treatment for invoices:
+ * - Place of Supply precedence: Delivery Site state -> Customer billing state -> Supplier state
+ * - Intra-State (supplier state == PoS state) => CGST + SGST
+ * - Inter-State (supplier state != PoS state) => IGST
+ * - Document Type:
+ *   - GST-registered supplier + any item GST% > 0 => 'tax_invoice' (TAX INVOICE)
+ *   - Unregistered supplier OR all items 0% / exempt => 'bill_of_supply' (BILL OF SUPPLY)
+ */
+export function resolveGSTTreatment(params: {
+  gstRegistered: boolean;
+  supplierStateCode?: string | null;
+  supplierGstin?: string | null;
+  customerStateCode?: string | null;
+  customerState?: string | null;
+  customerGstin?: string | null;
+  siteStateCode?: string | null;
+  siteState?: string | null;
+  siteGstin?: string | null;
+  items: Array<{ gst_rate_pct: number; cgst_amount?: number; sgst_amount?: number; igst_amount?: number }>;
+  totalTaxAmount?: number;
+}): GSTTreatment {
+  const supplierStateCode = resolveGSTStateCode(params.supplierStateCode, params.supplierGstin);
+  const siteCode = resolveGSTStateCode(params.siteStateCode, params.siteGstin);
+  const custCode = resolveGSTStateCode(params.customerStateCode, params.customerGstin);
+
+  const placeOfSupplyCode = siteCode || custCode || supplierStateCode;
+  const placeOfSupplyState =
+    (siteCode && params.siteState ? params.siteState : '') ||
+    params.customerState ||
+    params.siteState ||
+    '';
+
+  const isInterState =
+    Boolean(supplierStateCode && placeOfSupplyCode) && supplierStateCode !== placeOfSupplyCode;
+
+  const invoiceType = resolveInvoiceType({
+    gstRegistered: params.gstRegistered,
+    items: params.items,
+    totalTaxAmount: params.totalTaxAmount,
+  });
+  const hasGstItems = invoiceType === 'tax_invoice';
+
+  const taxMode: GSTTaxMode = !hasGstItems ? 'none' : isInterState ? 'igst' : 'cgst_sgst';
+
+  return {
+    supplierStateCode,
+    placeOfSupplyCode,
+    placeOfSupplyState,
+    isInterState,
+    taxMode,
+    invoiceType,
+    hasGstItems,
+  };
+}
+

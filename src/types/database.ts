@@ -315,6 +315,10 @@ export interface Delivery {
   delivered_by: string;
   receiver_name?: string;
   remarks?: string;
+  pod_confirmed?: boolean;
+  pod_signature_name?: string;
+  pod_photo_url?: string;
+  pod_captured_at?: string;
   billing_status: BillingStatus;
   challan_number?: string;
   challan_show_rates?: boolean;
@@ -478,6 +482,7 @@ export interface Issue {
 }
 
 export type PlanFeatureKey =
+  | 'digital_pod'
   | 'procurement_stock'
   | 'inventory_control'
   | 'site_wise_pricing'
@@ -486,6 +491,7 @@ export type PlanFeatureKey =
   | 'audit_logs';
 
 export interface PlanFeatureFlags {
+  digital_pod: boolean;
   procurement_stock: boolean;
   inventory_control: boolean;
   site_wise_pricing: boolean;

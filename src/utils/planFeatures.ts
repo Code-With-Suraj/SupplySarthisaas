@@ -1,6 +1,8 @@
 import { Plan, PlanCode, PlanFeatureFlags, PlanFeatureKey } from '@/types/database';
 
 export interface PlanFeatureAccess {
+  /** Digital Proof of Delivery (POD) capture & verification. Enabled on ALL plans by default; configurable by Super Admin. */
+  digitalPod: boolean;
   /** Procurement & Stock module (Purchases, Vendors, Inventory). Disabled on trial & starter by default. */
   procurementStock: boolean;
   /** Full Inventory & Stock Control module (/app/inventory). Disabled on trial & starter by default. */
@@ -20,6 +22,11 @@ export const PLAN_FEATURE_META: Array<{
   label: string;
   description: string;
 }> = [
+  {
+    key: 'digital_pod',
+    label: 'Digital Proof of Delivery (POD)',
+    description: 'Receiver sign-off, photo proof & delivery verification (all plans by default)',
+  },
   {
     key: 'procurement_stock',
     label: 'Procurement & Stock',
@@ -55,6 +62,7 @@ export const PLAN_FEATURE_META: Array<{
 export function getDefaultPlanFeatureFlags(planCode?: PlanCode | null): PlanFeatureFlags {
   const isAdvanced = planCode === 'growth' || planCode === 'business';
   return {
+    digital_pod: true,
     procurement_stock: isAdvanced,
     inventory_control: isAdvanced,
     site_wise_pricing: isAdvanced,
@@ -68,6 +76,7 @@ export function getDefaultPlanFeatureFlags(planCode?: PlanCode | null): PlanFeat
  * Single source of truth for plan-gated features.
  * Reads dynamic feature overrides configured by Super Admin (`plan.features`),
  * falling back to plan-code defaults:
+ * - Digital POD (`digital_pod`): Enabled on ALL plans by default (Super Admin configurable).
  * - Trial (`trial`) & Starter (`starter`): No Procurement & Stock, no Tally XML Export,
  *   no Site-wise Pricing, no Advanced Analytics, no Audit Logs.
  * - Growth (`growth`) & Business (`business`): All enabled by default.
@@ -79,6 +88,7 @@ export function getPlanFeatures(
   const defaults = getDefaultPlanFeatureFlags(planCode);
   const overrides = plan?.features;
   const resolved: PlanFeatureFlags = {
+    digital_pod: overrides?.digital_pod ?? defaults.digital_pod,
     procurement_stock: overrides?.procurement_stock ?? defaults.procurement_stock,
     inventory_control: overrides?.inventory_control ?? defaults.inventory_control,
     site_wise_pricing: overrides?.site_wise_pricing ?? defaults.site_wise_pricing,
@@ -88,6 +98,7 @@ export function getPlanFeatures(
   };
 
   return {
+    digitalPod: resolved.digital_pod,
     procurementStock: resolved.procurement_stock,
     inventoryControl: resolved.inventory_control,
     siteWisePricing: resolved.site_wise_pricing,

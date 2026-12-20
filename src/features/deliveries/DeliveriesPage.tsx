@@ -1,23 +1,42 @@
 import React, { useMemo, useState } from 'react';
-import { FileDown, Truck } from 'lucide-react';
+import { Camera, CheckCircle2, FileDown, ShieldCheck, Truck } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal } from '@/components/ui/primitives';
 import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { Order } from '@/types/database';
 import { formatDateIN, formatINR, formatQty } from '@/utils/formatters';
 import { downloadChallanPDF } from '@/services/documents';
+import { getPlanFeatures } from '@/utils/planFeatures';
 import { toast } from 'sonner';
 
 export function DeliveriesPage() {
-  const { session, orders, deliveries, customers, sites, tenants, businessSettings, recordDelivery } = useAppStore();
-  const settings = businessSettings.find((b) => b.tenant_id === (session?.activeTenantId ?? 'ten-fresh-basket'));
+  const {
+    session,
+    orders,
+    deliveries,
+    customers,
+    sites,
+    tenants,
+    businessSettings,
+    subscriptions,
+    plans,
+    recordDelivery,
+  } = useAppStore();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
+  const settings = businessSettings.find((b) => b.tenant_id === tenantId);
   const tenant = tenants.find((t) => t.id === tenantId)!;
+  const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
+  const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan);
 
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
   const [qtyMap, setQtyMap] = useState<Record<string, string>>({});
   const [receiverName, setReceiverName] = useState('');
   const [showRates, setShowRates] = useState(false);
+  const [podConfirmed, setPodConfirmed] = useState(false);
+  const [podSignatureName, setPodSignatureName] = useState('');
+  const [podPhotoUrl, setPodPhotoUrl] = useState<string>('');
+  const [podRemarks, setPodRemarks] = useState('');
 
   const pendingOrders = useMemo(
     () => orders.filter((o) => o.tenant_id === tenantId && ['accepted', 'processing', 'partially_delivered'].includes(o.status)),
@@ -33,7 +52,27 @@ export function DeliveriesPage() {
     });
     setQtyMap(init);
     setReceiverName('');
+    setPodConfirmed(planFeatures.digitalPod);
+    setPodSignatureName('');
+    setPodPhotoUrl('');
+    setPodRemarks('');
     setActiveOrder(o);
+  };
+
+  const handlePodPhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('Please upload a POD photo smaller than 2 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setPodPhotoUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleRecordDelivery = (e: React.FormEvent) => {
@@ -48,8 +87,12 @@ export function DeliveriesPage() {
       })),
       deliveryDate: new Date().toISOString().slice(0, 10),
       receiverName,
+      remarks: podRemarks.trim() || undefined,
       generateChallan: true,
       challanShowRates: showRates,
+      podConfirmed: planFeatures.digitalPod ? podConfirmed : false,
+      podSignatureName: planFeatures.digitalPod ? podSignatureName || receiverName : undefined,
+      podPhotoUrl: planFeatures.digitalPod ? podPhotoUrl || undefined : undefined,
       idempotencyKey: `del_${activeOrder.id}_${Date.now()}`,
     });
     if (!res.ok) {
@@ -138,6 +181,16 @@ export function DeliveriesPage() {
                 fields={[
                   { label: 'Order Ref', value: d.order_number },
                   { label: 'Site', value: site?.site_name ?? '—' },
+                  {
+                    label: 'POD',
+                    value: d.pod_confirmed ? (
+                      <span className="inline-flex items-center gap-1 text-[#15803D] font-semibold">
+                        <CheckCircle2 className="w-3 h-3" /> Verified{d.pod_signature_name ? ` (${d.pod_signature_name})` : ''}
+                      </span>
+                    ) : (
+                      <span className="text-[#94A3B8]">Pending</span>
+                    ),
+                  },
                 ]}
                 actions={
                   <Button
@@ -161,6 +214,7 @@ export function DeliveriesPage() {
                 <th className="px-4 py-3 font-semibold">Order Ref</th>
                 <th className="px-4 py-3 font-semibold">Customer</th>
                 <th className="px-4 py-3 font-semibold">Date</th>
+                <th className="px-4 py-3 font-semibold">POD</th>
                 <th className="px-4 py-3 font-semibold">Billing</th>
                 <th className="px-4 py-3 font-semibold text-right">Challan PDF</th>
               </tr>
@@ -175,6 +229,16 @@ export function DeliveriesPage() {
                     <td className="px-4 py-3 font-mono">{d.order_number}</td>
                     <td className="px-4 py-3">{cust?.business_name} ({site?.site_name})</td>
                     <td className="px-4 py-3">{formatDateIN(d.delivery_date)}</td>
+                    <td className="px-4 py-3">
+                      {d.pod_confirmed ? (
+                        <Badge variant="success">
+                          <CheckCircle2 className="w-3 h-3 mr-1 inline" />
+                          Verified
+                        </Badge>
+                      ) : (
+                        <Badge variant="neutral">—</Badge>
+                      )}
+                    </td>
                     <td className="px-4 py-3"><Badge variant={d.billing_status === 'billed' ? 'success' : 'warning'}>{d.billing_status}</Badge></td>
                     <td className="px-4 py-3 text-right">
                       <Button
@@ -247,6 +311,77 @@ export function DeliveriesPage() {
                 </label>
               </div>
             </div>
+
+            {planFeatures.digitalPod ? (
+              <div className="p-3.5 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4]/60 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#14532D]">
+                    <ShieldCheck className="w-4 h-4 text-[#15803D]" /> Digital Proof of Delivery (POD)
+                  </span>
+                  <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#14532D] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={podConfirmed}
+                      onChange={(e) => setPodConfirmed(e.target.checked)}
+                      className="accent-[#15803D]"
+                    />
+                    Confirm POD
+                  </label>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <Label>Receiver Sign-off Name</Label>
+                    <Input
+                      value={podSignatureName}
+                      onChange={(e) => setPodSignatureName(e.target.value)}
+                      placeholder="Type receiver name as e-sign"
+                    />
+                  </div>
+                  <div>
+                    <Label>POD Photo (optional, max 2 MB)</Label>
+                    <label className="flex items-center justify-center gap-2 h-9 px-3 border border-dashed border-[#86EFAC] bg-white rounded-md text-xs text-[#15803D] cursor-pointer hover:bg-[#F0FDF4]">
+                      <Camera className="w-3.5 h-3.5" />
+                      {podPhotoUrl ? 'Photo Attached (Change)' : 'Upload / Capture Photo'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        className="hidden"
+                        onChange={handlePodPhotoChange}
+                      />
+                    </label>
+                  </div>
+                </div>
+                {podPhotoUrl && (
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={podPhotoUrl}
+                      alt="POD Preview"
+                      className="h-14 w-14 rounded-md object-cover border border-[#BBF7D0]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPodPhotoUrl('')}
+                      className="text-xs text-[#DC2626] hover:underline"
+                    >
+                      Remove photo
+                    </button>
+                  </div>
+                )}
+                <div>
+                  <Label>Delivery / POD Remarks</Label>
+                  <Input
+                    value={podRemarks}
+                    onChange={(e) => setPodRemarks(e.target.value)}
+                    placeholder="e.g., Received in good condition at kitchen gate"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[11px] text-[#64748B]">
+                Digital Proof of Delivery (POD) is currently disabled for your plan by the platform administrator.
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
               <Button type="button" variant="outline" onClick={() => setActiveOrder(null)}>Cancel</Button>
               <Button type="submit">Confirm Delivery & Generate Challan</Button>
