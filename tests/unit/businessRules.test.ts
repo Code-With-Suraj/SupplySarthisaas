@@ -10,6 +10,7 @@ import {
   resolveInvoiceType,
 } from '@/services/businessRules';
 import { getPlanFeatures } from '@/utils/planFeatures';
+import { evaluateSubscription } from '@/utils/subscriptionStatus';
 import { useAppStore } from '@/services/engine';
 import { generateTallyVouchersXML } from '@/services/documents';
 import { sanitizeSpreadsheetCell } from '@/utils/formatters';
@@ -495,6 +496,41 @@ describe('SupplySarthi 2.0 — 25 Mandatory Business & Security Tests', () => {
     expect(discRes.ok).toBe(true);
     expect(discRes.invoice?.taxable_amount).toBe(950);
     expect((discRes.invoice?.cgst_amount ?? 0) + (discRes.invoice?.sgst_amount ?? 0) + (discRes.invoice?.igst_amount ?? 0)).toBe(47.5);
+  });
+
+  it('TEST 30 — SUBSCRIPTION EVALUATION: Expiring soon warning, Expired/Suspended portal lock', () => {
+    const now = new Date('2026-12-20T00:00:00Z');
+    const baseSub = {
+      id: 'sub-1',
+      tenant_id: 'ten-1',
+      plan_code: 'trial' as const,
+      billing_cycle: 'trial' as const,
+      status: 'trial' as const,
+      trial_ends_at: '2026-12-24',
+      current_period_end: '2026-12-24',
+    };
+
+    // 4 days left => expiring_soon (not blocked)
+    const soon = evaluateSubscription(baseSub, 7, now);
+    expect(soon.state).toBe('expiring_soon');
+    expect(soon.isExpiringSoon).toBe(true);
+    expect(soon.isBlocked).toBe(false);
+    expect(soon.daysRemaining).toBe(4);
+
+    // 20 days left => active
+    const active = evaluateSubscription({ ...baseSub, trial_ends_at: '2027-01-09', current_period_end: '2027-01-09' }, 7, now);
+    expect(active.state).toBe('active');
+    expect(active.isBlocked).toBe(false);
+
+    // Past end date => automatically blocked as expired
+    const past = evaluateSubscription({ ...baseSub, trial_ends_at: '2026-12-18', current_period_end: '2026-12-18' }, 7, now);
+    expect(past.state).toBe('expired');
+    expect(past.isBlocked).toBe(true);
+
+    // Suspended status => blocked
+    const susp = evaluateSubscription({ ...baseSub, status: 'suspended' }, 7, now);
+    expect(susp.state).toBe('suspended');
+    expect(susp.isBlocked).toBe(true);
   });
 });
 

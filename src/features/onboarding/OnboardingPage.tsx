@@ -214,7 +214,7 @@ export function OnboardingPage() {
           });
         }
 
-        toast.success('Business created in live PostgreSQL with 14-day free trial!');
+        toast.success('Business created with 14-day free trial!');
         navigate('/app');
         return;
       }

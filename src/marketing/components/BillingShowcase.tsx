@@ -29,17 +29,37 @@ export function BillingShowcase() {
       className="bg-[#052E16] py-16 sm:py-24 text-white"
     >
       <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
-        <div className="max-w-3xl mb-10">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#86EFAC]">
-            Monthly Consolidated Billing Demonstration
-          </p>
-          <h2 className="mt-2 font-display text-[clamp(2rem,3.6vw,3rem)] font-bold tracking-[-0.025em] leading-[1.1] text-white">
-            31 Delivery Challans. One Monthly GST Invoice.
-          </h2>
-          <p className="mt-3 text-base text-emerald-100/85 leading-relaxed">
-            Deliver every day and bill your customer at month-end. Combine eligible unbilled
-            deliveries into a consolidated GST invoice while keeping delivery records organised.
-          </p>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center mb-10">
+          <div className="lg:col-span-7">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#86EFAC]">
+              Monthly Consolidated Billing Demonstration
+            </p>
+            <h2 className="mt-2 font-display text-[clamp(2rem,3.6vw,3rem)] font-bold tracking-[-0.025em] leading-[1.1] text-white">
+              31 Delivery Challans. One Monthly GST Invoice.
+            </h2>
+            <p className="mt-3 text-base text-emerald-100/85 leading-relaxed">
+              Deliver every day and bill your customer at month-end. Combine eligible unbilled
+              deliveries into a consolidated GST invoice — with automatic Tax Invoice vs Bill of
+              Supply and CGST+SGST vs IGST detection.
+            </p>
+          </div>
+          <div className="lg:col-span-5">
+            <div className="relative overflow-hidden rounded-2xl border border-emerald-700/70 shadow-lg">
+              <img
+                src="/images/landing/billing-office.jpg"
+                alt="Clean modern Indian office desk showing financial GST billing dashboard and printed tax invoices"
+                loading="lazy"
+                className="w-full h-[190px] sm:h-[210px] object-cover object-center"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#052E16]/70 via-transparent to-transparent" />
+              <div className="absolute bottom-3 left-3.5 right-3.5 flex items-center justify-between text-xs text-white">
+                <span className="font-semibold">Auto GST &amp; PoS Detection</span>
+                <span className="rounded-md bg-[#16A34A] px-2 py-0.5 text-[10px] font-bold uppercase">
+                  A4 B&amp;W PDF
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">

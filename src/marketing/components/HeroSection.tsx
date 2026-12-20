@@ -99,7 +99,29 @@ export function HeroSection({ onOpenDemo }: HeroSectionProps) {
           </div>
 
           {/* Right column ~55% */}
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7 space-y-4">
+            <div className="relative overflow-hidden rounded-2xl border border-[#E2E8F0] shadow-md group">
+              <img
+                src="/images/landing/hero-supply-chain.jpg"
+                alt="Indian B2B supplier reviewing daily orders on a tablet inside a modern wholesale warehouse"
+                className="w-full h-[210px] sm:h-[250px] object-cover object-center transition-transform duration-500 group-hover:scale-[1.02]"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#052E16]/80 via-[#052E16]/20 to-transparent" />
+              <div className="absolute bottom-3 left-4 right-4 flex flex-wrap items-end justify-between gap-2 text-white">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#86EFAC]">
+                    Live Supply Operations
+                  </p>
+                  <p className="text-sm sm:text-base font-bold leading-snug">
+                    From morning dispatch to monthly GST billing — all on one screen
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-3 py-1 text-[11px] font-semibold">
+                  <span className="h-2 w-2 rounded-full bg-[#4ADE80]" />
+                  Digital POD Ready
+                </span>
+              </div>
+            </div>
             <ProductPreview />
           </div>
         </div>

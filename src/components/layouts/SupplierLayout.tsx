@@ -2,11 +2,13 @@ import { useMemo, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   BarChart3,
   Bell,
   Boxes,
   Building2,
   ClipboardList,
+  Clock,
   CreditCard,
   FileCheck,
   FileSpreadsheet,
@@ -16,6 +18,7 @@ import {
   IndianRupee,
   LayoutDashboard,
   LifeBuoy,
+  Lock,
   LogOut,
   MapPin,
   Menu,
@@ -48,6 +51,8 @@ import {
 import { useAppStore } from '@/services/engine';
 import { useSupabaseRealtime } from '@/hooks/useSupabaseRealtime';
 import { getPlanFeatures } from '@/utils/planFeatures';
+import { evaluateSubscription } from '@/utils/subscriptionStatus';
+import { formatDateIN } from '@/utils/formatters';
 import { cn } from '@/utils/cn';
 
 interface NavItem {
@@ -140,6 +145,9 @@ export function SupplierLayout() {
   const activeSub = subscriptions.find((s) => s.tenant_id === activeTenant?.id);
   const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
   const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan);
+  const subEval = evaluateSubscription(activeSub, 7);
+  const isSubscriptionRoute = location.pathname.startsWith('/app/subscription');
+  const isPortalLocked = subEval.isBlocked && !isSubscriptionRoute;
   const unreadCount = notifications.filter((n) => n.tenant_id === activeTenant?.id && !n.is_read).length;
 
   useSupabaseRealtime({
@@ -362,24 +370,36 @@ export function SupplierLayout() {
 
               {activeSub && (
                 <Link to="/app/subscription" className="hidden xl:inline-flex">
-                  <Badge variant={activeSub.status === 'active' ? 'success' : activeSub.status === 'trial' ? 'info' : 'danger'}>
-                    {activeSub.plan_code} ({activeSub.status})
+                  <Badge
+                    variant={
+                      subEval.isBlocked
+                        ? 'danger'
+                        : subEval.isExpiringSoon
+                        ? 'warning'
+                        : activeSub.status === 'active'
+                        ? 'success'
+                        : 'info'
+                    }
+                  >
+                    {subEval.isBlocked
+                      ? `${activeSub.plan_code} (${subEval.state})`
+                      : subEval.isExpiringSoon && subEval.daysRemaining !== null
+                      ? `${activeSub.plan_code} · ${subEval.daysRemaining <= 0 ? 'Expires Today' : `${subEval.daysRemaining}d left`}`
+                      : `${activeSub.plan_code} (${activeSub.status})`}
                   </Badge>
                 </Link>
               )}
 
-              <Badge
-                variant={dataSource === 'supabase' ? (syncStatus === 'error' ? 'danger' : 'success') : 'neutral'}
-                className="hidden lg:inline-flex normal-case"
-              >
-                {dataSource === 'supabase'
-                  ? syncStatus === 'syncing'
-                    ? 'Syncing DB...'
-                    : syncStatus === 'error'
-                    ? 'DB Sync Error'
-                    : 'Live PostgreSQL'
-                  : 'Demo Mode'}
-              </Badge>
+              {dataSource === 'supabase' && syncStatus === 'error' && (
+                <Badge variant="danger" className="hidden lg:inline-flex normal-case">
+                  DB Sync Error
+                </Badge>
+              )}
+              {dataSource !== 'supabase' && (
+                <Badge variant="neutral" className="hidden lg:inline-flex normal-case">
+                  Demo Mode
+                </Badge>
+              )}
 
               <Link
                 to="/app/notifications"
@@ -416,12 +436,123 @@ export function SupplierLayout() {
           <div className="lg:hidden">
             <MobileInstallBanner />
           </div>
-          <Outlet />
+
+          {subEval.isExpiringSoon && !subEval.isBlocked && (
+            <div
+              className={cn(
+                'mb-4 rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm',
+                subEval.daysRemaining !== null && subEval.daysRemaining <= 2
+                  ? 'border-red-200 bg-gradient-to-r from-red-50 via-white to-amber-50'
+                  : 'border-amber-200 bg-gradient-to-r from-amber-50 via-white to-emerald-50/40'
+              )}
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <div
+                  className={cn(
+                    'w-9 h-9 rounded-lg flex items-center justify-center shrink-0',
+                    subEval.daysRemaining !== null && subEval.daysRemaining <= 2
+                      ? 'bg-red-100 text-[#DC2626]'
+                      : 'bg-amber-100 text-[#D97706]'
+                  )}
+                >
+                  {subEval.daysRemaining !== null && subEval.daysRemaining <= 2 ? (
+                    <AlertTriangle className="w-4.5 h-4.5" />
+                  ) : (
+                    <Clock className="w-4.5 h-4.5" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-bold text-[#0F172A]">{subEval.headline}</p>
+                    {subEval.expiryDate && (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white border border-amber-200 text-[#92400E]">
+                        Ends {formatDateIN(subEval.expiryDate.slice(0, 10))}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#475569] mt-0.5">{subEval.description}</p>
+                </div>
+              </div>
+              <Link
+                to="/app/subscription"
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#15803D] text-white text-xs font-semibold hover:bg-[#14532D] transition-colors shrink-0"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                Renew / Upgrade Plan
+              </Link>
+            </div>
+          )}
+
+          {isPortalLocked ? (
+            <div className="min-h-[60vh] flex items-center justify-center py-8 px-4">
+              <div className="max-w-lg w-full bg-white rounded-2xl border border-[#E2E8F0] shadow-lg overflow-hidden">
+                <div className="h-2 bg-gradient-to-r from-[#DC2626] via-[#D97706] to-[#15803D]" />
+                <div className="p-6 sm:p-8 text-center space-y-5">
+                  <div className="mx-auto w-14 h-14 rounded-2xl bg-red-50 border border-red-100 flex items-center justify-center text-[#DC2626]">
+                    <Lock className="w-7 h-7" />
+                  </div>
+                  <div className="space-y-2">
+                    <Badge variant="danger" className="uppercase tracking-wider">
+                      {subEval.state === 'suspended' ? 'Subscription Suspended' : 'Subscription Expired'}
+                    </Badge>
+                    <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">
+                      {subEval.headline}
+                    </h1>
+                    <p className="text-sm text-[#475569] leading-relaxed">
+                      {subEval.description}
+                    </p>
+                  </div>
+                  {subEval.expiryDate && (
+                    <div className="inline-flex items-center gap-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] px-3.5 py-2 text-xs text-[#475569]">
+                      <Clock className="w-3.5 h-3.5 text-[#64748B]" />
+                      <span>
+                        Last active date:{' '}
+                        <strong className="text-[#0F172A]">
+                          {formatDateIN(subEval.expiryDate.slice(0, 10))}
+                        </strong>
+                      </span>
+                    </div>
+                  )}
+                  <div className="rounded-xl bg-[#F0FDF4] border border-[#DCFCE7] p-3.5 text-left text-xs text-[#14532D] space-y-1">
+                    <p className="font-semibold">What happens when you subscribe?</p>
+                    <p className="text-[#166534]">
+                      Instant reactivation of orders, deliveries, GST billing, reports, and your customer ordering portal with all existing data intact.
+                    </p>
+                  </div>
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+                    <Link
+                      to="/app/subscription"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-10 px-6 rounded-lg bg-[#15803D] text-white text-sm font-semibold hover:bg-[#14532D] transition-colors"
+                    >
+                      <CreditCard className="w-4 h-4" />
+                      Subscribe / Renew Now
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-lg border border-[#E2E8F0] bg-white text-sm font-medium text-[#475569] hover:bg-[#F8FAFC]"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      Sign Out
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-[#64748B]">
+                    Need assistance?{' '}
+                    <Link to="/support" className="text-[#15803D] font-semibold hover:underline">
+                      Contact Support
+                    </Link>
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
 
       {/* Contextual Mobile Floating Action Button */}
-      {!hideFab && (
+      {!hideFab && !isPortalLocked && (
         <div className="lg:hidden">
           <MobileFloatingAction
             actions={quickActions}

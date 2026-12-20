@@ -73,9 +73,16 @@ export function PlatformLayout() {
               <span className="truncate">Platform Super Admin Console</span>
             </div>
             <div className="flex items-center gap-2 text-xs text-[#64748B] shrink-0">
-              <Badge variant={dataSource === 'supabase' ? (syncStatus === 'error' ? 'danger' : 'success') : 'neutral'} className="hidden sm:inline-flex normal-case">
-                {dataSource === 'supabase' ? (syncStatus === 'syncing' ? 'Syncing DB...' : 'Live PostgreSQL') : 'Demo Mode'}
-              </Badge>
+              {dataSource === 'supabase' && syncStatus === 'error' && (
+                <Badge variant="danger" className="hidden sm:inline-flex normal-case">
+                  Sync Error
+                </Badge>
+              )}
+              {dataSource !== 'supabase' && (
+                <Badge variant="neutral" className="hidden sm:inline-flex normal-case">
+                  Demo Mode
+                </Badge>
+              )}
               <span className="hidden sm:inline">{session?.user.full_name}</span>
               <button
                 type="button"

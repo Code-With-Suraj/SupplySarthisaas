@@ -86,7 +86,12 @@ export function PlatformTenantsPage() {
                     variant="outline"
                     className="h-9 text-xs"
                     onClick={() => {
-                      const nextStatus: Subscription['status'] = sub?.status === 'suspended' ? 'active' : 'suspended';
+                      const nextStatus: Subscription['status'] =
+                        sub?.status === 'suspended'
+                          ? sub.plan_code === 'trial'
+                            ? 'trial'
+                            : 'active'
+                          : 'suspended';
                       adminUpdateSubscription(t.id, nextStatus);
                       toast.info(`${t.name} marked ${nextStatus}`);
                     }}
@@ -145,7 +150,12 @@ export function PlatformTenantsPage() {
                         size="sm"
                         variant="outline"
                         onClick={() => {
-                          const nextStatus: Subscription['status'] = sub?.status === 'suspended' ? 'active' : 'suspended';
+                          const nextStatus: Subscription['status'] =
+                            sub?.status === 'suspended'
+                              ? sub.plan_code === 'trial'
+                                ? 'trial'
+                                : 'active'
+                              : 'suspended';
                           adminUpdateSubscription(t.id, nextStatus);
                           toast.info(`${t.name} marked ${nextStatus}`);
                         }}
@@ -156,7 +166,9 @@ export function PlatformTenantsPage() {
                         aria-label={`Change plan for ${t.name}`}
                         value={sub?.plan_code}
                         onChange={(e) => {
-                          adminUpdateSubscription(t.id, 'active', e.target.value as PlanCode);
+                          const nextPlan = e.target.value as PlanCode;
+                          const nextStatus: Subscription['status'] = nextPlan === 'trial' ? 'trial' : 'active';
+                          adminUpdateSubscription(t.id, nextStatus, nextPlan);
                           toast.success(`Plan updated for ${t.name}`);
                         }}
                         className="h-8 px-2 border border-[#E2E8F0] rounded text-xs"

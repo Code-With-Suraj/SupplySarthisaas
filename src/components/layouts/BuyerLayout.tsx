@@ -12,6 +12,7 @@ import {
   Package,
   ShoppingCart,
   User,
+  Wrench,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Badge, Button, Modal } from '@/components/ui/primitives';
@@ -20,6 +21,7 @@ import { useAppStore } from '@/services/engine';
 import { useSupabaseRealtime } from '@/hooks/useSupabaseRealtime';
 import { formatDateTimeIN, formatINR } from '@/utils/formatters';
 import { resolveEffectivePrice } from '@/services/businessRules';
+import { evaluateSubscription } from '@/utils/subscriptionStatus';
 import { cn } from '@/utils/cn';
 
 export function BuyerLayout() {
@@ -31,6 +33,7 @@ export function BuyerLayout() {
     dataSource,
     syncStatus,
     tenants,
+    subscriptions,
     customers,
     products,
     customerPrices,
@@ -59,6 +62,8 @@ export function BuyerLayout() {
 
   const activeTenantId = session?.activeBuyerSupplierTenantId ?? connectedRelations[0]?.tenant_id ?? '';
   const activeSupplier = tenants.find((t) => t.id === activeTenantId);
+  const activeSupplierSub = subscriptions.find((s) => s.tenant_id === activeTenantId);
+  const activeSupplierSubEval = evaluateSubscription(activeSupplierSub, 7);
   const activeCustomer = connectedRelations.find((c) => c.tenant_id === activeTenantId);
 
   const buyerNotifs = notifications.filter(
@@ -136,12 +141,16 @@ export function BuyerLayout() {
           </nav>
 
           <div className="flex items-center gap-2">
-            <Badge
-              variant={dataSource === 'supabase' ? (syncStatus === 'error' ? 'danger' : 'success') : 'neutral'}
-              className="hidden lg:inline-flex normal-case"
-            >
-              {dataSource === 'supabase' ? (syncStatus === 'syncing' ? 'Syncing DB...' : 'Live PostgreSQL') : 'Demo Mode'}
-            </Badge>
+            {dataSource === 'supabase' && syncStatus === 'error' && (
+              <Badge variant="danger" className="hidden lg:inline-flex normal-case">
+                Sync Error
+              </Badge>
+            )}
+            {dataSource !== 'supabase' && (
+              <Badge variant="neutral" className="hidden lg:inline-flex normal-case">
+                Demo Mode
+              </Badge>
+            )}
             <button
               type="button"
               aria-label="Notifications"
@@ -176,7 +185,41 @@ export function BuyerLayout() {
         <div className="md:hidden">
           <MobileInstallBanner />
         </div>
-        <Outlet />
+        {activeSupplierSubEval.isBlocked ? (
+          <div className="min-h-[60vh] flex items-center justify-center py-10 px-4">
+            <div className="max-w-md w-full bg-white rounded-2xl border border-[#E2E8F0] shadow-sm p-8 text-center space-y-4">
+              <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-[#D97706]">
+                <Wrench className="w-7 h-7" />
+              </div>
+              <h1 className="text-xl font-bold text-[#0F172A]">
+                Some Technical Work in progress
+              </h1>
+              <p className="text-sm text-[#475569] leading-relaxed">
+                The ordering portal for <strong>{activeSupplier?.name ?? 'this supplier'}</strong> is temporarily unavailable while we complete routine maintenance. Please check back shortly.
+              </p>
+              {connectedRelations.length > 1 && (
+                <p className="text-xs text-[#64748B]">
+                  You can switch to another connected supplier from the top menu.
+                </p>
+              )}
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    navigate('/login');
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg border border-[#E2E8F0] bg-white text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <Outlet />
+        )}
       </main>
 
       {/* Buyer Real-time Notifications Modal */}
@@ -245,7 +288,7 @@ export function BuyerLayout() {
       </Modal>
 
       {/* Sticky Mobile Cart Bar */}
-      {cartCount > 0 && (
+      {cartCount > 0 && !activeSupplierSubEval.isBlocked && (
         <div className="fixed bottom-mobile-nav md:bottom-4 left-3.5 right-3.5 md:left-auto md:right-6 md:w-80 z-30">
           <Link
             to="/buyer/cart"

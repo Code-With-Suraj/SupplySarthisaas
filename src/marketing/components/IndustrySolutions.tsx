@@ -13,13 +13,29 @@ export function IndustrySolutions({ onOpenDemo }: IndustrySolutionsProps) {
   return (
     <section id="industries" className="bg-white py-16 sm:py-24 border-b border-[#E2E8F0]">
       <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
-        <div className="max-w-2xl mb-10">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#15803D]">
-            Industry Solutions
-          </p>
-          <h2 className="mt-2 font-display text-[clamp(1.85rem,3.2vw,2.6rem)] font-bold tracking-[-0.025em] leading-[1.15] text-[#0F172A]">
-            Built for Businesses That Supply Every Day
-          </h2>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end mb-10">
+          <div className="lg:col-span-6">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#15803D]">
+              Industry Solutions
+            </p>
+            <h2 className="mt-2 font-display text-[clamp(1.85rem,3.2vw,2.6rem)] font-bold tracking-[-0.025em] leading-[1.15] text-[#0F172A]">
+              Built for Businesses That Supply Every Day
+            </h2>
+            <p className="mt-3 text-sm sm:text-base text-[#475569] leading-relaxed">
+              Fresh vegetables, dairy, FMCG groceries, poultry, bakery, and hotel &amp; catering
+              distributors rely on SupplySarthi for daily order discipline.
+            </p>
+          </div>
+          <div className="lg:col-span-6">
+            <div className="relative overflow-hidden rounded-2xl border border-[#E2E8F0] shadow-sm">
+              <img
+                src="/images/landing/industries-showcase.jpg"
+                alt="Fresh vegetables, dairy bottles, grains, and packaged groceries arranged neatly for B2B wholesale supply"
+                loading="lazy"
+                className="w-full h-[180px] sm:h-[200px] object-cover object-center"
+              />
+            </div>
+          </div>
         </div>
 
         {/* Accessible Tabs */}
