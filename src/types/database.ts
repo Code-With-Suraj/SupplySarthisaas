@@ -296,10 +296,16 @@ export interface DeliveryItem {
   product_id: string;
   product_name: string;
   unit_code: UnitCode;
+  dispatched_qty?: number;
+  accepted_qty?: number;
+  rejected_qty?: number;
+  short_qty?: number;
+  rejection_reason?: string;
   delivered_qty: number;
   billed_qty: number;
   original_rate: number;
   billing_rate: number;
+  rate_change_reason?: string;
   gst_rate_pct: number;
 }
 
@@ -347,7 +353,7 @@ export interface Invoice {
   tenant_id: string;
   invoice_number: string;
   invoice_type: 'tax_invoice' | 'bill_of_supply';
-  billing_mode: 'daily' | 'monthly_consolidated' | 'individual_delivery' | 'selected_deliveries';
+  billing_mode: 'daily' | 'monthly_consolidated' | 'individual_delivery' | 'selected_deliveries' | 'manual';
   invoice_date: string;
   due_date: string;
   customer_id: string;
@@ -362,11 +368,18 @@ export interface Invoice {
   cgst_amount: number;
   sgst_amount: number;
   igst_amount: number;
+  cess_amount?: number;
   round_off: number;
   grand_total: number;
   paid_amount: number;
   outstanding_amount: number;
   delivery_ids: string[];
+  is_manual?: boolean;
+  supply_category?: 'taxable' | 'exempt' | 'nil_rated' | 'non_gst' | 'export' | 'sez';
+  reverse_charge?: boolean;
+  po_reference?: string;
+  eway_bill_number?: string;
+  cancelled_reason?: string;
   remarks?: string;
   created_at: string;
   items: InvoiceItem[];
@@ -483,7 +496,16 @@ export type PlanFeatureKey =
   | 'site_wise_pricing'
   | 'tally_export'
   | 'advanced_analytics'
-  | 'audit_logs';
+  | 'audit_logs'
+  | 'smart_procurement'
+  | 'procurement_pdf'
+  | 'digital_pod'
+  | 'automatic_payment_recovery'
+  | 'customer_profitability'
+  | 'delivery_rate_override'
+  | 'manual_invoice'
+  | 'eway_bill'
+  | 'gstr1_export';
 
 export interface PlanFeatureFlags {
   procurement_stock: boolean;
@@ -492,6 +514,15 @@ export interface PlanFeatureFlags {
   tally_export: boolean;
   advanced_analytics: boolean;
   audit_logs: boolean;
+  smart_procurement: boolean;
+  procurement_pdf: boolean;
+  digital_pod: boolean;
+  automatic_payment_recovery: boolean;
+  customer_profitability: boolean;
+  delivery_rate_override: boolean;
+  manual_invoice: boolean;
+  eway_bill: boolean;
+  gstr1_export: boolean;
 }
 
 export interface Plan {
@@ -751,5 +782,271 @@ export interface VendorLedgerEntry {
   debit: number;
   /** Credit increases payable (purchase bills/GRNs, debit notes). */
   credit: number;
+  created_at: string;
+}
+
+// ---------------------------------------------------------------------------
+// Eight Advanced Business Features
+// ---------------------------------------------------------------------------
+
+export interface ProcurementPlanItem {
+  id: string;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  category_name?: string;
+  unit_code: UnitCode;
+  confirmed_demand: number;
+  already_delivered: number;
+  remaining_demand: number;
+  pending_order_qty: number;
+  physical_stock: number;
+  reserved_stock: number;
+  damaged_stock: number;
+  expired_stock: number;
+  usable_stock: number;
+  incoming_qty: number;
+  safety_stock: number;
+  wastage_allowance: number;
+  net_required_qty: number;
+  pack_size: number;
+  suggested_qty: number;
+  final_qty: number;
+  estimated_rate: number;
+  estimated_amount: number;
+  vendor_id?: string;
+  vendor_name?: string;
+  is_excluded: boolean;
+  exclude_reason?: string;
+  remarks?: string;
+  is_manual_item?: boolean;
+  has_missing_rate?: boolean;
+}
+
+export interface ProcurementPlan {
+  id: string;
+  tenant_id: string;
+  plan_number: string;
+  delivery_date: string;
+  status: 'draft' | 'approved' | 'converted' | 'cancelled';
+  include_pending_orders: boolean;
+  total_orders: number;
+  total_customers: number;
+  total_products: number;
+  items_to_purchase: number;
+  estimated_amount: number;
+  remarks?: string;
+  items: ProcurementPlanItem[];
+  created_at: string;
+}
+
+export interface DeliveryEvidenceItem {
+  id: string;
+  evidence_type: 'delivery_photo' | 'material_photo' | 'signed_challan' | 'signature' | 'other';
+  file_name: string;
+  mime_type: string;
+  file_size_bytes: number;
+  data_url: string;
+  created_at: string;
+}
+
+export interface DeliveryProof {
+  id: string;
+  tenant_id: string;
+  delivery_id: string;
+  customer_id: string;
+  receiver_name: string;
+  receiver_designation?: string;
+  receiver_mobile?: string;
+  delivery_person?: string;
+  vehicle_number?: string;
+  latitude?: number;
+  longitude?: number;
+  signature_data_url?: string;
+  otp_verified: boolean;
+  verification_status: 'pending' | 'verified' | 'disputed' | 'rejected';
+  remarks?: string;
+  evidence: DeliveryEvidenceItem[];
+  acknowledged_at: string;
+}
+
+export interface DeliveryRateHistory {
+  id: string;
+  tenant_id: string;
+  delivery_id: string;
+  delivery_item_id: string;
+  product_name: string;
+  original_rate: number;
+  previous_rate: number;
+  revised_rate: number;
+  reason: string;
+  approval_status: 'pending_approval' | 'approved' | 'rejected';
+  changed_by_name: string;
+  changed_at: string;
+}
+
+export type ReminderChannel = 'whatsapp' | 'email' | 'in_app';
+
+export interface ReminderRule {
+  id: string;
+  tenant_id: string;
+  name: string;
+  days_offset: number;
+  channel: ReminderChannel;
+  language: 'en' | 'hi';
+  template_text: string;
+  min_outstanding_amount: number;
+  max_reminders: number;
+  is_active: boolean;
+  auto_hold_orders: boolean;
+}
+
+export type PromiseStatus =
+  | 'pending'
+  | 'partially_fulfilled'
+  | 'fulfilled'
+  | 'broken'
+  | 'rescheduled'
+  | 'cancelled';
+
+export interface PaymentPromise {
+  id: string;
+  tenant_id: string;
+  customer_id: string;
+  invoice_id?: string;
+  promised_amount: number;
+  fulfilled_amount: number;
+  promised_date: string;
+  contact_person?: string;
+  remarks?: string;
+  next_followup_date?: string;
+  assigned_staff_name?: string;
+  status: PromiseStatus;
+  created_at: string;
+}
+
+export interface ReminderLog {
+  id: string;
+  tenant_id: string;
+  customer_id: string;
+  invoice_id?: string;
+  rule_id?: string;
+  channel: ReminderChannel | 'manual_whatsapp';
+  outstanding_snapshot: number;
+  status: 'queued' | 'sent' | 'delivered' | 'failed' | 'skipped' | 'manual_link_opened';
+  skip_reason?: string;
+  message_preview?: string;
+  created_at: string;
+}
+
+export type ExpenseCategory =
+  | 'vehicle_rent'
+  | 'fuel'
+  | 'driver_expense'
+  | 'loading_unloading'
+  | 'packing'
+  | 'transportation'
+  | 'delivery_charge'
+  | 'labour'
+  | 'damage'
+  | 'wastage'
+  | 'other_direct';
+
+export type ExpenseAllocationMethod =
+  | 'direct_customer'
+  | 'direct_site'
+  | 'equal'
+  | 'sales_value'
+  | 'delivery_count'
+  | 'manual';
+
+export interface CustomerExpense {
+  id: string;
+  tenant_id: string;
+  expense_date: string;
+  category: ExpenseCategory;
+  description: string;
+  amount: number;
+  allocation_method: ExpenseAllocationMethod;
+  customer_id?: string;
+  site_id?: string;
+  allocations?: { customer_id: string; site_id?: string; amount: number }[];
+  created_at: string;
+}
+
+export type EWayBillStatus =
+  | 'draft'
+  | 'validation_failed'
+  | 'ready'
+  | 'processing'
+  | 'generated'
+  | 'externally_recorded'
+  | 'cancelled'
+  | 'expired'
+  | 'failed'
+  | 'reconciliation_required';
+
+export interface EWayBill {
+  id: string;
+  tenant_id: string;
+  source_type: 'invoice' | 'challan';
+  source_id: string;
+  doc_number: string;
+  doc_date: string;
+  customer_id?: string;
+  ewb_number?: string;
+  ewb_date?: string;
+  valid_until?: string;
+  supply_type: 'O' | 'I';
+  sub_supply_type: string;
+  doc_type: 'INV' | 'CHL' | 'BIL' | 'OTH';
+  supplier_gstin?: string;
+  recipient_gstin?: string;
+  from_pincode: string;
+  to_pincode: string;
+  transport_mode: '1' | '2' | '3' | '4';
+  transporter_id?: string;
+  transporter_name?: string;
+  trans_doc_no?: string;
+  trans_doc_date?: string;
+  vehicle_number?: string;
+  vehicle_type: 'R' | 'O';
+  distance_km: number;
+  total_value: number;
+  status: EWayBillStatus;
+  verification_source: 'api_verified' | 'portal_assisted' | 'external_entry';
+  cancel_reason?: string;
+  created_at: string;
+}
+
+export interface GSTR1PeriodLock {
+  id: string;
+  tenant_id: string;
+  tax_period: string;
+  return_type: 'GSTR1';
+  is_locked: boolean;
+  locked_at: string;
+  locked_by_name: string;
+  notes?: string;
+}
+
+export interface GSTR1Snapshot {
+  id: string;
+  tenant_id: string;
+  tax_period: string;
+  financial_year: string;
+  status:
+    | 'draft'
+    | 'validation_pending'
+    | 'ready_for_export'
+    | 'exported'
+    | 'uploaded'
+    | 'externally_filed'
+    | 'verified_filed';
+  filing_reference?: string;
+  total_taxable_value: number;
+  total_tax: number;
+  total_invoices: number;
+  error_count: number;
   created_at: string;
 }

@@ -16,6 +16,7 @@ dist-ssr/
 
 # Archives & local bundles
 *.zip
+*.csv
 
 # Markdown documentation
 *.md

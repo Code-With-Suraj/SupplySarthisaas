@@ -310,7 +310,7 @@ interface AppState {
   recordDelivery: (params: {
     tenantId: string;
     orderId: string;
-    items: { order_item_id: string; delivered_qty: number }[];
+    items: { order_item_id: string; delivered_qty: number; billing_rate?: number; rate_change_reason?: string }[];
     deliveryDate: string;
     receiverName?: string;
     remarks?: string;
@@ -319,6 +319,11 @@ interface AppState {
     idempotencyKey?: string;
   }) => { ok: boolean; delivery?: Delivery; error?: string };
   updateDeliveredRate: (tenantId: string, deliveryId: string, deliveryItemId: string, newRate: number, reason: string) => { ok: boolean; error?: string };
+  applyPODQuantities: (
+    tenantId: string,
+    deliveryId: string,
+    items: { delivery_item_id: string; dispatched_qty: number; accepted_qty: number; rejected_qty: number; short_qty: number; rejection_reason?: string }[]
+  ) => { ok: boolean; error?: string };
 
   // Invoicing & Payments
   generateInvoice: (params: {
@@ -329,6 +334,29 @@ interface AppState {
     invoiceDate: string;
     siteId?: string;
     remarks?: string;
+  }) => { ok: boolean; invoice?: Invoice; error?: string };
+  createManualInvoice: (params: {
+    tenantId: string;
+    customerId: string;
+    siteId?: string;
+    invoiceDate: string;
+    dueDate: string;
+    status: 'draft' | 'posted';
+    supplyCategory: NonNullable<Invoice['supply_category']>;
+    reverseCharge?: boolean;
+    poReference?: string;
+    remarks?: string;
+    deductInventory?: boolean;
+    items: {
+      product_id?: string;
+      product_name: string;
+      hsn_sac_code?: string;
+      unit_code: DeliveryItem['unit_code'];
+      quantity: number;
+      rate: number;
+      discount_pct?: number;
+      gst_rate_pct: number;
+    }[];
   }) => { ok: boolean; invoice?: Invoice; error?: string };
   recordPayment: (params: {
     tenantId: string;
@@ -2225,6 +2253,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (round2(oi.delivered_qty + item.delivered_qty) > oi.ordered_qty) {
         return { ok: false, error: `Delivered qty exceeds ordered qty for ${oi.product_name_snapshot}.` };
       }
+      const overrideRate = item.billing_rate !== undefined && item.billing_rate >= 0 ? round2(item.billing_rate) : oi.unit_rate;
       deliveryItems.push({
         id: `di-${crypto.randomUUID().slice(0, 8)}`,
         tenant_id: params.tenantId,
@@ -2233,10 +2262,15 @@ export const useAppStore = create<AppState>((set, get) => ({
         product_id: oi.product_id,
         product_name: oi.product_name_snapshot,
         unit_code: oi.unit_code,
+        dispatched_qty: item.delivered_qty,
+        accepted_qty: item.delivered_qty,
+        rejected_qty: 0,
+        short_qty: 0,
         delivered_qty: item.delivered_qty,
         billed_qty: 0,
         original_rate: oi.unit_rate,
-        billing_rate: oi.unit_rate,
+        billing_rate: overrideRate,
+        rate_change_reason: overrideRate !== oi.unit_rate ? item.rate_change_reason : undefined,
         gst_rate_pct: oi.gst_rate_pct,
       });
     }
@@ -2332,12 +2366,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     const del = state.deliveries.find((d) => d.tenant_id === tenantId && d.id === deliveryId);
     if (!del) return { ok: false, error: 'Delivery not found.' };
     if (del.billing_status === 'billed') return { ok: false, error: 'Cannot adjust rate on already invoiced delivery.' };
+    if (newRate < 0) return { ok: false, error: 'Rate cannot be negative.' };
     set({
       deliveries: state.deliveries.map((d) =>
         d.id === deliveryId
           ? {
               ...d,
-              items: d.items.map((di) => (di.id === deliveryItemId ? { ...di, billing_rate: newRate } : di)),
+              items: d.items.map((di) =>
+                di.id === deliveryItemId
+                  ? { ...di, billing_rate: round2(newRate), rate_change_reason: reason.trim() || di.rate_change_reason }
+                  : di
+              ),
             }
           : d
       ),
@@ -2346,6 +2385,197 @@ export const useAppStore = create<AppState>((set, get) => ({
       void sbUpdateDeliveredRate(tenantId, deliveryItemId, newRate, reason).then(() => get().syncFromSupabase(tenantId));
     }
     return { ok: true };
+  },
+
+  applyPODQuantities: (tenantId, deliveryId, items) => {
+    const state = get();
+    const del = state.deliveries.find((d) => d.tenant_id === tenantId && d.id === deliveryId);
+    if (!del) return { ok: false, error: 'Delivery not found.' };
+    if (del.billing_status === 'billed') return { ok: false, error: 'Delivery already billed. Use credit/debit note for adjustments.' };
+
+    set({
+      deliveries: state.deliveries.map((d) => {
+        if (d.id !== deliveryId) return d;
+        return {
+          ...d,
+          items: d.items.map((di) => {
+            const match = items.find((x) => x.delivery_item_id === di.id);
+            if (!match) return di;
+            return {
+              ...di,
+              dispatched_qty: match.dispatched_qty,
+              accepted_qty: match.accepted_qty,
+              rejected_qty: match.rejected_qty,
+              short_qty: match.short_qty,
+              rejection_reason: match.rejection_reason,
+              // Use accepted quantity as billable quantity for acknowledgement-based workflows
+              delivered_qty: match.accepted_qty,
+            };
+          }),
+        };
+      }),
+    });
+    return { ok: true };
+  },
+
+  createManualInvoice: (params) => {
+    const state = get();
+    const tenant = state.tenants.find((t) => t.id === params.tenantId);
+    const cust = state.customers.find((c) => c.tenant_id === params.tenantId && c.id === params.customerId);
+    if (!tenant || !cust) return { ok: false, error: 'Tenant or customer not found.' };
+    if (!params.items.length) return { ok: false, error: 'Add at least one line item.' };
+
+    const isInterState = tenant.state_code !== cust.state_code;
+    const taxInclusive = state.businessSettings.find((b) => b.tenant_id === params.tenantId)?.tax_inclusive_pricing ?? false;
+    const isNonTaxSupply = ['exempt', 'nil_rated', 'non_gst'].includes(params.supplyCategory);
+
+    let subTotal = 0;
+    let discTotal = 0;
+    let taxableTotal = 0;
+    let cgstTotal = 0;
+    let sgstTotal = 0;
+    let igstTotal = 0;
+    let grandTotal = 0;
+
+    const invoiceItems = params.items.map((it) => {
+      const effectiveGst = isNonTaxSupply ? 0 : it.gst_rate_pct;
+      const calc = calculateGSTLine({
+        quantity: it.quantity,
+        rate: it.rate,
+        discountPct: it.discount_pct ?? 0,
+        gstRatePct: effectiveGst,
+        isInterState,
+        gstRegistered: tenant.gst_registered && !isNonTaxSupply,
+        taxInclusive,
+      });
+      subTotal = round2(subTotal + calc.grossAmount);
+      discTotal = round2(discTotal + calc.discountAmount);
+      taxableTotal = round2(taxableTotal + calc.taxableAmount);
+      cgstTotal = round2(cgstTotal + calc.cgstAmount);
+      sgstTotal = round2(sgstTotal + calc.sgstAmount);
+      igstTotal = round2(igstTotal + calc.igstAmount);
+      grandTotal = round2(grandTotal + calc.lineTotal);
+      return {
+        id: `ii-${crypto.randomUUID().slice(0, 8)}`,
+        product_id: it.product_id,
+        product_name: it.product_name,
+        hsn_sac_code: it.hsn_sac_code,
+        unit_code: it.unit_code,
+        quantity: it.quantity,
+        rate: it.rate,
+        gross_amount: calc.grossAmount,
+        discount_amount: calc.discountAmount,
+        taxable_amount: calc.taxableAmount,
+        gst_rate_pct: effectiveGst,
+        cgst_amount: calc.cgstAmount,
+        sgst_amount: calc.sgstAmount,
+        igst_amount: calc.igstAmount,
+        line_total: calc.lineTotal,
+        delivery_date: params.invoiceDate,
+      };
+    });
+
+    const settings = state.businessSettings.find((b) => b.tenant_id === params.tenantId);
+    const { num: invNum, nextCounters } = nextNumber(state.docCounters, settings?.invoice_prefix ?? 'INV', getFinancialYearCode());
+    const invId = `inv-${crypto.randomUUID().slice(0, 8)}`;
+    const resolvedType = resolveInvoiceType({
+      gstRegistered: tenant.gst_registered && !isNonTaxSupply,
+      items: invoiceItems,
+      totalTaxAmount: cgstTotal + sgstTotal + igstTotal,
+    });
+
+    const newInvoice: Invoice = {
+      id: invId,
+      tenant_id: params.tenantId,
+      invoice_number: invNum,
+      invoice_type: resolvedType,
+      billing_mode: 'manual',
+      invoice_date: params.invoiceDate,
+      due_date: params.dueDate,
+      customer_id: cust.id,
+      site_id: params.siteId,
+      place_of_supply_state: cust.state,
+      place_of_supply_code: cust.state_code,
+      is_inter_state: isInterState,
+      status: params.status,
+      subtotal_amount: subTotal,
+      discount_amount: discTotal,
+      taxable_amount: taxableTotal,
+      cgst_amount: cgstTotal,
+      sgst_amount: sgstTotal,
+      igst_amount: igstTotal,
+      round_off: 0,
+      grand_total: grandTotal,
+      paid_amount: 0,
+      outstanding_amount: params.status === 'posted' ? grandTotal : 0,
+      delivery_ids: [],
+      is_manual: true,
+      supply_category: params.supplyCategory,
+      reverse_charge: Boolean(params.reverseCharge),
+      po_reference: params.poReference,
+      remarks: params.remarks,
+      created_at: new Date().toISOString().slice(0, 10),
+      items: invoiceItems,
+    };
+
+    const nextInvItems = [...state.inventoryItems];
+    const nextMovements = [...state.stockMovements];
+    if (params.status === 'posted' && params.deductInventory) {
+      const actor = state.session?.user.full_name ?? 'User';
+      for (const it of invoiceItems) {
+        if (!it.product_id) continue;
+        const idx = nextInvItems.findIndex((x) => x.tenant_id === params.tenantId && x.product_id === it.product_id);
+        if (idx >= 0) {
+          const cur = nextInvItems[idx];
+          const newQty = round2(Math.max(0, cur.stock_qty - it.quantity));
+          nextInvItems[idx] = { ...cur, stock_qty: newQty, updated_at: params.invoiceDate };
+          nextMovements.unshift({
+            id: `sm-${crypto.randomUUID().slice(0, 8)}`,
+            tenant_id: params.tenantId,
+            product_id: it.product_id,
+            product_name: it.product_name,
+            unit_code: it.unit_code,
+            movement_type: 'sales_outward',
+            qty_in: 0,
+            qty_out: it.quantity,
+            balance_after: newQty,
+            unit_cost: cur.avg_cost,
+            reference_doc: invNum,
+            remarks: `Manual Invoice ${invNum}`,
+            created_by: actor,
+            created_at: params.invoiceDate,
+          });
+        }
+      }
+    }
+
+    set({
+      invoices: [newInvoice, ...state.invoices],
+      ledgerEntries:
+        params.status === 'posted'
+          ? [
+              ...state.ledgerEntries,
+              {
+                id: `led-${crypto.randomUUID().slice(0, 8)}`,
+                tenant_id: params.tenantId,
+                customer_id: cust.id,
+                entry_date: params.invoiceDate,
+                doc_type: 'invoice',
+                doc_id: invId,
+                doc_number: invNum,
+                particulars: `Manual Invoice ${invNum}`,
+                debit: grandTotal,
+                credit: 0,
+                created_at: new Date().toISOString(),
+              },
+            ]
+          : state.ledgerEntries,
+      inventoryItems: nextInvItems,
+      stockMovements: nextMovements,
+      docCounters: nextCounters,
+    });
+
+    return { ok: true, invoice: newInvoice };
   },
 
   generateInvoice: (params) => {
