@@ -62,9 +62,9 @@ function useBuyerContext() {
   const cart = cartKey ? store.carts[cartKey] : undefined;
   const selectedSiteId = cart?.site_id || availableSites[0]?.id || '';
   const buyerDisplayName =
-    store.session?.user.full_name ||
-    activeCustomer?.contact_person ||
-    activeCustomer?.business_name ||
+    activeCustomer?.contact_person?.trim() ||
+    store.session?.user.full_name?.trim() ||
+    activeCustomer?.business_name?.trim() ||
     'Customer';
 
   return {

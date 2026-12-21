@@ -66,7 +66,11 @@ export function BuyerLayout() {
   const activeSupplierSub = subscriptions.find((s) => s.tenant_id === activeTenantId);
   const activeSupplierSubEval = evaluateSubscription(activeSupplierSub, 7);
   const activeCustomer = connectedRelations.find((c) => c.tenant_id === activeTenantId);
-  const buyerDisplayName = session?.user.full_name || activeCustomer?.contact_person || activeCustomer?.business_name || 'Customer';
+  const buyerDisplayName =
+    activeCustomer?.contact_person?.trim() ||
+    session?.user.full_name?.trim() ||
+    activeCustomer?.business_name?.trim() ||
+    'Customer';
 
   const supplierOptions = useMemo(
     () =>
