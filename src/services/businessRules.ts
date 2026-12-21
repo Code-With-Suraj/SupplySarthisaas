@@ -391,3 +391,29 @@ export function resolveGSTTreatment(params: {
   };
 }
 
+/**
+ * Checks whether a supplier is allowed to place an order on behalf of a customer.
+ * - Offline customers (not yet linked to a buyer portal account) are permitted for onboarding.
+ * - Portal-linked customers (buyer_org_id present) MUST explicitly grant permission from their Buyer Portal.
+ */
+export function canSupplierPlaceOrderOnBehalf(customer?: {
+  buyer_org_id?: string | null;
+  allow_supplier_order_entry?: boolean | null;
+}): { allowed: boolean; status: 'allowed' | 'blocked' | 'no_portal'; reason?: string } {
+  if (!customer) {
+    return { allowed: false, status: 'blocked', reason: 'Customer account not found.' };
+  }
+  if (!customer.buyer_org_id) {
+    return { allowed: true, status: 'no_portal' };
+  }
+  if (customer.allow_supplier_order_entry === true) {
+    return { allowed: true, status: 'allowed' };
+  }
+  return {
+    allowed: false,
+    status: 'blocked',
+    reason:
+      'This customer has not granted permission to place orders on their behalf. They can enable it from their Buyer Portal.',
+  };
+}
+

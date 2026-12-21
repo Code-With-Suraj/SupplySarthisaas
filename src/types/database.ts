@@ -188,6 +188,10 @@ export interface SupplierCustomer {
   payment_terms: string;
   billing_frequency: 'daily' | 'monthly' | 'manual';
   status: 'active' | 'inactive' | 'blocked';
+  /** Controlled solely by the buyer from their portal. When false on a portal-linked customer, suppliers cannot place orders on their behalf. */
+  allow_supplier_order_entry?: boolean;
+  supplier_order_permission_updated_at?: string | null;
+  supplier_order_permission_updated_by?: string | null;
   created_at: string;
 }
 

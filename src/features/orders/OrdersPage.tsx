@@ -8,6 +8,8 @@ import {
   Minus,
   Plus,
   Search,
+  ShieldCheck,
+  ShieldOff,
   ShoppingCart,
   Trash2,
   X,
@@ -18,6 +20,7 @@ import { useAppStore } from '@/services/engine';
 import {
   calculateCreditSummary,
   calculateGSTLine,
+  canSupplierPlaceOrderOnBehalf,
   resolveEffectiveDiscountPct,
   resolveEffectivePrice,
 } from '@/services/businessRules';
@@ -179,6 +182,10 @@ export function OrdersPage() {
 
   const selectedCustomer = tCustomers.find((c) => c.id === newCustId);
   const selectedSite = custSites.find((s) => s.id === newSiteId);
+  const orderOnBehalfPermission = useMemo(
+    () => canSupplierPlaceOrderOnBehalf(selectedCustomer),
+    [selectedCustomer]
+  );
 
   const effectiveDiscount = resolveEffectiveDiscountPct({
     customerDiscountPct: selectedCustomer?.default_discount_pct ?? 0,
@@ -274,6 +281,13 @@ export function OrdersPage() {
     e.preventDefault();
     if (!selectedCustomer) {
       toast.error('Please select a customer.');
+      return;
+    }
+    if (!orderOnBehalfPermission.allowed) {
+      toast.error(
+        orderOnBehalfPermission.reason ??
+          'This customer has not granted permission to place orders on their behalf.'
+      );
       return;
     }
     const targetSiteId = newSiteId || custSites[0]?.id || '';
@@ -766,6 +780,27 @@ export function OrdersPage() {
             </div>
           </div>
 
+          {selectedCustomer && orderOnBehalfPermission.status === 'blocked' && (
+            <div className="flex items-start gap-2.5 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs text-[#92400E]">
+              <ShieldOff className="w-4 h-4 shrink-0 mt-0.5 text-[#B45309]" />
+              <div>
+                <p className="font-semibold">Order-on-Behalf Permission Not Granted</p>
+                <p className="mt-0.5 text-[#B45309]">
+                  {selectedCustomer.business_name} has not allowed your business to place orders on their behalf. Ask them to enable it from <strong>Buyer Portal → Account → Supplier Order Permissions</strong>.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {selectedCustomer && orderOnBehalfPermission.status === 'allowed' && (
+            <div className="flex items-center gap-2 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-xs text-[#14532D]">
+              <ShieldCheck className="w-4 h-4 shrink-0 text-[#15803D]" />
+              <span>
+                <strong>Permission Granted:</strong> {selectedCustomer.business_name} allows you to place orders on their behalf. This order will be tagged &ldquo;Placed by Supplier&rdquo;.
+              </span>
+            </div>
+          )}
+
           <div className="grid lg:grid-cols-3 gap-4">
             {/* Left: Quick Order Catalogue */}
             <div className="lg:col-span-2 space-y-3">
@@ -948,7 +983,11 @@ export function OrdersPage() {
                 <Button
                   type="submit"
                   className="flex-1"
-                  disabled={cartSummary.lines.length === 0 || custSites.length === 0}
+                  disabled={
+                    cartSummary.lines.length === 0 ||
+                    custSites.length === 0 ||
+                    !orderOnBehalfPermission.allowed
+                  }
                 >
                   Place Order ({cartSummary.lines.length})
                 </Button>

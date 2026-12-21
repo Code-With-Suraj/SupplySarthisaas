@@ -19,6 +19,8 @@ import {
   Plus,
   RotateCcw,
   Search,
+  ShieldCheck,
+  ShieldOff,
   ShoppingCart,
   Truck,
 } from 'lucide-react';
@@ -197,7 +199,49 @@ export function BuyerHomePage() {
         <Link to="/buyer/orders?tab=challans"><Button variant="outline"><Truck className="w-4 h-4" /> Challans</Button></Link>
         <Link to="/buyer/orders?tab=invoices"><Button variant="outline"><FileText className="w-4 h-4" /> Invoices</Button></Link>
         <Link to="/buyer/orders?tab=ledger"><Button variant="outline"><BookOpen className="w-4 h-4" /> Ledger</Button></Link>
+        <Link to="/buyer/account#order-permissions">
+          <Button variant="outline">
+            {activeCustomer.allow_supplier_order_entry ? (
+              <ShieldCheck className="w-4 h-4 text-[#15803D]" />
+            ) : (
+              <ShieldOff className="w-4 h-4 text-[#B45309]" />
+            )}
+            Supplier Permissions
+          </Button>
+        </Link>
       </div>
+
+      <Card
+        className={`p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs ${
+          activeCustomer.allow_supplier_order_entry
+            ? 'bg-[#F0FDF4] border-[#BBF7D0]'
+            : 'bg-[#FFFBEB] border-[#FDE68A]'
+        }`}
+      >
+        <div className="flex items-start gap-2.5 min-w-0">
+          {activeCustomer.allow_supplier_order_entry ? (
+            <ShieldCheck className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
+          ) : (
+            <ShieldOff className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+          )}
+          <div>
+            <p className={`font-semibold ${activeCustomer.allow_supplier_order_entry ? 'text-[#14532D]' : 'text-[#92400E]'}`}>
+              {activeCustomer.allow_supplier_order_entry
+                ? `${activeSupplier.name} is allowed to place orders on your behalf.`
+                : `${activeSupplier.name} cannot place orders on your behalf.`}
+            </p>
+            <p className={`${activeCustomer.allow_supplier_order_entry ? 'text-[#166534]' : 'text-[#B45309]'} mt-0.5`}>
+              Only you control this permission per supplier. Change it anytime in Account settings.
+            </p>
+          </div>
+        </div>
+        <Link
+          to="/buyer/account#order-permissions"
+          className="font-semibold text-[#15803D] hover:underline shrink-0"
+        >
+          Manage Permissions →
+        </Link>
+      </Card>
 
       <div>
         <h2 className="text-sm font-bold text-[#0F172A] mb-3">Frequently Ordered Products ({availableSites.find((s) => s.id === selectedSiteId)?.site_name})</h2>
@@ -979,8 +1023,11 @@ export function BuyerOrdersPage() {
                       className="w-full p-4 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-[#F8FAFC] transition-colors"
                     >
                       <div className="min-w-0">
-                        <p className="font-mono font-semibold text-[#0F172A] flex items-center gap-1.5">
+                        <p className="font-mono font-semibold text-[#0F172A] flex flex-wrap items-center gap-1.5">
                           <span>{o.order_number}</span>
+                          {(o.source === 'supplier_admin' || o.source === 'sales_employee') && (
+                            <Badge variant="warning" className="text-[9px]">Placed by Supplier</Badge>
+                          )}
                           {orderInvoices.length > 0 && (
                             <Badge variant="success" className="text-[9px]">Invoiced</Badge>
                           )}
@@ -1516,8 +1563,42 @@ export function BuyerOrdersPage() {
 }
 
 export function BuyerAccountPage() {
-  const { activeCustomer, activeSupplier, availableSites, activeTenantId, ledgerEntries, orders } = useBuyerContext();
+  const {
+    session,
+    connected,
+    tenants,
+    activeCustomer,
+    activeSupplier,
+    availableSites,
+    activeTenantId,
+    ledgerEntries,
+    orders,
+    setSupplierOrderPermission,
+  } = useBuyerContext();
+  const [updatingCustomerId, setUpdatingCustomerId] = useState<string | null>(null);
+
   if (!activeCustomer || !activeSupplier) return null;
+
+  const buyerRole = session?.account.buyerRole;
+  const canManagePermissions = !buyerRole || ['customer_owner', 'purchase_manager'].includes(buyerRole);
+
+  const handleTogglePermission = async (tenantId: string, customerId: string, supplierName: string, nextAllow: boolean) => {
+    setUpdatingCustomerId(customerId);
+    try {
+      const res = await setSupplierOrderPermission(tenantId, customerId, nextAllow);
+      if (!res.ok) {
+        toast.error(res.error ?? 'Could not update supplier permission.');
+        return;
+      }
+      toast.success(
+        nextAllow
+          ? `${supplierName} can now place orders on your behalf.`
+          : `Revoked order-on-behalf permission for ${supplierName}.`
+      );
+    } finally {
+      setUpdatingCustomerId(null);
+    }
+  };
 
   const credit = calculateCreditSummary({
     creditLimit: activeCustomer.credit_limit,
@@ -1530,6 +1611,85 @@ export function BuyerAccountPage() {
   return (
     <div className="space-y-5 max-w-3xl">
       <h1 className="text-lg font-bold text-[#0F172A]">Account & Credit Summary</h1>
+
+      {/* Supplier Order-on-Behalf Permissions */}
+      <div id="order-permissions" className="scroll-mt-20">
+      <Card className="p-5 space-y-4 border-[#BBF7D0]">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#15803D]" />
+              <h2 className="text-sm font-bold text-[#0F172A]">Supplier Order-on-Behalf Permissions</h2>
+            </div>
+            <p className="text-xs text-[#64748B] mt-1">
+              Choose which suppliers are allowed to place orders on your behalf from their portal. Only you can change this setting — suppliers cannot enable it themselves.
+            </p>
+          </div>
+          <Badge variant="neutral" className="shrink-0">
+            {connected.filter((c) => c.allow_supplier_order_entry).length} / {connected.length} Allowed
+          </Badge>
+        </div>
+
+        {!canManagePermissions && (
+          <div className="rounded-lg bg-[#FFFBEB] border border-[#FDE68A] px-3 py-2 text-xs text-[#92400E]">
+            Only the Customer Owner or Purchase Manager can modify supplier order permissions.
+          </div>
+        )}
+
+        <div className="divide-y divide-[#E2E8F0] rounded-lg border border-[#E2E8F0] bg-white overflow-hidden">
+          {connected.map((rel) => {
+            const sup = tenants.find((t) => t.id === rel.tenant_id);
+            const supName = sup?.name ?? 'Supplier';
+            const isAllowed = Boolean(rel.allow_supplier_order_entry);
+            const isBusy = updatingCustomerId === rel.id;
+            const lastUpdated = rel.supplier_order_permission_updated_at
+              ? formatDateIN(rel.supplier_order_permission_updated_at.slice(0, 10))
+              : null;
+
+            return (
+              <div key={rel.id} className="p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs sm:text-sm font-semibold text-[#0F172A]">{supName}</p>
+                    <Badge variant={isAllowed ? 'success' : 'warning'} className="text-[10px]">
+                      {isAllowed ? 'Allowed' : 'Not Allowed'}
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-[#64748B] mt-0.5">
+                    {[sup?.business_type, sup?.city].filter(Boolean).join(' • ') || 'Connected supplier'}
+                    {lastUpdated ? ` • Updated ${lastUpdated}` : ''}
+                  </p>
+                  <p className="text-[11px] text-[#475569] mt-1">
+                    {isAllowed
+                      ? 'This supplier can create orders on your behalf. Such orders are always tagged "Placed by Supplier".'
+                      : 'Blocked from creating orders on your behalf. Only you can submit orders.'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isAllowed}
+                  aria-label={`Allow ${supName} to place orders on my behalf`}
+                  disabled={!canManagePermissions || isBusy}
+                  onClick={() => handleTogglePermission(rel.tenant_id, rel.id, supName, !isAllowed)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
+                    isAllowed ? 'bg-[#15803D]' : 'bg-[#CBD5E1]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                      isAllowed ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+      </div>
+
       <Card className="p-5 space-y-3 text-xs">
         <div className="flex justify-between"><span className="text-[#64748B]">Buyer Organization</span><span className="font-semibold">{activeCustomer.business_name}</span></div>
         <div className="flex justify-between"><span className="text-[#64748B]">Active Supplier</span><span className="font-semibold">{activeSupplier.name}</span></div>

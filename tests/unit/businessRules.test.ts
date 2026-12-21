@@ -3,6 +3,7 @@ import {
   aggregateDemandSummary,
   calculateCreditSummary,
   calculateGSTLine,
+  canSupplierPlaceOrderOnBehalf,
   computeLedgerWithRunningBalance,
   resolveEffectiveDiscountPct,
   resolveEffectivePrice,
@@ -531,6 +532,76 @@ describe('SupplySarthi 2.0 — 25 Mandatory Business & Security Tests', () => {
     const susp = evaluateSubscription({ ...baseSub, status: 'suspended' }, 7, now);
     expect(susp.state).toBe('suspended');
     expect(susp.isBlocked).toBe(true);
+  });
+
+  it('SUPPLIER ORDER-ON-BEHALF PERMISSION: Only buyer controls consent; supplier is blocked when revoked', async () => {
+    // Pure helper checks
+    expect(canSupplierPlaceOrderOnBehalf({ buyer_org_id: null, allow_supplier_order_entry: false }).status).toBe('no_portal');
+    expect(canSupplierPlaceOrderOnBehalf({ buyer_org_id: null, allow_supplier_order_entry: false }).allowed).toBe(true);
+    expect(canSupplierPlaceOrderOnBehalf({ buyer_org_id: 'buy-1', allow_supplier_order_entry: false }).status).toBe('blocked');
+    expect(canSupplierPlaceOrderOnBehalf({ buyer_org_id: 'buy-1', allow_supplier_order_entry: false }).allowed).toBe(false);
+    expect(canSupplierPlaceOrderOnBehalf({ buyer_org_id: 'buy-1', allow_supplier_order_entry: true }).status).toBe('allowed');
+    expect(canSupplierPlaceOrderOnBehalf({ buyer_org_id: 'buy-1', allow_supplier_order_entry: true }).allowed).toBe(true);
+
+    // Ensure Sharma Grocery subscription is active (earlier TEST 16/17 expires it)
+    const store = useAppStore.getState();
+    store.login('admin@surajautomation.in', 'DevPassword@2026!');
+    store.adminUpdateSubscription('ten-sharma-grocery', 'trial');
+
+    // Supplier cannot toggle permission via setSupplierOrderPermission or updateCustomer
+    store.login('owner@freshbasket.in', 'DevPassword@2026!');
+    const supToggle = await useAppStore.getState().setSupplierOrderPermission('ten-sharma-grocery', 'cust-sh-abc', true);
+    expect(supToggle.ok).toBe(false);
+
+    useAppStore.getState().updateCustomer('ten-sharma-grocery', 'cust-sh-abc', { allow_supplier_order_entry: true });
+    expect(
+      useAppStore.getState().customers.find((c) => c.id === 'cust-sh-abc')?.allow_supplier_order_entry
+    ).toBe(false);
+
+    // Supplier is blocked from placing order when customer has not granted permission
+    const shSite = useAppStore.getState().sites.find((s) => s.tenant_id === 'ten-sharma-grocery' && s.customer_id === 'cust-sh-abc')!;
+    const shProd = useAppStore.getState().products.find((p) => p.tenant_id === 'ten-sharma-grocery' && !p.is_archived)!;
+    const blockedOrd = useAppStore.getState().placeOrder({
+      tenantId: 'ten-sharma-grocery',
+      customerId: 'cust-sh-abc',
+      siteId: shSite.id,
+      deliveryDate: '2026-12-22',
+      items: [{ product_id: shProd.id, quantity: 1 }],
+      source: 'supplier_admin',
+    });
+    expect(blockedOrd.ok).toBe(false);
+    expect(blockedOrd.error).toContain('permission');
+
+    // Site manager cannot grant/revoke supplier permissions
+    useAppStore.getState().login('noida62@abccatering.in', 'DevPassword@2026!');
+    const siteMgrToggle = await useAppStore.getState().setSupplierOrderPermission('ten-sharma-grocery', 'cust-sh-abc', true);
+    expect(siteMgrToggle.ok).toBe(false);
+
+    // Buyer owner grants permission from Buyer Portal
+    useAppStore.getState().login('procurement@abccatering.in', 'DevPassword@2026!');
+    const grantRes = await useAppStore.getState().setSupplierOrderPermission('ten-sharma-grocery', 'cust-sh-abc', true);
+    expect(grantRes.ok).toBe(true);
+    expect(
+      useAppStore.getState().customers.find((c) => c.id === 'cust-sh-abc')?.allow_supplier_order_entry
+    ).toBe(true);
+
+    // Now supplier can place order on customer's behalf
+    useAppStore.getState().login('owner@freshbasket.in', 'DevPassword@2026!');
+    const allowedOrd = useAppStore.getState().placeOrder({
+      tenantId: 'ten-sharma-grocery',
+      customerId: 'cust-sh-abc',
+      siteId: shSite.id,
+      deliveryDate: '2026-12-22',
+      items: [{ product_id: shProd.id, quantity: 1 }],
+      source: 'supplier_admin',
+    });
+    expect(allowedOrd.error).toBeUndefined();
+    expect(allowedOrd.ok).toBe(true);
+    expect(allowedOrd.order?.source).toBe('supplier_admin');
+
+    // Clean up toggle back to false for test isolation
+    useAppStore.getState().login('procurement@abccatering.in', 'DevPassword@2026!');
+    await useAppStore.getState().setSupplierOrderPermission('ten-sharma-grocery', 'cust-sh-abc', false);
   });
 });
 

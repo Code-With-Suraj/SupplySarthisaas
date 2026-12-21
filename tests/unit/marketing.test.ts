@@ -127,8 +127,8 @@ describe('SupplySarthi Marketing — Calculations & Validation', () => {
     expect(decodeURIComponent(url)).toContain('Growth (Yearly)');
   });
 
-  it('provides 17 factual FAQ entries', () => {
-    expect(LANDING_FAQS.length).toBe(17);
+  it('provides 18 factual FAQ entries', () => {
+    expect(LANDING_FAQS.length).toBe(18);
   });
 });
 

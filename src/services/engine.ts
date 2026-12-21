@@ -44,6 +44,7 @@ import {
 } from '@/types/database';
 import {
   calculateCreditSummary,
+  canSupplierPlaceOrderOnBehalf,
   resolveGSTTreatment,
   resolveInvoiceType,
   calculateGSTLine,
@@ -79,6 +80,7 @@ import {
   sbRecordPayment,
   sbRejectComplaint,
   sbReversePayment,
+  sbSetSupplierOrderPermission,
   sbSubmitComplaint,
   sbDeleteProduct,
   sbToggleProductArchive,
@@ -213,6 +215,7 @@ interface AppState {
   deleteProduct: (tenantId: string, productId: string) => Promise<{ ok: boolean; error?: string }>;
   createCustomer: (tenantId: string, cust: Omit<SupplierCustomer, 'id' | 'tenant_id' | 'created_at'>) => { ok: boolean; customer?: SupplierCustomer; error?: string };
   updateCustomer: (tenantId: string, customerId: string, patch: Partial<Omit<SupplierCustomer, 'id' | 'tenant_id' | 'created_at'>>) => { ok: boolean; customer?: SupplierCustomer; error?: string };
+  setSupplierOrderPermission: (tenantId: string, customerId: string, allow: boolean) => Promise<{ ok: boolean; error?: string }>;
   createSite: (tenantId: string, site: Omit<CustomerSite, 'id' | 'tenant_id'>) => CustomerSite;
   updateSite: (tenantId: string, siteId: string, patch: Partial<Omit<CustomerSite, 'id' | 'tenant_id'>>) => { ok: boolean; site?: CustomerSite; error?: string };
 
@@ -1236,9 +1239,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!existing) {
       return { ok: false, error: 'Customer not found.' };
     }
+    // Strip buyer-controlled order permission fields so suppliers can never overwrite them
+    const {
+      allow_supplier_order_entry: _a,
+      supplier_order_permission_updated_at: _b,
+      supplier_order_permission_updated_by: _c,
+      ...safePatch
+    } = patch;
+    void _a; void _b; void _c;
     const updatedCustomer: SupplierCustomer = {
       ...existing,
-      ...patch,
+      ...safePatch,
       id: existing.id,
       tenant_id: existing.tenant_id,
       created_at: existing.created_at,
@@ -1260,9 +1271,95 @@ export const useAppStore = create<AppState>((set, get) => ({
       ],
     });
     if (state.dataSource === 'supabase') {
-      void sbUpdateCustomer(tenantId, customerId, patch).then(() => get().syncFromSupabase(tenantId));
+      void sbUpdateCustomer(tenantId, customerId, safePatch).then(() => get().syncFromSupabase(tenantId));
     }
     return { ok: true, customer: updatedCustomer };
+  },
+
+  setSupplierOrderPermission: async (tenantId, customerId, allow) => {
+    const state = get();
+    const session = state.session;
+    if (!session || session.activePortal !== 'buyer') {
+      return { ok: false, error: 'Only the customer can change supplier order-on-behalf permission from the Buyer Portal.' };
+    }
+    const existing = state.customers.find((c) => c.tenant_id === tenantId && c.id === customerId);
+    if (!existing) {
+      return { ok: false, error: 'Supplier connection not found.' };
+    }
+    if (!existing.buyer_org_id || existing.buyer_org_id !== session.account.buyerOrgId) {
+      return { ok: false, error: 'Unauthorized to update permission for this customer account.' };
+    }
+    const buyerRole = session.account.buyerRole;
+    if (buyerRole && !['customer_owner', 'purchase_manager'].includes(buyerRole)) {
+      return { ok: false, error: 'Only the customer owner or purchase manager can update supplier order permissions.' };
+    }
+
+    const updatedAt = new Date().toISOString();
+    const prevCustomers = state.customers;
+
+    // Optimistic update
+    set({
+      customers: state.customers.map((c) =>
+        c.tenant_id === tenantId && c.id === customerId
+          ? {
+              ...c,
+              allow_supplier_order_entry: allow,
+              supplier_order_permission_updated_at: updatedAt,
+              supplier_order_permission_updated_by: session.user.id,
+            }
+          : c
+      ),
+      auditLogs: [
+        {
+          id: `aud-${Date.now()}`,
+          tenant_id: tenantId,
+          actor_name: session.user.full_name,
+          action: 'customer.supplier_order_permission_updated',
+          entity_type: 'supplier_customer',
+          entity_id: customerId,
+          metadata: {
+            customer_name: existing.business_name,
+            allow_supplier_order_entry: allow,
+          },
+          created_at: updatedAt,
+        },
+        ...state.auditLogs,
+      ],
+      notifications: [
+        {
+          id: `notif-${Date.now()}`,
+          tenant_id: tenantId,
+          user_id: state.tenants.find((t) => t.id === tenantId)?.owner_user_id ?? 'system',
+          event_type: 'supplier_order_permission',
+          title: allow ? 'Order-on-Behalf Permission Granted' : 'Order-on-Behalf Permission Revoked',
+          body: `${existing.business_name} ${allow ? 'enabled' : 'disabled'} supplier order entry on their behalf.`,
+          link: '/app/customers',
+          is_read: false,
+          created_at: updatedAt,
+        },
+        ...state.notifications,
+      ],
+    });
+
+    if (state.dataSource === 'supabase') {
+      const res = await sbSetSupplierOrderPermission(tenantId, customerId, allow);
+      if (!res.ok) {
+        // Revert optimistic update on failure
+        set({ customers: prevCustomers });
+        return { ok: false, error: res.error ?? 'Failed to update permission.' };
+      }
+      if (res.updatedAt) {
+        set((s) => ({
+          customers: s.customers.map((c) =>
+            c.tenant_id === tenantId && c.id === customerId
+              ? { ...c, supplier_order_permission_updated_at: res.updatedAt }
+              : c
+          ),
+        }));
+      }
+    }
+
+    return { ok: true };
   },
 
   createSite: (tenantId, site) => {
@@ -1994,6 +2091,23 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!cust || cust.status !== 'active') return { ok: false, error: 'Customer account is not active.' };
     if (!site || site.status !== 'active') return { ok: false, error: 'Delivery site is not active.' };
     if (!params.items.length) return { ok: false, error: 'Order must contain at least one product.' };
+
+    // Enforce buyer-controlled permission for supplier-on-behalf orders
+    const isSupplierOnBehalf =
+      params.source === 'supplier_admin' ||
+      params.source === 'sales_employee' ||
+      state.session?.activePortal === 'supplier';
+    if (isSupplierOnBehalf) {
+      const permission = canSupplierPlaceOrderOnBehalf(cust);
+      if (!permission.allowed) {
+        return {
+          ok: false,
+          error:
+            permission.reason ??
+            'This customer has not granted permission to place orders on their behalf.',
+        };
+      }
+    }
 
     const { discountPct, source: discountSource } = resolveEffectiveDiscountPct({
       customerDiscountPct: cust.default_discount_pct,

@@ -5,7 +5,7 @@ import { Copy, Edit3, MapPin, Plus, QrCode, Search, Share2, ShieldAlert, Users }
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { useAppStore } from '@/services/engine';
-import { calculateCreditSummary } from '@/services/businessRules';
+import { calculateCreditSummary, canSupplierPlaceOrderOnBehalf } from '@/services/businessRules';
 import { formatINR } from '@/utils/formatters';
 import { INDIAN_STATES, getStateCodeByName } from '@/utils/indiaStates';
 import { CustomerSite, SupplierCustomer } from '@/types/database';
@@ -457,6 +457,17 @@ export function CustomersPage() {
                         <div className="flex flex-col items-start gap-1">
                           <Badge variant={statusBadgeVariant(c.status)}>{c.status}</Badge>
                           <span className="text-[10px] text-[#64748B]">{c.buyer_org_id ? 'Portal Linked' : 'Offline'}</span>
+                          {c.buyer_org_id && (() => {
+                            const perm = canSupplierPlaceOrderOnBehalf(c);
+                            return (
+                              <Badge
+                                variant={perm.allowed ? 'success' : 'warning'}
+                                className="text-[9px] normal-case"
+                              >
+                                {perm.allowed ? 'On-behalf: Allowed' : 'On-behalf: Blocked'}
+                              </Badge>
+                            );
+                          })()}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right">

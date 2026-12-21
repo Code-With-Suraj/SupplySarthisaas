@@ -48,7 +48,7 @@ export function FeatureShowcase() {
                 'Structured product catalogue with unit and price visibility',
                 'Fast mobile cart and order history tracking',
                 'Separate supplier context for multi-supplier buyers',
-                'Staff can also enter orders directly on a customer’s behalf',
+                'Customer-controlled permission before any supplier can order on their behalf',
               ].map((b) => (
                 <li key={b} className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
@@ -87,6 +87,22 @@ export function FeatureShowcase() {
                 <div className="flex items-center justify-between pt-2 border-t border-[#E2E8F0] text-sm font-bold">
                   <span className="text-[#475569]">Order Total</span>
                   <span className="font-mono text-[#15803D] tabular-nums">{formatINR(1835)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2">
+                  <div>
+                    <p className="text-[11px] font-semibold text-[#14532D]">
+                      Allow Supplier Order-on-Behalf
+                    </p>
+                    <p className="text-[10px] text-[#166534]">
+                      Only you can enable or revoke per supplier
+                    </p>
+                  </div>
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-[#15803D] p-0.5 justify-end"
+                  >
+                    <span className="h-4 w-4 rounded-full bg-white shadow" />
+                  </span>
                 </div>
               </div>
             </div>

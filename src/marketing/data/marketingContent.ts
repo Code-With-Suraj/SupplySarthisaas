@@ -177,7 +177,12 @@ export const WORKFLOW_COMPARISON_ROWS = [
   {
     activity: 'Customer ordering',
     manual: 'WhatsApp chats, voice notes, and phone calls',
-    supplysarthi: 'Structured customer ordering portal & direct order entry',
+    supplysarthi: 'Structured customer ordering portal with buyer-controlled permissions',
+  },
+  {
+    activity: 'Supplier order-on-behalf entry',
+    manual: 'Unverified phone orders or risk of unauthorized additions',
+    supplysarthi: 'Allowed only with explicit per-supplier customer permission & source tags',
   },
   {
     activity: 'Order consolidation',
@@ -246,6 +251,11 @@ export const LANDING_FAQS: Array<{ question: string; answer: string }> = [
     question: 'Can customers place orders directly?',
     answer:
       'Yes. SupplySarthi includes a Customer Ordering Portal where invited buyers browse their approved product catalogue, enter quantities, manage carts, place orders, and view order history and account details.',
+  },
+  {
+    question: 'Can a supplier place orders on a customer’s behalf without permission?',
+    answer:
+      'No. For portal-linked customers, order-on-behalf entry is controlled exclusively by the customer inside their Buyer Portal (Account → Supplier Order Permissions). Only suppliers explicitly approved by the customer can create orders on their behalf, and every such order is tagged "Placed by Supplier" for full transparency.',
   },
   {
     question: 'Can I manage different customers and delivery sites?',

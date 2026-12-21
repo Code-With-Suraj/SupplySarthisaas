@@ -548,6 +548,9 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
       payment_terms: c.payment_terms ?? 'Net 15 Days',
       billing_frequency: c.billing_frequency,
       status: c.status,
+      allow_supplier_order_entry: Boolean(c.allow_supplier_order_entry),
+      supplier_order_permission_updated_at: c.supplier_order_permission_updated_at ?? null,
+      supplier_order_permission_updated_by: c.supplier_order_permission_updated_by ?? null,
       created_at: String(c.created_at ?? '').slice(0, 10),
     })),
     sites: (sitesRes.data ?? []).map((s) => ({
@@ -956,6 +959,22 @@ export async function sbUpsertSitePrice(tenantId: string, customerId: string, si
     { tenant_id: tenantId, customer_id: customerId, site_id: siteId, product_id: productId, rate, is_active: true },
     { onConflict: 'tenant_id,site_id,product_id' }
   );
+}
+
+export async function sbSetSupplierOrderPermission(
+  tenantId: string,
+  customerId: string,
+  allow: boolean
+): Promise<{ ok: boolean; error?: string; updatedAt?: string }> {
+  if (!supabase) return { ok: false, error: 'Supabase not configured' };
+  const { data, error } = await supabase.rpc('set_supplier_order_permission', {
+    p_tenant_id: tenantId,
+    p_customer_id: customerId,
+    p_allow: allow,
+  });
+  if (error) return { ok: false, error: error.message };
+  const res = data as { ok?: boolean; updated_at?: string } | null;
+  return { ok: Boolean(res?.ok ?? true), updatedAt: res?.updated_at };
 }
 
 export async function sbPlaceOrder(params: {
@@ -1704,6 +1723,9 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
       credit_limit: num(c.credit_limit), credit_period_days: num(c.credit_period_days, 15),
       default_discount_pct: num(c.default_discount_pct), payment_terms: c.payment_terms ?? 'Net 15 Days',
       billing_frequency: c.billing_frequency, status: c.status,
+      allow_supplier_order_entry: Boolean(c.allow_supplier_order_entry),
+      supplier_order_permission_updated_at: c.supplier_order_permission_updated_at ?? null,
+      supplier_order_permission_updated_by: c.supplier_order_permission_updated_by ?? null,
       created_at: String(c.created_at ?? '').slice(0, 10),
     })),
     sites: (sitesRes.data ?? []).map((s) => ({
