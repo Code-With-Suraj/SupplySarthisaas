@@ -1565,8 +1565,6 @@ export function BuyerOrdersPage() {
 export function BuyerAccountPage() {
   const {
     session,
-    connected,
-    tenants,
     activeCustomer,
     activeSupplier,
     availableSites,
@@ -1612,21 +1610,21 @@ export function BuyerAccountPage() {
     <div className="space-y-5 max-w-3xl">
       <h1 className="text-lg font-bold text-[#0F172A]">Account & Credit Summary</h1>
 
-      {/* Supplier Order-on-Behalf Permissions */}
+      {/* Supplier Order-on-Behalf Permission (Selected Supplier Only) */}
       <div id="order-permissions" className="scroll-mt-20">
       <Card className="p-5 space-y-4 border-[#BBF7D0]">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[#15803D]" />
-              <h2 className="text-sm font-bold text-[#0F172A]">Supplier Order-on-Behalf Permissions</h2>
+              <h2 className="text-sm font-bold text-[#0F172A]">Supplier Order-on-Behalf Permission</h2>
             </div>
             <p className="text-xs text-[#64748B] mt-1">
-              Choose which suppliers are allowed to place orders on your behalf from their portal. Only you can change this setting — suppliers cannot enable it themselves.
+              Control whether <strong>{activeSupplier.name}</strong> is allowed to place orders on your behalf from their portal. Only you can change this setting — suppliers cannot enable it themselves.
             </p>
           </div>
-          <Badge variant="neutral" className="shrink-0">
-            {connected.filter((c) => c.allow_supplier_order_entry).length} / {connected.length} Allowed
+          <Badge variant={activeCustomer.allow_supplier_order_entry ? 'success' : 'warning'} className="shrink-0">
+            {activeCustomer.allow_supplier_order_entry ? 'Allowed' : 'Not Allowed'}
           </Badge>
         </div>
 
@@ -1636,57 +1634,54 @@ export function BuyerAccountPage() {
           </div>
         )}
 
-        <div className="divide-y divide-[#E2E8F0] rounded-lg border border-[#E2E8F0] bg-white overflow-hidden">
-          {connected.map((rel) => {
-            const sup = tenants.find((t) => t.id === rel.tenant_id);
-            const supName = sup?.name ?? 'Supplier';
-            const isAllowed = Boolean(rel.allow_supplier_order_entry);
-            const isBusy = updatingCustomerId === rel.id;
-            const lastUpdated = rel.supplier_order_permission_updated_at
-              ? formatDateIN(rel.supplier_order_permission_updated_at.slice(0, 10))
-              : null;
+        {(() => {
+          const supName = activeSupplier.name;
+          const isAllowed = Boolean(activeCustomer.allow_supplier_order_entry);
+          const isBusy = updatingCustomerId === activeCustomer.id;
+          const lastUpdated = activeCustomer.supplier_order_permission_updated_at
+            ? formatDateIN(activeCustomer.supplier_order_permission_updated_at.slice(0, 10))
+            : null;
 
-            return (
-              <div key={rel.id} className="p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-xs sm:text-sm font-semibold text-[#0F172A]">{supName}</p>
-                    <Badge variant={isAllowed ? 'success' : 'warning'} className="text-[10px]">
-                      {isAllowed ? 'Allowed' : 'Not Allowed'}
-                    </Badge>
-                  </div>
-                  <p className="text-[11px] text-[#64748B] mt-0.5">
-                    {[sup?.business_type, sup?.city].filter(Boolean).join(' • ') || 'Connected supplier'}
-                    {lastUpdated ? ` • Updated ${lastUpdated}` : ''}
-                  </p>
-                  <p className="text-[11px] text-[#475569] mt-1">
-                    {isAllowed
-                      ? 'This supplier can create orders on your behalf. Such orders are always tagged "Placed by Supplier".'
-                      : 'Blocked from creating orders on your behalf. Only you can submit orders.'}
-                  </p>
+          return (
+            <div className="rounded-lg border border-[#E2E8F0] bg-white p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-xs sm:text-sm font-semibold text-[#0F172A]">{supName}</p>
+                  <Badge variant={isAllowed ? 'success' : 'warning'} className="text-[10px]">
+                    {isAllowed ? 'Allowed' : 'Not Allowed'}
+                  </Badge>
                 </div>
-
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={isAllowed}
-                  aria-label={`Allow ${supName} to place orders on my behalf`}
-                  disabled={!canManagePermissions || isBusy}
-                  onClick={() => handleTogglePermission(rel.tenant_id, rel.id, supName, !isAllowed)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
-                    isAllowed ? 'bg-[#15803D]' : 'bg-[#CBD5E1]'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                      isAllowed ? 'translate-x-5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
+                <p className="text-[11px] text-[#64748B] mt-0.5">
+                  {[activeSupplier.business_type, activeSupplier.city].filter(Boolean).join(' • ') || 'Selected supplier'}
+                  {lastUpdated ? ` • Updated ${lastUpdated}` : ''}
+                </p>
+                <p className="text-[11px] text-[#475569] mt-1">
+                  {isAllowed
+                    ? 'This supplier can create orders on your behalf. Such orders are always tagged "Placed by Supplier".'
+                    : 'Blocked from creating orders on your behalf. Only you can submit orders.'}
+                </p>
               </div>
-            );
-          })}
-        </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isAllowed}
+                aria-label={`Allow ${supName} to place orders on my behalf`}
+                disabled={!canManagePermissions || isBusy}
+                onClick={() => handleTogglePermission(activeCustomer.tenant_id, activeCustomer.id, supName, !isAllowed)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
+                  isAllowed ? 'bg-[#15803D]' : 'bg-[#CBD5E1]'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                    isAllowed ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+          );
+        })()}
       </Card>
       </div>
 
