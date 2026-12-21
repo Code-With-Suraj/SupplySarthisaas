@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Badge, Button, Modal } from '@/components/ui/primitives';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { MobileBottomNavigation, MobileInstallBanner } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { useSupabaseRealtime } from '@/hooks/useSupabaseRealtime';
@@ -65,6 +66,20 @@ export function BuyerLayout() {
   const activeSupplierSub = subscriptions.find((s) => s.tenant_id === activeTenantId);
   const activeSupplierSubEval = evaluateSubscription(activeSupplierSub, 7);
   const activeCustomer = connectedRelations.find((c) => c.tenant_id === activeTenantId);
+  const buyerDisplayName = session?.user.full_name || activeCustomer?.contact_person || activeCustomer?.business_name || 'Customer';
+
+  const supplierOptions = useMemo(
+    () =>
+      connectedRelations.map((rel) => {
+        const sup = tenants.find((t) => t.id === rel.tenant_id);
+        return {
+          value: rel.tenant_id,
+          label: sup?.name ?? rel.tenant_id,
+          sublabel: [sup?.business_type, sup?.city].filter(Boolean).join(' • ') || undefined,
+        };
+      }),
+    [connectedRelations, tenants]
+  );
 
   const buyerNotifs = notifications.filter(
     (n) => connectedTenantIds.includes(n.tenant_id ?? '') || n.user_id === session?.user.id
@@ -96,24 +111,17 @@ export function BuyerLayout() {
               <BrandLogo size={28} />
             </Link>
 
-            <div className="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1">
-              <Building2 className="w-3.5 h-3.5 text-[#15803D]" />
-              <select
-                aria-label="Active Supplier"
-                value={activeTenantId}
-                onChange={(e) => switchBuyerSupplier(e.target.value)}
-                className="bg-transparent text-xs font-semibold text-[#14532D] focus:outline-none"
-              >
-                {connectedRelations.map((rel) => {
-                  const sup = tenants.find((t) => t.id === rel.tenant_id);
-                  return (
-                    <option key={rel.tenant_id} value={rel.tenant_id}>
-                      {sup?.name ?? rel.tenant_id}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
+            <SearchableSelect
+              ariaLabel="Active Supplier"
+              value={activeTenantId}
+              options={supplierOptions}
+              onChange={(val) => switchBuyerSupplier(val)}
+              icon={Building2}
+              variant="emerald"
+              searchPlaceholder="Search supplier name or city..."
+              emptyText="No matching suppliers"
+              className="w-44 sm:w-52"
+            />
           </div>
 
           <nav className="hidden md:flex items-center gap-1">
@@ -165,7 +173,7 @@ export function BuyerLayout() {
               )}
             </button>
             <span className="hidden sm:inline text-xs text-[#64748B]">
-              {activeCustomer?.business_name} • {activeSupplier?.city}
+              {buyerDisplayName} • {activeSupplier?.city}
             </span>
             <button
               onClick={() => {

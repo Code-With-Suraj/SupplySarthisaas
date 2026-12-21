@@ -25,6 +25,7 @@ import {
 import { BRAND } from '@/config/brand';
 import { getSupportRequestUrl, getSubjectEmailUrl } from '@/utils/contactLinks';
 import { Badge, Button, Card, Input, Label, Modal, Select, StatCard } from '@/components/ui/primitives';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { useAppStore } from '@/services/engine';
 import {
   calculateCreditSummary,
@@ -58,6 +59,11 @@ function useBuyerContext() {
   const cartKey = activeCustomer ? store.getCartKey(activeTenantId, activeCustomer.id) : '';
   const cart = cartKey ? store.carts[cartKey] : undefined;
   const selectedSiteId = cart?.site_id || availableSites[0]?.id || '';
+  const buyerDisplayName =
+    store.session?.user.full_name ||
+    activeCustomer?.contact_person ||
+    activeCustomer?.business_name ||
+    'Customer';
 
   return {
     ...store,
@@ -65,6 +71,7 @@ function useBuyerContext() {
     activeTenantId,
     activeSupplier,
     activeCustomer,
+    buyerDisplayName,
     availableSites,
     cart,
     selectedSiteId,
@@ -79,6 +86,7 @@ export function BuyerHomePage() {
     activeTenantId,
     activeSupplier,
     activeCustomer,
+    buyerDisplayName,
     availableSites,
     selectedSiteId,
     orders,
@@ -94,6 +102,21 @@ export function BuyerHomePage() {
   if (!activeCustomer || !activeSupplier) {
     return <Card className="p-8 text-center text-sm text-[#64748B]">No supplier connections found.</Card>;
   }
+
+  const supplierOptions = connected.map((c) => {
+    const sup = tenants.find((t) => t.id === c.tenant_id);
+    return {
+      value: c.tenant_id,
+      label: sup?.name ?? c.tenant_id,
+      sublabel: [sup?.business_type, sup?.city].filter(Boolean).join(' • ') || undefined,
+    };
+  });
+
+  const siteOptions = availableSites.map((s) => ({
+    value: s.id,
+    label: s.site_name,
+    sublabel: [s.city, s.site_code].filter(Boolean).join(' • ') || undefined,
+  }));
 
   const credit = calculateCreditSummary({
     creditLimit: activeCustomer.credit_limit,
@@ -125,36 +148,38 @@ export function BuyerHomePage() {
 
   return (
     <div className="space-y-5">
-      <Card className="p-4 sm:p-5 bg-gradient-to-r from-[#14532D] to-[#15803D] text-white border-0">
+      <Card className="p-4 sm:p-5 bg-gradient-to-r from-[#14532D] to-[#15803D] text-white border-0 overflow-visible">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-xs text-emerald-100">Welcome, {activeCustomer.business_name}</p>
+            <p className="text-xs text-emerald-100">Welcome, {buyerDisplayName}</p>
             <h1 className="text-xl font-bold mt-0.5">{activeSupplier.name}</h1>
             <p className="text-xs text-emerald-100 mt-1">{activeSupplier.business_type} • {activeSupplier.city}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Select
-              aria-label="Switch Supplier"
+            <SearchableSelect
+              ariaLabel="Switch Supplier"
               value={activeTenantId}
-              onChange={(e) => switchBuyerSupplier(e.target.value)}
-              className="w-48 text-[#0F172A] h-9 text-xs"
-            >
-              {connected.map((c) => (
-                <option key={c.tenant_id} value={c.tenant_id}>
-                  {tenants.find((t) => t.id === c.tenant_id)?.name}
-                </option>
-              ))}
-            </Select>
-            <Select
-              aria-label="Select Delivery Site"
+              options={supplierOptions}
+              onChange={(val) => switchBuyerSupplier(val)}
+              icon={Building2}
+              variant="hero"
+              searchPlaceholder="Search supplier..."
+              emptyText="No suppliers match"
+              dropdownAlign="right"
+              className="w-48 sm:w-52"
+            />
+            <SearchableSelect
+              ariaLabel="Select Delivery Site"
               value={selectedSiteId}
-              onChange={(e) => updateCartMeta(activeTenantId, activeCustomer.id, { site_id: e.target.value })}
-              className="w-48 text-[#0F172A] h-9 text-xs"
-            >
-              {availableSites.map((s) => (
-                <option key={s.id} value={s.id}>{s.site_name}</option>
-              ))}
-            </Select>
+              options={siteOptions}
+              onChange={(val) => updateCartMeta(activeTenantId, activeCustomer.id, { site_id: val })}
+              icon={MapPin}
+              variant="hero"
+              searchPlaceholder="Search site name or city..."
+              emptyText="No sites match"
+              dropdownAlign="right"
+              className="w-48 sm:w-52"
+            />
           </div>
         </div>
       </Card>
