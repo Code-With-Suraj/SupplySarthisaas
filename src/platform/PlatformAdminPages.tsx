@@ -1,13 +1,45 @@
-import { useEffect, useState } from 'react';
-import { Activity, Building2, CreditCard, RotateCcw, Save, Users } from 'lucide-react';
-import { Badge, Button, Card, StatCard } from '@/components/ui/primitives';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  Building2,
+  Copy,
+  CreditCard,
+  Eye,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Phone,
+  RotateCcw,
+  Save,
+  Search,
+  Users,
+} from 'lucide-react';
+import { Badge, Button, Card, Input, Modal, Select, StatCard } from '@/components/ui/primitives';
 import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
-import { Plan, PlanCode, PlanFeatureFlags, PlanFeatureKey, Subscription } from '@/types/database';
+import { Plan, PlanCode, PlanFeatureFlags, PlanFeatureKey, Subscription, Tenant } from '@/types/database';
 import { getDefaultPlanFeatureFlags, PLAN_FEATURE_META } from '@/utils/planFeatures';
 import { formatDateIN, formatDateTimeIN, formatINR } from '@/utils/formatters';
 import { toast } from 'sonner';
+
+function normalizeWhatsAppDigits(mobile?: string): string | null {
+  if (!mobile) return null;
+  const digits = mobile.replace(/\D/g, '');
+  if (!digits) return null;
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`;
+  if (digits.length >= 11) return digits;
+  return null;
+}
+
+function copyText(value: string, label: string) {
+  if (!value) return;
+  navigator.clipboard?.writeText(value).then(
+    () => toast.success(`${label} copied`),
+    () => toast.error(`Could not copy ${label.toLowerCase()}`)
+  );
+}
 
 export function PlatformOverviewPage() {
   const { tenants, subscriptions, plans, customers } = useAppStore();
@@ -45,100 +77,155 @@ export function PlatformOverviewPage() {
 
 export function PlatformTenantsPage() {
   const { tenants, subscriptions, plans, adminUpdateSubscription } = useAppStore();
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | Subscription['status']>('all');
+  const [selectedTenant, setSelectedTenant] = useState<Tenant | null>(null);
+
+  const filteredTenants = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return tenants.filter((t) => {
+      const sub = subscriptions.find((s) => s.tenant_id === t.id);
+      const subStatus = sub?.status ?? 'trial';
+      if (statusFilter !== 'all' && subStatus !== statusFilter) return false;
+      if (!q) return true;
+      return `${t.name} ${t.owner_name} ${t.mobile} ${t.email} ${t.city} ${t.state} ${t.gstin} ${t.business_type}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [tenants, subscriptions, search, statusFilter]);
+
+  const selectedSub = selectedTenant
+    ? subscriptions.find((s) => s.tenant_id === selectedTenant.id)
+    : undefined;
+  const selectedPlan = selectedSub
+    ? plans.find((p) => p.code === selectedSub.plan_code)
+    : undefined;
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-[#0F172A]">Supplier Tenants & Subscriptions</h1>
-        <p className="text-xs text-[#64748B]">Activate, suspend, extend trials, or change plans with audit logging</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-[#0F172A]">Supplier Tenants & Subscriptions</h1>
+          <p className="text-xs text-[#64748B]">
+            View supplier contact details, reach out via Call / WhatsApp / Email, and manage subscriptions
+          </p>
+        </div>
+        <Badge variant="neutral">
+          Showing {filteredTenants.length} of {tenants.length} Suppliers
+        </Badge>
       </div>
+
+      {/* Search & Status Filter */}
+      <Card className="p-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="relative sm:col-span-2">
+            <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by business, owner, phone, email, city, or GSTIN..."
+              className="pl-9"
+            />
+          </div>
+          <Select
+            aria-label="Filter by subscription status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'all' | Subscription['status'])}
+          >
+            <option value="all">All Statuses</option>
+            <option value="active">Active</option>
+            <option value="trial">Trial</option>
+            <option value="past_due">Past Due</option>
+            <option value="expired">Expired</option>
+            <option value="suspended">Suspended</option>
+          </Select>
+        </div>
+      </Card>
 
       {/* Mobile Tenant Cards */}
       <div className="md:hidden space-y-3">
-        {tenants.map((t) => {
-          const sub = subscriptions.find((s) => s.tenant_id === t.id);
-          const plan = plans.find((p) => p.code === sub?.plan_code);
-          return (
-            <MobileDataCard
-              key={t.id}
-              title={t.name}
-              subtitle={`${t.owner_name} • ${t.city}`}
-              badge={<MobileStatusBadge status={sub?.status ?? 'trial'} />}
-              fields={[
-                { label: 'Plan', value: plan?.name ?? sub?.plan_code ?? '—' },
-                { label: 'Period End', value: formatDateIN(sub?.current_period_end) },
-              ]}
-              actions={
-                <div className="grid grid-cols-2 gap-2 w-full">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-9 text-xs"
-                    onClick={() => {
-                      adminUpdateSubscription(t.id, sub?.status ?? 'trial', undefined, 7);
-                      toast.success(`Extended trial/period by 7 days for ${t.name}`);
-                    }}
-                  >
-                    +7d Trial
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-9 text-xs"
-                    onClick={() => {
-                      const nextStatus: Subscription['status'] =
-                        sub?.status === 'suspended'
-                          ? sub.plan_code === 'trial'
-                            ? 'trial'
-                            : 'active'
-                          : 'suspended';
-                      adminUpdateSubscription(t.id, nextStatus);
-                      toast.info(`${t.name} marked ${nextStatus}`);
-                    }}
-                  >
-                    {sub?.status === 'suspended' ? 'Activate' : 'Suspend'}
-                  </Button>
-                </div>
-              }
-            />
-          );
-        })}
-      </div>
-
-      {/* Desktop Table */}
-      <Card className="hidden md:block overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Supplier Business</th>
-                <th className="px-4 py-3 font-semibold">Plan</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Period End</th>
-                <th className="px-4 py-3 font-semibold text-right">Admin Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
-              {tenants.map((t) => {
-                const sub = subscriptions.find((s) => s.tenant_id === t.id);
-                const plan = plans.find((p) => p.code === sub?.plan_code);
-                return (
-                  <tr key={t.id}>
-                    <td className="px-4 py-3 font-medium">
-                      {t.name}
-                      <span className="block text-[11px] text-[#64748B]">{t.owner_name} • {t.city}</span>
-                    </td>
-                    <td className="px-4 py-3">{plan?.name ?? sub?.plan_code}</td>
-                    <td className="px-4 py-3">
-                      <Badge variant={sub?.status === 'active' ? 'success' : sub?.status === 'trial' ? 'info' : 'danger'}>
-                        {sub?.status}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3">{formatDateIN(sub?.current_period_end)}</td>
-                    <td className="px-4 py-3 text-right space-x-1.5">
+        {filteredTenants.length === 0 ? (
+          <Card className="p-8 text-center text-xs text-[#64748B]">
+            No suppliers match your search.
+          </Card>
+        ) : (
+          filteredTenants.map((t) => {
+            const sub = subscriptions.find((s) => s.tenant_id === t.id);
+            const plan = plans.find((p) => p.code === sub?.plan_code);
+            const waDigits = normalizeWhatsAppDigits(t.mobile);
+            return (
+              <MobileDataCard
+                key={t.id}
+                title={t.name}
+                subtitle={`${t.owner_name} • ${t.city}`}
+                badge={<MobileStatusBadge status={sub?.status ?? 'trial'} />}
+                fields={[
+                  {
+                    label: 'Mobile',
+                    value: t.mobile ? (
+                      <a href={`tel:${t.mobile}`} className="text-[#15803D] font-semibold">
+                        {t.mobile}
+                      </a>
+                    ) : (
+                      '—'
+                    ),
+                  },
+                  {
+                    label: 'Email',
+                    value: t.email ? (
+                      <a href={`mailto:${t.email}`} className="text-[#15803D] break-all">
+                        {t.email}
+                      </a>
+                    ) : (
+                      '—'
+                    ),
+                  },
+                  { label: 'Plan', value: plan?.name ?? sub?.plan_code ?? '—' },
+                  { label: 'Period End', value: formatDateIN(sub?.current_period_end) },
+                ]}
+                actions={
+                  <div className="space-y-2 w-full">
+                    <div className="grid grid-cols-3 gap-2">
+                      {t.mobile ? (
+                        <a
+                          href={`tel:${t.mobile}`}
+                          className="inline-flex items-center justify-center gap-1 h-8 rounded-lg border border-[#E2E8F0] bg-white text-[11px] font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                        >
+                          <Phone className="w-3.5 h-3.5 text-[#15803D]" /> Call
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center justify-center h-8 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[11px] text-[#94A3B8]">
+                          No Phone
+                        </span>
+                      )}
+                      {waDigits ? (
+                        <a
+                          href={`https://wa.me/${waDigits}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-1 h-8 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] text-[11px] font-medium text-[#15803D]"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center justify-center h-8 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[11px] text-[#94A3B8]">
+                          No WA
+                        </span>
+                      )}
                       <Button
                         size="sm"
                         variant="outline"
+                        className="h-8 text-[11px]"
+                        onClick={() => setSelectedTenant(t)}
+                      >
+                        <Eye className="w-3.5 h-3.5" /> Details
+                      </Button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 w-full">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-9 text-xs"
                         onClick={() => {
                           adminUpdateSubscription(t.id, sub?.status ?? 'trial', undefined, 7);
                           toast.success(`Extended trial/period by 7 days for ${t.name}`);
@@ -149,6 +236,7 @@ export function PlatformTenantsPage() {
                       <Button
                         size="sm"
                         variant="outline"
+                        className="h-9 text-xs"
                         onClick={() => {
                           const nextStatus: Subscription['status'] =
                             sub?.status === 'suspended'
@@ -162,27 +250,319 @@ export function PlatformTenantsPage() {
                       >
                         {sub?.status === 'suspended' ? 'Activate' : 'Suspend'}
                       </Button>
-                      <select
-                        aria-label={`Change plan for ${t.name}`}
-                        value={sub?.plan_code}
-                        onChange={(e) => {
-                          const nextPlan = e.target.value as PlanCode;
-                          const nextStatus: Subscription['status'] = nextPlan === 'trial' ? 'trial' : 'active';
-                          adminUpdateSubscription(t.id, nextStatus, nextPlan);
-                          toast.success(`Plan updated for ${t.name}`);
-                        }}
-                        className="h-8 px-2 border border-[#E2E8F0] rounded text-xs"
-                      >
-                        {plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
-                      </select>
-                    </td>
-                  </tr>
-                );
-              })}
+                    </div>
+                  </div>
+                }
+              />
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Supplier Business</th>
+                <th className="px-4 py-3 font-semibold">Contact Details</th>
+                <th className="px-4 py-3 font-semibold">Plan</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 font-semibold">Period End</th>
+                <th className="px-4 py-3 font-semibold text-right">Admin Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0]">
+              {filteredTenants.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-[#64748B]">
+                    No suppliers match your search.
+                  </td>
+                </tr>
+              ) : (
+                filteredTenants.map((t) => {
+                  const sub = subscriptions.find((s) => s.tenant_id === t.id);
+                  const plan = plans.find((p) => p.code === sub?.plan_code);
+                  const waDigits = normalizeWhatsAppDigits(t.mobile);
+                  return (
+                    <tr key={t.id} className="hover:bg-[#F8FAFC]">
+                      <td className="px-4 py-3 font-medium">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedTenant(t)}
+                          className="text-left font-semibold text-[#0F172A] hover:text-[#15803D] transition-colors"
+                        >
+                          {t.name}
+                        </button>
+                        <span className="block text-[11px] text-[#64748B] font-normal">
+                          {t.owner_name} • {t.city}{t.state ? `, ${t.state}` : ''}
+                        </span>
+                        {t.gstin && (
+                          <span className="block text-[10px] font-mono text-[#94A3B8]">
+                            GSTIN: {t.gstin}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="space-y-1">
+                          {t.mobile ? (
+                            <div className="flex items-center gap-1.5">
+                              <Phone className="w-3 h-3 text-[#64748B] shrink-0" />
+                              <a
+                                href={`tel:${t.mobile}`}
+                                className="font-medium text-[#0F172A] hover:text-[#15803D] tabular-nums"
+                              >
+                                {t.mobile}
+                              </a>
+                              {waDigits && (
+                                <a
+                                  href={`https://wa.me/${waDigits}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title={`WhatsApp ${t.name}`}
+                                  className="inline-flex items-center justify-center rounded bg-[#F0FDF4] px-1.5 py-0.5 text-[10px] font-semibold text-[#15803D] border border-[#BBF7D0] hover:bg-[#DCFCE7]"
+                                >
+                                  <MessageCircle className="w-2.5 h-2.5 mr-0.5" /> WA
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => copyText(t.mobile, 'Mobile number')}
+                                title="Copy mobile number"
+                                className="text-[#94A3B8] hover:text-[#0F172A]"
+                              >
+                                <Copy className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-[#94A3B8] block">No mobile</span>
+                          )}
+                          {t.email ? (
+                            <div className="flex items-center gap-1.5">
+                              <Mail className="w-3 h-3 text-[#64748B] shrink-0" />
+                              <a
+                                href={`mailto:${t.email}`}
+                                className="text-[#475569] hover:text-[#15803D] truncate max-w-[200px]"
+                                title={t.email}
+                              >
+                                {t.email}
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => copyText(t.email, 'Email')}
+                                title="Copy email"
+                                className="text-[#94A3B8] hover:text-[#0F172A]"
+                              >
+                                <Copy className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-[#94A3B8] block">No email</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">{plan?.name ?? sub?.plan_code}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <Badge variant={sub?.status === 'active' ? 'success' : sub?.status === 'trial' ? 'info' : 'danger'}>
+                          {sub?.status}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">{formatDateIN(sub?.current_period_end)}</td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setSelectedTenant(t)}
+                          title="View full supplier contact details"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            adminUpdateSubscription(t.id, sub?.status ?? 'trial', undefined, 7);
+                            toast.success(`Extended trial/period by 7 days for ${t.name}`);
+                          }}
+                        >
+                          +7d Trial
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const nextStatus: Subscription['status'] =
+                              sub?.status === 'suspended'
+                                ? sub.plan_code === 'trial'
+                                  ? 'trial'
+                                  : 'active'
+                                : 'suspended';
+                            adminUpdateSubscription(t.id, nextStatus);
+                            toast.info(`${t.name} marked ${nextStatus}`);
+                          }}
+                        >
+                          {sub?.status === 'suspended' ? 'Activate' : 'Suspend'}
+                        </Button>
+                        <select
+                          aria-label={`Change plan for ${t.name}`}
+                          value={sub?.plan_code}
+                          onChange={(e) => {
+                            const nextPlan = e.target.value as PlanCode;
+                            const nextStatus: Subscription['status'] = nextPlan === 'trial' ? 'trial' : 'active';
+                            adminUpdateSubscription(t.id, nextStatus, nextPlan);
+                            toast.success(`Plan updated for ${t.name}`);
+                          }}
+                          className="h-8 px-2 border border-[#E2E8F0] rounded text-xs"
+                        >
+                          {plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
       </Card>
+
+      {/* Full Supplier Contact Details Modal */}
+      <Modal
+        open={Boolean(selectedTenant)}
+        onClose={() => setSelectedTenant(null)}
+        title={selectedTenant ? `${selectedTenant.name} — Contact Details` : 'Supplier Contact Details'}
+      >
+        {selectedTenant && (() => {
+          const waDigits = normalizeWhatsAppDigits(selectedTenant.mobile);
+          const fullAddress = [
+            selectedTenant.address,
+            selectedTenant.city,
+            selectedTenant.state,
+            selectedTenant.pin_code ? `- ${selectedTenant.pin_code}` : '',
+          ]
+            .filter(Boolean)
+            .join(', ');
+
+          return (
+            <div className="space-y-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0]">
+                <div>
+                  <p className="text-sm font-bold text-[#0F172A]">{selectedTenant.name}</p>
+                  <p className="text-[#64748B]">
+                    {selectedTenant.business_type} • Joined {formatDateIN(selectedTenant.created_at)}
+                  </p>
+                </div>
+                <Badge variant={selectedSub?.status === 'active' ? 'success' : selectedSub?.status === 'trial' ? 'info' : 'danger'}>
+                  {selectedPlan?.name ?? selectedSub?.plan_code ?? '—'} ({selectedSub?.status ?? 'trial'})
+                </Badge>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+                  <span className="text-[#64748B] block text-[11px]">Owner / Contact Person</span>
+                  <span className="font-semibold text-[#0F172A] mt-0.5 block">
+                    {selectedTenant.owner_name || '—'}
+                  </span>
+                </div>
+                <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
+                  <span className="text-[#64748B] block text-[11px]">GSTIN / PAN</span>
+                  <span className="font-mono font-semibold text-[#0F172A] mt-0.5 block">
+                    {selectedTenant.gstin || 'Unregistered'}
+                    {selectedTenant.pan ? ` • ${selectedTenant.pan}` : ''}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Phone className="w-4 h-4 text-[#15803D] shrink-0" />
+                    <div>
+                      <span className="text-[#64748B] block text-[10px]">Mobile Number</span>
+                      <span className="font-semibold text-[#0F172A] tabular-nums">
+                        {selectedTenant.mobile || 'Not provided'}
+                      </span>
+                    </div>
+                  </div>
+                  {selectedTenant.mobile && (
+                    <div className="flex items-center gap-1.5">
+                      <a
+                        href={`tel:${selectedTenant.mobile}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white border border-[#E2E8F0] font-medium text-[#0F172A] hover:bg-[#F1F5F9]"
+                      >
+                        <Phone className="w-3 h-3 text-[#15803D]" /> Call
+                      </a>
+                      {waDigits && (
+                        <a
+                          href={`https://wa.me/${waDigits}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#15803D] font-medium text-white hover:bg-[#14532D]"
+                        >
+                          <MessageCircle className="w-3 h-3" /> WhatsApp
+                        </a>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => copyText(selectedTenant.mobile, 'Mobile number')}
+                      >
+                        <Copy className="w-3 h-3" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Mail className="w-4 h-4 text-[#15803D] shrink-0" />
+                    <div className="min-w-0">
+                      <span className="text-[#64748B] block text-[10px]">Email Address</span>
+                      <span className="font-semibold text-[#0F172A] break-all">
+                        {selectedTenant.email || 'Not provided'}
+                      </span>
+                    </div>
+                  </div>
+                  {selectedTenant.email && (
+                    <div className="flex items-center gap-1.5">
+                      <a
+                        href={`mailto:${selectedTenant.email}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white border border-[#E2E8F0] font-medium text-[#0F172A] hover:bg-[#F1F5F9]"
+                      >
+                        <Mail className="w-3 h-3 text-[#15803D]" /> Email
+                      </a>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => copyText(selectedTenant.email, 'Email')}
+                      >
+                        <Copy className="w-3 h-3" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex items-start gap-2">
+                  <MapPin className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
+                  <div>
+                    <span className="text-[#64748B] block text-[10px]">Business Address</span>
+                    <span className="text-[#0F172A] font-medium">
+                      {fullAddress || 'Not provided'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-2 border-t border-[#E2E8F0]">
+                <Button variant="outline" onClick={() => setSelectedTenant(null)}>
+                  Close
+                </Button>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
     </div>
   );
 }
