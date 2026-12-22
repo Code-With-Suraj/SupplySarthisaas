@@ -20,6 +20,12 @@ export function PlanRecommender({ onOpenDemo }: PlanRecommenderProps) {
     setRequiresSiteWisePricing,
     requiresInventoryControl,
     setRequiresInventoryControl,
+    requiresProcurement,
+    setRequiresProcurement,
+    requiresTallyExport,
+    setRequiresTallyExport,
+    requiresAdvancedAnalytics,
+    setRequiresAdvancedAnalytics,
     recommendation,
   } = usePlanRecommendation();
 
@@ -119,13 +125,13 @@ export function PlanRecommender({ onOpenDemo }: PlanRecommenderProps) {
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-4 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 pt-1">
                 <label className="inline-flex items-center gap-2 text-sm text-[#334155] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={requiresSiteWisePricing}
                     onChange={(e) => setRequiresSiteWisePricing(e.target.checked)}
-                    className="h-4 w-4 rounded accent-[#15803D]"
+                    className="h-4 w-4 rounded accent-[#047857]"
                   />
                   Need site-wise dynamic pricing
                 </label>
@@ -134,9 +140,36 @@ export function PlanRecommender({ onOpenDemo }: PlanRecommenderProps) {
                     type="checkbox"
                     checked={requiresInventoryControl}
                     onChange={(e) => setRequiresInventoryControl(e.target.checked)}
-                    className="h-4 w-4 rounded accent-[#15803D]"
+                    className="h-4 w-4 rounded accent-[#047857]"
                   />
                   Need Inventory &amp; Stock Control
+                </label>
+                <label className="inline-flex items-center gap-2 text-sm text-[#334155] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={requiresProcurement}
+                    onChange={(e) => setRequiresProcurement(e.target.checked)}
+                    className="h-4 w-4 rounded accent-[#047857]"
+                  />
+                  Need vendor &amp; purchase management
+                </label>
+                <label className="inline-flex items-center gap-2 text-sm text-[#334155] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={requiresTallyExport}
+                    onChange={(e) => setRequiresTallyExport(e.target.checked)}
+                    className="h-4 w-4 rounded accent-[#047857]"
+                  />
+                  Need Tally XML export
+                </label>
+                <label className="inline-flex items-center gap-2 text-sm text-[#334155] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={requiresAdvancedAnalytics}
+                    onChange={(e) => setRequiresAdvancedAnalytics(e.target.checked)}
+                    className="h-4 w-4 rounded accent-[#047857]"
+                  />
+                  Need advanced analytics
                 </label>
               </div>
             </div>
@@ -195,6 +228,11 @@ export function PlanRecommender({ onOpenDemo }: PlanRecommenderProps) {
                     {formatINR(recommendation.annualSavings)})
                   </p>
                   <p className="text-sm text-[#334155] leading-relaxed">{recommendation.reason}</p>
+                  {recommendation.nearLimitWarnings && recommendation.nearLimitWarnings.length > 0 && (
+                    <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs text-[#92400E]">
+                      <strong>Close to limit:</strong> {recommendation.nearLimitWarnings.join(', ')}. Consider the next tier if you plan to grow soon.
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-2 pt-1">
                     <button
                       type="button"

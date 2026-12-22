@@ -94,8 +94,8 @@ export function PricingSection({ onOpenDemo }: PricingSectionProps) {
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-display text-xl font-bold text-[#0F172A]">{plan.name}</h3>
                   {isRecommended && (
-                    <span className="rounded-full bg-[#DCFCE7] border border-[#BBF7D0] px-2.5 py-0.5 text-[11px] font-semibold text-[#14532D]">
-                      Recommended
+                    <span className="rounded-full bg-[#DCFCE7] border border-[#BBF7D0] px-2.5 py-0.5 text-[10px] font-semibold text-[#065F46]">
+                      Recommended for Multi-Site
                     </span>
                   )}
                 </div>
@@ -109,12 +109,12 @@ export function PricingSection({ onOpenDemo }: PricingSectionProps) {
                     <span className="text-sm text-[#64748B]">/{yearly ? 'year' : 'month'}</span>
                   </div>
                   {yearly ? (
-                    <p className="mt-1.5 text-xs font-semibold text-[#15803D]">
+                    <p className="mt-1.5 text-xs font-semibold text-[#047857]">
                       Effective {formatINR(effectiveMonthly)}/month &bull; Save {formatINR(annualSavings)}/year
                     </p>
                   ) : (
                     <p className="mt-1.5 text-xs text-[#64748B]">
-                      Yearly billing: {formatINR(plan.yearly_price)}/year (Save {formatINR(annualSavings)})
+                      ~₹{Math.round(plan.monthly_price / 30)}/day equivalent (30-day month) &bull; Yearly: {formatINR(plan.yearly_price)}/yr (Save {formatINR(annualSavings)})
                     </p>
                   )}
                 </div>

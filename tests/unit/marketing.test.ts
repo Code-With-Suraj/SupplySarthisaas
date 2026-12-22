@@ -9,6 +9,7 @@ import {
   resolveDemoRate,
 } from '@/marketing/utils/demoCalculations';
 import { LANDING_FAQS } from '@/marketing/data/marketingContent';
+import { calculateSupplySarthiROI } from '@/marketing/utils/roiCalculations';
 
 const paidPlans = INITIAL_PLANS.filter((p) => p.code !== 'trial' && p.is_active);
 
@@ -129,6 +130,67 @@ describe('SupplySarthi Marketing — Calculations & Validation', () => {
 
   it('provides 18 factual FAQ entries', () => {
     expect(LANDING_FAQS.length).toBe(18);
+  });
+
+  it('calculates ROI accurately for positive, negative, zero, and invalid scenarios', () => {
+    const pos = calculateSupplySarthiROI({
+      dailyCustomers: 25,
+      workingDaysPerMonth: 26,
+      dailyManualMinutes: 60,
+      dailyMinutesSaved: 20,
+      monthlyBillingHours: 12,
+      monthlyBillingHoursSaved: 5,
+      hourlyStaffCost: 150,
+      monthlyAvoidableBillingLosses: 1500,
+      billingLossReductionPct: 25,
+      monthlyPlanPrice: 999,
+      yearlyPlanPrice: 9999,
+      billingCycle: 'monthly',
+    });
+    expect(pos.isValid).toBe(true);
+    expect(pos.outcome).toBe('positive');
+    expect(pos.monthlyAdminHoursSaved).toBe(8.67);
+    expect(pos.totalHoursSaved).toBe(13.67);
+    expect(pos.estimatedNetMonthlyBenefit).toBeGreaterThan(0);
+
+    // Negative ROI scenario is reported honestly
+    const neg = calculateSupplySarthiROI({
+      dailyCustomers: 3,
+      workingDaysPerMonth: 20,
+      dailyManualMinutes: 10,
+      dailyMinutesSaved: 2,
+      monthlyBillingHours: 1,
+      monthlyBillingHoursSaved: 0,
+      hourlyStaffCost: 100,
+      monthlyAvoidableBillingLosses: 0,
+      billingLossReductionPct: 0,
+      monthlyPlanPrice: 999,
+      yearlyPlanPrice: 9999,
+      billingCycle: 'monthly',
+    });
+    expect(neg.isValid).toBe(true);
+    expect(neg.outcome).toBe('negative');
+    expect(neg.estimatedNetMonthlyBenefit).toBeLessThan(0);
+    expect(neg.estimatedRoiPct).toBeLessThan(0);
+
+    // Invalid: saved time exceeds manual time
+    const invalid = calculateSupplySarthiROI({
+      dailyCustomers: 10,
+      workingDaysPerMonth: 26,
+      dailyManualMinutes: 15,
+      dailyMinutesSaved: 30,
+      monthlyBillingHours: 4,
+      monthlyBillingHoursSaved: 2,
+      hourlyStaffCost: 150,
+      monthlyAvoidableBillingLosses: 0,
+      billingLossReductionPct: 0,
+      monthlyPlanPrice: 499,
+      yearlyPlanPrice: 4999,
+      billingCycle: 'yearly',
+    });
+    expect(invalid.isValid).toBe(false);
+    expect(invalid.outcome).toBe('invalid');
+    expect(invalid.validationErrors.length).toBeGreaterThan(0);
   });
 });
 

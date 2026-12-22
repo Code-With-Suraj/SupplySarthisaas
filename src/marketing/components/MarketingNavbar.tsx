@@ -9,15 +9,16 @@ interface MarketingNavbarProps {
 }
 
 const NAV_ITEMS = [
-  { id: 'features', label: 'Product' },
-  { id: 'industries', label: 'Solutions' },
+  { id: 'features', label: 'Features' },
+  { id: 'industries', label: 'Industries' },
   { id: 'how-it-works', label: 'How It Works' },
   { id: 'pricing', label: 'Pricing' },
+  { id: 'faqs', label: 'FAQ' },
 ];
 
 export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const activeId = useActiveSection(['features', 'industries', 'how-it-works', 'pricing']);
+  const activeId = useActiveSection(['features', 'industries', 'how-it-works', 'pricing', 'faqs']);
 
   function handleScroll(id: string) {
     setMobileOpen(false);
@@ -31,7 +32,7 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
         <Link
           to="/"
           id="nav-logo"
-          className="inline-flex items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] rounded-lg"
+          className="inline-flex items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] rounded-lg"
           aria-label="SupplySarthi home"
         >
           <img
@@ -41,7 +42,7 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
           />
         </Link>
 
-        <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-7">
+        <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-6">
           {NAV_ITEMS.map((item) => {
             const active = activeId === item.id;
             return (
@@ -50,30 +51,23 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
                 type="button"
                 id={`nav-link-${item.id}`}
                 onClick={() => handleScroll(item.id)}
-                className={`text-sm font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] rounded-md px-1 py-0.5 ${
-                  active ? 'text-[#15803D] font-semibold' : 'text-[#475569] hover:text-[#0F172A]'
+                className={`text-sm font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] rounded-md px-1 py-0.5 ${
+                  active ? 'text-[#047857] font-semibold' : 'text-[#475569] hover:text-[#0F172A]'
                 }`}
               >
                 {item.label}
               </button>
             );
           })}
-          <Link
-            to="/resources"
-            onClick={() => trackMarketingEvent('resource_click', { location: 'navbar' })}
-            className="text-sm font-medium text-[#475569] hover:text-[#0F172A] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] rounded-md px-1 py-0.5"
-          >
-            Resources
-          </Link>
         </nav>
 
-        <div className="hidden md:flex items-center gap-3">
+        <div className="hidden md:flex items-center gap-2.5">
           <Link
             to="/login"
             onClick={() => trackMarketingEvent('login_click', { location: 'navbar' })}
-            className="rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-medium text-[#0F172A] hover:border-[#CBD5E1] hover:bg-[#F8FAFC] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D]"
+            className="rounded-lg px-3 py-2 text-sm font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#047857]"
           >
-            Sign In
+            Login
           </Link>
           <button
             type="button"
@@ -82,11 +76,19 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
               trackMarketingEvent('navigation_demo_click');
               onOpenDemo();
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#15803D] px-4 py-2 text-sm font-semibold text-white hover:bg-[#14532D] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2"
+            className="rounded-lg border border-[#047857] bg-white px-3.5 py-2 text-sm font-semibold text-[#047857] hover:bg-[#ECFDF5] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#047857]"
           >
             Book Free Demo
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
+          <Link
+            to="/onboarding"
+            id="nav-trial-cta"
+            onClick={() => trackMarketingEvent('hero_trial_click', { location: 'navbar' })}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-4 py-2 text-sm font-semibold text-white hover:bg-[#065F46] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] focus-visible:ring-offset-2"
+          >
+            Start Free Trial
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
         </div>
 
         <button

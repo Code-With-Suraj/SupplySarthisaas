@@ -9,6 +9,9 @@ export function usePlanRecommendation() {
   const [staffInput, setStaffInput] = useState('2');
   const [requiresSiteWisePricing, setRequiresSiteWisePricing] = useState(true);
   const [requiresInventoryControl, setRequiresInventoryControl] = useState(false);
+  const [requiresProcurement, setRequiresProcurement] = useState(false);
+  const [requiresTallyExport, setRequiresTallyExport] = useState(false);
+  const [requiresAdvancedAnalytics, setRequiresAdvancedAnalytics] = useState(false);
 
   const paidPlans = useMemo(
     () => plans.filter((p) => p.code !== 'trial' && p.is_active),
@@ -27,8 +30,21 @@ export function usePlanRecommendation() {
         staffSeats,
         requiresSiteWisePricing,
         requiresInventoryControl,
+        requiresProcurement,
+        requiresTallyExport,
+        requiresAdvancedAnalytics,
       }),
-    [paidPlans, customers, monthlyOrders, staffSeats, requiresSiteWisePricing, requiresInventoryControl]
+    [
+      paidPlans,
+      customers,
+      monthlyOrders,
+      staffSeats,
+      requiresSiteWisePricing,
+      requiresInventoryControl,
+      requiresProcurement,
+      requiresTallyExport,
+      requiresAdvancedAnalytics,
+    ]
   );
 
   return {
@@ -42,6 +58,12 @@ export function usePlanRecommendation() {
     setRequiresSiteWisePricing,
     requiresInventoryControl,
     setRequiresInventoryControl,
+    requiresProcurement,
+    setRequiresProcurement,
+    requiresTallyExport,
+    setRequiresTallyExport,
+    requiresAdvancedAnalytics,
+    setRequiresAdvancedAnalytics,
     recommendation,
     paidPlans,
   };

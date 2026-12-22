@@ -111,6 +111,9 @@ export interface PlanRecommendationInput {
   staffSeats: number;
   requiresSiteWisePricing?: boolean;
   requiresInventoryControl?: boolean;
+  requiresProcurement?: boolean;
+  requiresTallyExport?: boolean;
+  requiresAdvancedAnalytics?: boolean;
 }
 
 export interface PlanRecommendationResult {
@@ -119,6 +122,7 @@ export interface PlanRecommendationResult {
   reason: string;
   annualSavings: number;
   effectiveMonthlyOnYearly: number;
+  nearLimitWarnings?: string[];
 }
 
 /**
@@ -159,6 +163,9 @@ export function recommendSupplySarthiPlan(
     const features = getPlanFeatures(p.code, p);
     if (input.requiresSiteWisePricing && !features.siteWisePricing) return false;
     if (input.requiresInventoryControl && !features.inventoryControl) return false;
+    if (input.requiresProcurement && !features.procurementStock) return false;
+    if (input.requiresTallyExport && !features.tallyExport) return false;
+    if (input.requiresAdvancedAnalytics && !features.advancedAnalytics) return false;
     return true;
   });
 
@@ -167,7 +174,7 @@ export function recommendSupplySarthiPlan(
       status: 'contact_sales',
       plan: null,
       reason:
-        'Your requirement exceeds our standard self-serve plan limits. Contact our team for a custom high-volume plan.',
+        'Your business requirements exceed our standard plans. Contact us for a personalized discussion.',
       annualSavings: 0,
       effectiveMonthlyOnYearly: 0,
     };
@@ -176,22 +183,40 @@ export function recommendSupplySarthiPlan(
   const annualSavings = round2(match.monthly_price * 12 - match.yearly_price);
   const effectiveMonthlyOnYearly = Math.round(match.yearly_price / 12);
 
-  const parts: string[] = [
-    `Supports up to ${match.max_customers} customers`,
-    `${match.max_monthly_orders.toLocaleString('en-IN')} monthly orders`,
-    `${match.max_staff_seats} staff ${match.max_staff_seats === 1 ? 'seat' : 'seats'}`,
-  ];
-  const feat = getPlanFeatures(match.code, match);
-  if (feat.siteWisePricing && feat.inventoryControl) {
-    parts.push('site-wise pricing & inventory control');
+  const nearLimitWarnings: string[] = [];
+  if (match.max_customers > 0 && input.customers / match.max_customers >= 0.85) {
+    nearLimitWarnings.push(`Customers (${input.customers}/${match.max_customers})`);
   }
+  if (match.max_monthly_orders > 0 && input.monthlyOrders / match.max_monthly_orders >= 0.85) {
+    nearLimitWarnings.push(`Monthly orders (${input.monthlyOrders.toLocaleString('en-IN')}/${match.max_monthly_orders.toLocaleString('en-IN')})`);
+  }
+  if (match.max_staff_seats > 0 && input.staffSeats / match.max_staff_seats >= 0.85) {
+    nearLimitWarnings.push(`Staff seats (${input.staffSeats}/${match.max_staff_seats})`);
+  }
+
+  const reasons: string[] = [];
+  if (input.customers > 0) reasons.push(`${input.customers} customers`);
+  if (input.monthlyOrders > 0) reasons.push(`${input.monthlyOrders.toLocaleString('en-IN')} monthly orders`);
+  if (input.staffSeats > 0) reasons.push(`${input.staffSeats} staff ${input.staffSeats === 1 ? 'seat' : 'seats'}`);
+
+  const featLabels: string[] = [];
+  if (input.requiresSiteWisePricing) featLabels.push('site-wise pricing');
+  if (input.requiresInventoryControl) featLabels.push('inventory control');
+  if (input.requiresProcurement) featLabels.push('vendor & purchase management');
+  if (input.requiresTallyExport) featLabels.push('Tally XML export');
+  if (input.requiresAdvancedAnalytics) featLabels.push('advanced analytics');
+
+  const reason = featLabels.length
+    ? `Based on your ${reasons.join(', ')} and ${featLabels.join(', ')} requirement, ${match.name} is the lowest-priced suitable plan.`
+    : `Based on your ${reasons.join(', ') || 'entered inputs'}, ${match.name} is the lowest-priced suitable plan (up to ${match.max_customers} customers, ${match.max_monthly_orders.toLocaleString('en-IN')} orders/month, ${match.max_staff_seats} staff seats).`;
 
   return {
     status: 'recommended',
     plan: match,
-    reason: `Smallest plan covering your needs: ${parts.join(', ')}.`,
+    reason,
     annualSavings,
     effectiveMonthlyOnYearly,
+    nearLimitWarnings,
   };
 }
 

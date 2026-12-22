@@ -25,6 +25,9 @@ export type MarketingEventName =
   | 'whatsapp_request_click'
   | 'login_click'
   | 'faq_open'
+  | 'pricing_objection_open'
+  | 'roi_calculator_interaction'
+  | 'walkthrough_interaction'
   | 'resource_click'
   | 'footer_demo_click';
 
