@@ -12,21 +12,27 @@ export function FounderSection({ onOpenDemo }: FounderSectionProps) {
       id="founder"
       className="bg-white py-16 sm:py-20 border-b border-[#E2E8F0]"
     >
-      <div className="mx-auto max-w-[960px] px-4 sm:px-6 lg:px-8">
-        <div className="rounded-[16px] border border-[#E2E8F0] bg-[#F8FAFC] p-6 sm:p-10">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
-            <div className="md:col-span-4 flex flex-col items-start md:items-center md:text-center space-y-3">
-              <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[#047857] text-white font-display text-2xl font-bold shadow-sm">
-                SS
+      <div className="mx-auto max-w-[1040px] px-4 sm:px-6 lg:px-8">
+        <div className="rounded-[16px] border border-[#E2E8F0] bg-[#F8FAFC] overflow-hidden">
+          <div className="grid grid-cols-1 md:grid-cols-12 items-center gap-6 md:gap-0">
+            <div className="md:col-span-5 p-4 sm:p-6 md:pr-0">
+              <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-sm">
+                <img
+                  src="/images/landing/founder-suraj-singh.jpg"
+                  alt="Suraj Singh — Founder of Suraj Automation and creator of SupplySarthi"
+                  loading="lazy"
+                  className="w-full h-auto object-cover"
+                />
               </div>
-              <div>
-                <p className="font-display text-lg font-bold text-[#0F172A]">Suraj Singh</p>
-                <p className="text-xs font-medium text-[#047857]">Founder, {BRAND.companyName}</p>
-                <p className="text-[11px] text-[#64748B] mt-0.5">{BRAND.brandAttribution}</p>
+              <div className="mt-2.5 text-center">
+                <p className="font-display text-sm font-bold text-[#0F172A]">Suraj Singh</p>
+                <p className="text-xs font-medium text-[#047857]">
+                  Founder, {BRAND.companyName}
+                </p>
               </div>
             </div>
 
-            <div className="md:col-span-8 space-y-4">
+            <div className="md:col-span-7 px-6 pb-8 pt-0 sm:px-10 md:py-10 flex flex-col justify-center space-y-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#047857]">
                 From the Founder
               </p>
