@@ -492,10 +492,7 @@ export type PlanFeatureKey =
   | 'site_wise_pricing'
   | 'tally_export'
   | 'advanced_analytics'
-  | 'audit_logs'
-  | 'smart_payment_recovery'
-  | 'automated_payment_reminders'
-  | 'recovery_report_exports';
+  | 'audit_logs';
 
 export interface PlanFeatureFlags {
   digital_pod: boolean;
@@ -505,9 +502,6 @@ export interface PlanFeatureFlags {
   tally_export: boolean;
   advanced_analytics: boolean;
   audit_logs: boolean;
-  smart_payment_recovery: boolean;
-  automated_payment_reminders: boolean;
-  recovery_report_exports: boolean;
 }
 
 export interface Plan {

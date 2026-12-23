@@ -7,7 +7,6 @@ import {
   Bell,
   Boxes,
   Building2,
-  CalendarClock,
   ClipboardList,
   Clock,
   CreditCard,
@@ -15,8 +14,6 @@ import {
   FileSpreadsheet,
   FileText,
   Grid,
-  Handshake,
-  History,
   Home,
   IndianRupee,
   LayoutDashboard,
@@ -29,14 +26,12 @@ import {
   Package,
   PanelLeftClose,
   PanelLeftOpen,
-  PhoneCall,
   Plus,
   Receipt,
   Search,
   Settings,
   ShieldCheck,
   ShoppingBag,
-  SlidersHorizontal,
   Tags,
   Truck,
   Users,
@@ -54,7 +49,6 @@ import {
   type QuickActionItem,
 } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
-import { useRecoveryData } from '@/features/recovery/useRecoveryData';
 import { useSupabaseRealtime } from '@/hooks/useSupabaseRealtime';
 import { getPlanFeatures } from '@/utils/planFeatures';
 import { evaluateSubscription } from '@/utils/subscriptionStatus';
@@ -112,19 +106,6 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
-    label: 'SMART RECOVERY',
-    items: [
-      { to: '/app/recovery', label: 'Recovery Dashboard', icon: LayoutDashboard, end: true, perm: 'view_recovery_dashboard', desc: 'Receivables KPIs & priority' },
-      { to: '/app/recovery/follow-ups', label: "Today's Follow-ups", icon: PhoneCall, perm: 'view_recovery_dashboard', desc: 'Actionable calling queue' },
-      { to: '/app/recovery/outstanding', label: 'Customer Outstanding', icon: CreditCard, perm: 'view_outstanding_details', desc: 'Ageing, advances & disputes' },
-      { to: '/app/recovery/commitments', label: 'Payment Commitments', icon: Handshake, perm: 'view_payment_commitment', desc: 'Promise-to-pay tracking' },
-      { to: '/app/recovery/calendar', label: 'Collection Calendar', icon: CalendarClock, perm: 'view_recovery_dashboard', desc: 'Expected collections calendar' },
-      { to: '/app/recovery/reminders', label: 'Reminder History', icon: History, perm: 'view_reminder_history', desc: 'WhatsApp & auto reminder logs' },
-      { to: '/app/recovery/reports', label: 'Recovery Reports', icon: BarChart3, perm: 'view_recovery_dashboard', desc: '12 PDF & Excel reports' },
-      { to: '/app/recovery/settings', label: 'Recovery Settings', icon: SlidersHorizontal, perm: 'manage_recovery_settings', desc: 'Weights, rules & templates' },
-    ],
-  },
-  {
     label: 'CUSTOMER SERVICE',
     items: [
       { to: '/app/complaints', label: 'Complaints', icon: MessageSquareWarning, desc: 'Issue tracking & resolution' },
@@ -165,7 +146,6 @@ export function SupplierLayout() {
   const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
   const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan);
   const subEval = evaluateSubscription(activeSub, 7);
-  const { access: recoveryAccess, kpis: recoveryKpis } = useRecoveryData();
   const isSubscriptionRoute = location.pathname.startsWith('/app/subscription');
   const isPortalLocked = subEval.isBlocked && !isSubscriptionRoute;
   const unreadCount = notifications.filter((n) => n.tenant_id === activeTenant?.id && !n.is_read).length;
@@ -193,7 +173,6 @@ export function SupplierLayout() {
     if (item.to === '/app/tally' && !planFeatures.tallyExport) return false;
     if (item.to === '/app/analytics' && !planFeatures.advancedAnalytics) return false;
     if (item.to === '/app/audit-logs' && !planFeatures.auditLogs) return false;
-    if (item.to.startsWith('/app/recovery') && !recoveryAccess.smartPaymentRecovery.allowed) return false;
     return true;
   };
 
@@ -280,21 +259,6 @@ export function SupplierLayout() {
                       {!collapsed && item.to === '/app/inventory' && !planFeatures.inventoryControl && (
                         <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-[#D97706] border border-amber-200">
                           PRO
-                        </span>
-                      )}
-                      {!collapsed && item.to === '/app/recovery/follow-ups' && recoveryKpis.todaysPendingFollowUps > 0 && (
-                        <span className="ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-[#059669] text-white text-[10px] font-bold flex items-center justify-center">
-                          {recoveryKpis.todaysPendingFollowUps}
-                        </span>
-                      )}
-                      {!collapsed && item.to === '/app/recovery/commitments' && recoveryKpis.brokenCommitmentsCount > 0 && (
-                        <span className="ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center">
-                          {recoveryKpis.brokenCommitmentsCount}
-                        </span>
-                      )}
-                      {!collapsed && item.to === '/app/recovery' && recoveryKpis.criticalCustomersCount > 0 && (
-                        <span className="ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-[#D97706] text-white text-[10px] font-bold flex items-center justify-center">
-                          {recoveryKpis.criticalCustomersCount}
                         </span>
                       )}
                     </NavLink>

@@ -66,14 +66,6 @@ const NotesPage = lazy(() => import('@/features/notes/NotesPage').then((m) => ({
 const ComplaintsPage = lazy(() => import('@/features/complaints/ComplaintsPage').then((m) => ({ default: m.ComplaintsPage })));
 const NotificationsPage = lazy(() => import('@/features/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
 const ReportsPage = lazy(() => import('@/features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })));
-const RecoveryDashboardPage = lazy(() => import('@/features/recovery/pages/RecoveryDashboardPage').then((m) => ({ default: m.RecoveryDashboardPage })));
-const TodaysFollowUpsPage = lazy(() => import('@/features/recovery/pages/TodaysFollowUpsPage').then((m) => ({ default: m.TodaysFollowUpsPage })));
-const CustomerOutstandingPage = lazy(() => import('@/features/recovery/pages/CustomerOutstandingPage').then((m) => ({ default: m.CustomerOutstandingPage })));
-const PaymentCommitmentsPage = lazy(() => import('@/features/recovery/pages/PaymentCommitmentsPage').then((m) => ({ default: m.PaymentCommitmentsPage })));
-const CollectionCalendarPage = lazy(() => import('@/features/recovery/pages/CollectionCalendarPage').then((m) => ({ default: m.CollectionCalendarPage })));
-const ReminderHistoryPage = lazy(() => import('@/features/recovery/pages/ReminderHistoryPage').then((m) => ({ default: m.ReminderHistoryPage })));
-const RecoveryReportsPage = lazy(() => import('@/features/recovery/pages/RecoveryReportsPage').then((m) => ({ default: m.RecoveryReportsPage })));
-const RecoverySettingsPage = lazy(() => import('@/features/recovery/pages/RecoverySettingsPage').then((m) => ({ default: m.RecoverySettingsPage })));
 const AdvancedAnalyticsPage = lazy(() => import('@/features/analytics/AdvancedAnalyticsPage').then((m) => ({ default: m.AdvancedAnalyticsPage })));
 const TenantAuditLogsPage = lazy(() => import('@/features/audit/TenantAuditLogsPage').then((m) => ({ default: m.TenantAuditLogsPage })));
 const TallyExportPage = lazy(() => import('@/features/tally/TallyExportPage').then((m) => ({ default: m.TallyExportPage })));
@@ -322,14 +314,6 @@ export function App() {
             <Route path="complaints" element={<ComplaintsPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="reports" element={<ReportsPage />} />
-            <Route path="recovery" element={<RecoveryDashboardPage />} />
-            <Route path="recovery/follow-ups" element={<TodaysFollowUpsPage />} />
-            <Route path="recovery/outstanding" element={<CustomerOutstandingPage />} />
-            <Route path="recovery/commitments" element={<PaymentCommitmentsPage />} />
-            <Route path="recovery/calendar" element={<CollectionCalendarPage />} />
-            <Route path="recovery/reminders" element={<ReminderHistoryPage />} />
-            <Route path="recovery/reports" element={<RecoveryReportsPage />} />
-            <Route path="recovery/settings" element={<RecoverySettingsPage />} />
             <Route path="analytics" element={<AdvancedAnalyticsPage />} />
             <Route path="tally" element={<TallyExportPage />} />
             <Route path="audit-logs" element={<TenantAuditLogsPage />} />

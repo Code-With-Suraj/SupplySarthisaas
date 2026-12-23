@@ -33,7 +33,6 @@ import {
 } from 'recharts';
 import { Card, CardHeader, StatCard, Badge, Button } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
-import { useRecoveryData } from '@/features/recovery/useRecoveryData';
 import { computeAgeingBuckets } from '@/services/businessRules';
 import { fetchDashboardSummaryRPC } from '@/services/dashboardService';
 import { formatDateIN, formatINR } from '@/utils/formatters';
@@ -41,7 +40,6 @@ import { formatDateIN, formatINR } from '@/utils/formatters';
 export function SupplierDashboardPage() {
   const [range, setRange] = useState<'today' | '7d' | '30d'>('30d');
   const { session, dataSource, orders, deliveries, invoices, payments, customers, issues, subscriptions } = useAppStore();
-  const { access: recoveryAccess, kpis: recoveryKpis, hasPermission } = useRecoveryData();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const days = range === 'today' ? 1 : range === '7d' ? 7 : 30;
 
@@ -227,44 +225,6 @@ export function SupplierDashboardPage() {
           })}
         </div>
       </Card>
-
-      {recoveryAccess.smartPaymentRecovery.allowed && hasPermission('view_recovery_dashboard') && (
-        <Card className="p-4 border-emerald-200 bg-gradient-to-r from-emerald-50/60 via-white to-white">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <div>
-              <h2 className="text-sm font-bold text-[#0F172A]">Smart Payment Recovery</h2>
-              <p className="text-[11px] text-[#64748B]">Daily collection focus &amp; promise-to-pay snapshot</p>
-            </div>
-            <Link to="/app/recovery">
-              <Button size="sm">
-                View Recovery Dashboard <ArrowUpRight className="w-3.5 h-3.5" />
-              </Button>
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-            <div className="p-2.5 rounded-lg bg-white border border-[#E2E8F0]">
-              <span className="text-[10px] text-[#64748B] block">Total Overdue</span>
-              <strong className="text-sm text-[#DC2626] tabular-nums">{formatINR(recoveryKpis.totalOverdue)}</strong>
-            </div>
-            <div className="p-2.5 rounded-lg bg-white border border-[#E2E8F0]">
-              <span className="text-[10px] text-[#64748B] block">Today&apos;s Follow-ups</span>
-              <strong className="text-sm text-[#0F172A] tabular-nums">{recoveryKpis.todaysPendingFollowUps}</strong>
-            </div>
-            <div className="p-2.5 rounded-lg bg-white border border-[#E2E8F0]">
-              <span className="text-[10px] text-[#64748B] block">Expected Today</span>
-              <strong className="text-sm text-[#059669] tabular-nums">{formatINR(recoveryKpis.todaysCommitmentsAmount)}</strong>
-            </div>
-            <div className="p-2.5 rounded-lg bg-white border border-[#E2E8F0]">
-              <span className="text-[10px] text-[#64748B] block">Broken Promises</span>
-              <strong className="text-sm text-[#DC2626] tabular-nums">{recoveryKpis.brokenCommitmentsCount}</strong>
-            </div>
-            <div className="p-2.5 rounded-lg bg-white border border-[#E2E8F0]">
-              <span className="text-[10px] text-[#64748B] block">Critical Customers</span>
-              <strong className="text-sm text-[#D97706] tabular-nums">{recoveryKpis.criticalCustomersCount}</strong>
-            </div>
-          </div>
-        </Card>
-      )}
 
       {/* Charts */}
       <div className="grid lg:grid-cols-3 gap-5">

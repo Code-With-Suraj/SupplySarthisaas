@@ -1414,9 +1414,6 @@ export async function sbAdminUpdatePlan(
         tally_export: 'Tally XML Export',
         advanced_analytics: 'Advanced Analytics',
         audit_logs: 'Audit Logs',
-        smart_payment_recovery: 'Smart Payment Recovery',
-        automated_payment_reminders: 'Automated Payment Reminders',
-        recovery_report_exports: 'Recovery Report Exports',
       };
       const rows = (Object.entries(patch.features) as Array<[PlanFeatureKey, boolean | undefined]>)
         .filter(([, v]) => typeof v === 'boolean')
