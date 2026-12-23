@@ -98,54 +98,6 @@ export interface BusinessRegistrations {
   website?: string;
 }
 
-export interface BankAccount {
-  id: string;
-  bank_name: string;
-  account_name: string;
-  account_number: string;
-  ifsc_code: string;
-  branch?: string;
-  account_type: 'current' | 'savings' | 'od_cc';
-  is_default_invoice: boolean;
-  is_active: boolean;
-}
-
-export interface UpiAccount {
-  id: string;
-  label: string;
-  upi_id: string;
-  linked_bank_name?: string;
-  is_default_invoice: boolean;
-  is_active: boolean;
-}
-
-export type BRSEntryType =
-  | 'unpresented_cheque'
-  | 'uncredited_deposit'
-  | 'direct_credit'
-  | 'direct_debit'
-  | 'bank_charge'
-  | 'interest'
-  | 'error_adjustment';
-
-export interface BRSEntry {
-  id: string;
-  tenant_id: string;
-  bank_account_id: string;
-  bank_name?: string;
-  entry_date: string;
-  entry_type: BRSEntryType;
-  direction: 'add' | 'less';
-  reference_number?: string;
-  description: string;
-  amount: number;
-  is_reconciled: boolean;
-  reconciled_date?: string;
-  statement_date?: string;
-  remarks?: string;
-  created_at: string;
-}
-
 export interface BusinessSettings {
   tenant_id: string;
   financial_year_start_month: number;
@@ -164,8 +116,6 @@ export interface BusinessSettings {
   bank_ifsc: string;
   bank_branch: string;
   upi_id: string;
-  bank_accounts?: BankAccount[];
-  upi_accounts?: UpiAccount[];
   invoice_footer: string;
   terms_and_conditions: string;
   registrations?: BusinessRegistrations;
@@ -558,7 +508,6 @@ export type PlanFeatureKey =
   | 'site_wise_pricing'
   | 'tally_export'
   | 'cheque_tracking'
-  | 'brs_reconciliation'
   | 'advanced_analytics'
   | 'audit_logs';
 
@@ -569,7 +518,6 @@ export interface PlanFeatureFlags {
   site_wise_pricing: boolean;
   tally_export: boolean;
   cheque_tracking: boolean;
-  brs_reconciliation: boolean;
   advanced_analytics: boolean;
   audit_logs: boolean;
 }

@@ -3,7 +3,6 @@ import { compressImageToWebP } from '@/utils/image';
 import type {
   AppNotification,
   AuditLog,
-  BRSEntry,
   BusinessSettings,
   Category,
   CreditNote,
@@ -508,8 +507,6 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
       bank_ifsc: b.bank_ifsc ?? '',
       bank_branch: b.bank_branch ?? '',
       upi_id: b.upi_id ?? '',
-      bank_accounts: Array.isArray(b.bank_accounts) ? b.bank_accounts : [],
-      upi_accounts: Array.isArray(b.upi_accounts) ? b.upi_accounts : [],
       invoice_footer: b.invoice_footer ?? '',
       terms_and_conditions: b.terms_and_conditions ?? '',
       registrations: (b.registrations && typeof b.registrations === 'object') ? b.registrations : {},
@@ -1242,100 +1239,6 @@ export async function sbUpdateBusinessSettings(tenantId: string, patch: Partial<
   return { error: error?.message };
 }
 
-export async function sbFetchBrsEntries(tenantId: string): Promise<BRSEntry[]> {
-  if (!supabase) return [];
-  const { data, error } = await supabase
-    .from('brs_entries')
-    .select('*')
-    .eq('tenant_id', tenantId)
-    .order('entry_date', { ascending: false });
-  if (error || !data) return [];
-  return data.map((r) => ({
-    id: r.id,
-    tenant_id: r.tenant_id,
-    bank_account_id: r.bank_account_id ?? 'default',
-    bank_name: r.bank_name ?? undefined,
-    entry_date: r.entry_date,
-    entry_type: r.entry_type,
-    direction: r.direction,
-    reference_number: r.reference_number ?? undefined,
-    description: r.description,
-    amount: num(r.amount),
-    is_reconciled: Boolean(r.is_reconciled),
-    reconciled_date: r.reconciled_date ?? undefined,
-    statement_date: r.statement_date ?? undefined,
-    remarks: r.remarks ?? undefined,
-    created_at: String(r.created_at ?? '').slice(0, 10),
-  }));
-}
-
-export async function sbCreateBrsEntry(entry: Omit<BRSEntry, 'id' | 'created_at'>): Promise<{ row?: BRSEntry; error?: string }> {
-  if (!supabase) return { error: 'Supabase not configured' };
-  const { data, error } = await supabase
-    .from('brs_entries')
-    .insert({
-      tenant_id: entry.tenant_id,
-      bank_account_id: entry.bank_account_id,
-      bank_name: entry.bank_name ?? null,
-      entry_date: entry.entry_date,
-      entry_type: entry.entry_type,
-      direction: entry.direction,
-      reference_number: entry.reference_number ?? null,
-      description: entry.description,
-      amount: entry.amount,
-      is_reconciled: entry.is_reconciled,
-      reconciled_date: entry.reconciled_date ?? null,
-      statement_date: entry.statement_date ?? null,
-      remarks: entry.remarks ?? null,
-    })
-    .select('*')
-    .single();
-  if (error || !data) return { error: error?.message ?? 'Failed to save BRS entry.' };
-  return {
-    row: {
-      id: data.id,
-      tenant_id: data.tenant_id,
-      bank_account_id: data.bank_account_id ?? 'default',
-      bank_name: data.bank_name ?? undefined,
-      entry_date: data.entry_date,
-      entry_type: data.entry_type,
-      direction: data.direction,
-      reference_number: data.reference_number ?? undefined,
-      description: data.description,
-      amount: num(data.amount),
-      is_reconciled: Boolean(data.is_reconciled),
-      reconciled_date: data.reconciled_date ?? undefined,
-      statement_date: data.statement_date ?? undefined,
-      remarks: data.remarks ?? undefined,
-      created_at: String(data.created_at ?? '').slice(0, 10),
-    },
-  };
-}
-
-export async function sbUpdateBrsEntry(
-  tenantId: string,
-  id: string,
-  patch: Partial<Pick<BRSEntry, 'is_reconciled' | 'reconciled_date' | 'statement_date' | 'description' | 'amount' | 'remarks'>>
-) {
-  if (!supabase) return { error: 'Supabase not configured' };
-  const { error } = await supabase
-    .from('brs_entries')
-    .update({ ...patch, updated_at: new Date().toISOString() })
-    .eq('tenant_id', tenantId)
-    .eq('id', id);
-  return { error: error?.message };
-}
-
-export async function sbDeleteBrsEntry(tenantId: string, id: string) {
-  if (!supabase) return { error: 'Supabase not configured' };
-  const { error } = await supabase
-    .from('brs_entries')
-    .delete()
-    .eq('tenant_id', tenantId)
-    .eq('id', id);
-  return { error: error?.message };
-}
-
 export async function sbMarkNotificationRead(id: string) {
   if (!supabase) return;
   await supabase.from('notifications').update({ is_read: true, read_at: new Date().toISOString() }).eq('id', id);
@@ -1556,7 +1459,6 @@ export async function sbAdminUpdatePlan(
         site_wise_pricing: 'Site-wise Dynamic Pricing',
         tally_export: 'Tally XML Export',
         cheque_tracking: 'Cheque & PDC Tracking',
-        brs_reconciliation: 'Bank Reconciliation (BRS)',
         advanced_analytics: 'Advanced Analytics',
         audit_logs: 'Audit Logs',
       };

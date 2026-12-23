@@ -584,40 +584,21 @@ export function downloadInvoicePDF(params: {
   doc.text(wordsLines, MARGIN_X, ly + 6.1);
   ly += 6.1 + wordsLines.length * 3 + 1.5;
 
-  const defaultBank = settings?.bank_accounts?.find((b) => b.is_default_invoice && b.is_active) ?? settings?.bank_accounts?.[0];
-  const displayBankName = defaultBank?.bank_name || settings?.bank_name;
-  const displayAccNo = defaultBank?.account_number || settings?.bank_account_no;
-  const displayIfsc = defaultBank?.ifsc_code || settings?.bank_ifsc;
-  const displayBranch = defaultBank?.branch || settings?.bank_branch;
-  const defaultUpi = settings?.upi_accounts?.find((u) => u.is_default_invoice && u.is_active) ?? settings?.upi_accounts?.[0];
-  const displayUpi = defaultUpi?.upi_id || settings?.upi_id;
-
-  if (displayBankName || displayUpi) {
+  if (settings?.bank_name) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.3);
     doc.setTextColor(...INK_BLACK);
-    doc.text('BANK & UPI DETAILS:', MARGIN_X, ly + 2.5);
+    doc.text('BANK DETAILS:', MARGIN_X, ly + 2.5);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.5);
     doc.setTextColor(...INK_DARK);
-    const bankParts = [
-      displayBankName,
-      displayAccNo ? `A/c: ${displayAccNo}` : '',
-      displayIfsc ? `IFSC: ${displayIfsc}` : '',
-      displayBranch ? `Branch: ${displayBranch}` : '',
-    ].filter(Boolean);
-    if (bankParts.length > 0) {
-      doc.text(bankParts.join('  |  '), MARGIN_X, ly + 5.6, { maxWidth: leftW });
-      ly += 5.6;
-    } else {
-      ly += 2.5;
-    }
-    if (displayUpi) {
-      doc.text(`UPI ID: ${displayUpi}`, MARGIN_X, ly + 3.2, { maxWidth: leftW });
-      ly += 4.5;
-    } else {
-      ly += 2.5;
-    }
+    doc.text(
+      `${settings.bank_name}  |  A/c: ${settings.bank_account_no}  |  IFSC: ${settings.bank_ifsc}`,
+      MARGIN_X,
+      ly + 5.6,
+      { maxWidth: leftW }
+    );
+    ly += 8;
   }
 
   if (invoice.remarks) {

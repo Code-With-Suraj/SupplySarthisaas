@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { Button, Card, Input, Label, Select } from '@/components/ui/primitives';
-import { BankUpiSettingsPanel } from './BankUpiSettingsPanel';
 import { useAppStore } from '@/services/engine';
-import { BankAccount, UpiAccount } from '@/types/database';
 import { toast } from 'sonner';
 
 const BUSINESS_TYPES = [
@@ -98,42 +96,6 @@ export function BusinessSettingsPage() {
       iec_code: settings?.registrations?.iec_code ?? '',
       website: settings?.registrations?.website ?? '',
     },
-  });
-
-  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>(() => {
-    if (settings?.bank_accounts && settings.bank_accounts.length > 0) return settings.bank_accounts;
-    if (settings?.bank_name || settings?.bank_account_no) {
-      return [
-        {
-          id: 'bank-legacy-default',
-          bank_name: settings.bank_name,
-          account_name: tenant?.name ?? '',
-          account_number: settings.bank_account_no,
-          ifsc_code: settings.bank_ifsc,
-          branch: settings.bank_branch || undefined,
-          account_type: 'current',
-          is_default_invoice: true,
-          is_active: true,
-        },
-      ];
-    }
-    return [];
-  });
-
-  const [upiAccounts, setUpiAccounts] = useState<UpiAccount[]>(() => {
-    if (settings?.upi_accounts && settings.upi_accounts.length > 0) return settings.upi_accounts;
-    if (settings?.upi_id) {
-      return [
-        {
-          id: 'upi-legacy-default',
-          label: 'Primary UPI',
-          upi_id: settings.upi_id,
-          is_default_invoice: true,
-          is_active: true,
-        },
-      ];
-    }
-    return [];
   });
 
   useEffect(() => {
@@ -262,18 +224,8 @@ const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
       city: profileForm.city.trim(),
       pin_code: profileForm.pin_code.trim(),
     });
-    const defaultBank = bankAccounts.find((b) => b.is_default_invoice && b.is_active) ?? bankAccounts[0];
-    const defaultUpi = upiAccounts.find((u) => u.is_default_invoice && u.is_active) ?? upiAccounts[0];
-
     updateBusinessSettings(tenantId, {
       ...settingsForm,
-      bank_accounts: bankAccounts,
-      upi_accounts: upiAccounts,
-      bank_name: defaultBank?.bank_name ?? settingsForm.bank_name,
-      bank_account_no: defaultBank?.account_number ?? settingsForm.bank_account_no,
-      bank_ifsc: defaultBank?.ifsc_code ?? settingsForm.bank_ifsc,
-      bank_branch: defaultBank?.branch ?? settingsForm.bank_branch,
-      upi_id: defaultUpi?.upi_id ?? settingsForm.upi_id,
       registrations: {
         fssai_no: settingsForm.registrations.fssai_no.trim() || undefined,
         udyam_no: settingsForm.registrations.udyam_no.trim().toUpperCase() || undefined,
@@ -547,31 +499,45 @@ const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
           </div>
         </Card>
 
-        {/* Multi-Bank Accounts, Multi-UPI IDs & Invoice Defaults */}
-        <BankUpiSettingsPanel
-          bankAccounts={bankAccounts}
-          upiAccounts={upiAccounts}
-          onChangeBanks={setBankAccounts}
-          onChangeUpis={setUpiAccounts}
-          onPersistImmediately={(nextBanks, nextUpis) => {
-            const db = nextBanks.find((b) => b.is_default_invoice && b.is_active) ?? nextBanks[0];
-            const du = nextUpis.find((u) => u.is_default_invoice && u.is_active) ?? nextUpis[0];
-            updateBusinessSettings(tenantId, {
-              bank_accounts: nextBanks,
-              upi_accounts: nextUpis,
-              bank_name: db?.bank_name ?? '',
-              bank_account_no: db?.account_number ?? '',
-              bank_ifsc: db?.ifsc_code ?? '',
-              bank_branch: db?.branch ?? '',
-              upi_id: du?.upi_id ?? '',
-            });
-          }}
-        />
-
-        {/* Invoice Footer & Terms */}
+        {/* Bank, UPI & Invoice Footer / Terms */}
         <Card className="p-5 space-y-4">
-          <h3 className="text-sm font-semibold text-[#0F172A]">Invoice Branding, Footer &amp; Terms</h3>
+          <h3 className="text-sm font-semibold text-[#0F172A]">Bank, UPI &amp; Invoice Branding</h3>
           <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <Label>Bank Name</Label>
+              <Input
+                value={settingsForm.bank_name}
+                onChange={(e) => setSettingsForm({ ...settingsForm, bank_name: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label>Branch</Label>
+              <Input
+                value={settingsForm.bank_branch}
+                onChange={(e) => setSettingsForm({ ...settingsForm, bank_branch: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label>Account Number</Label>
+              <Input
+                value={settingsForm.bank_account_no}
+                onChange={(e) => setSettingsForm({ ...settingsForm, bank_account_no: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label>IFSC Code</Label>
+              <Input
+                value={settingsForm.bank_ifsc}
+                onChange={(e) => setSettingsForm({ ...settingsForm, bank_ifsc: e.target.value.toUpperCase() })}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Label>UPI ID</Label>
+              <Input
+                value={settingsForm.upi_id}
+                onChange={(e) => setSettingsForm({ ...settingsForm, upi_id: e.target.value })}
+              />
+            </div>
             <div className="sm:col-span-2">
               <Label>Invoice Footer</Label>
               <Input

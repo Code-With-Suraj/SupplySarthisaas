@@ -177,7 +177,6 @@ export function SubscriptionPage() {
               site_wise_pricing: planFeat.siteWisePricing,
               tally_export: planFeat.tallyExport,
               cheque_tracking: planFeat.chequeTracking,
-              brs_reconciliation: planFeat.brsReconciliation,
               advanced_analytics: planFeat.advancedAnalytics,
               audit_logs: planFeat.auditLogs,
             };
