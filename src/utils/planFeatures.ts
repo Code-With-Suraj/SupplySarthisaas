@@ -13,6 +13,8 @@ export interface PlanFeatureAccess {
   tallyExport: boolean;
   /** Accounting-standard Cheque & PDC Tracking Register (/app/cheques). Enabled on growth & business by default. */
   chequeTracking: boolean;
+  /** Accounting-standard Bank Reconciliation Statement (/app/brs). Enabled on growth & business by default. */
+  brsReconciliation: boolean;
   /** Advanced Analytics dashboard (/app/analytics). Enabled on growth & business by default. */
   advancedAnalytics: boolean;
   /** Tenant Audit Logs (/app/audit-logs). Enabled on growth & business by default. */
@@ -55,6 +57,11 @@ export const PLAN_FEATURE_META: Array<{
     description: 'Accounting-standard cheque register, deposit/clearing dates, PDC alerts & bounce reversals',
   },
   {
+    key: 'brs_reconciliation',
+    label: 'Bank Reconciliation (BRS)',
+    description: 'Multi-bank BRS matching books, deposited cheques & bank statements',
+  },
+  {
     key: 'advanced_analytics',
     label: 'Advanced Analytics',
     description: 'Revenue trends, DSO, customer concentration & cohorts',
@@ -75,6 +82,7 @@ export function getDefaultPlanFeatureFlags(planCode?: PlanCode | null): PlanFeat
     site_wise_pricing: isAdvanced,
     tally_export: isAdvanced,
     cheque_tracking: isAdvanced,
+    brs_reconciliation: isAdvanced,
     advanced_analytics: isAdvanced,
     audit_logs: isAdvanced,
   };
@@ -102,6 +110,7 @@ export function getPlanFeatures(
     site_wise_pricing: overrides?.site_wise_pricing ?? defaults.site_wise_pricing,
     tally_export: overrides?.tally_export ?? defaults.tally_export,
     cheque_tracking: overrides?.cheque_tracking ?? defaults.cheque_tracking,
+    brs_reconciliation: overrides?.brs_reconciliation ?? defaults.brs_reconciliation,
     advanced_analytics: overrides?.advanced_analytics ?? defaults.advanced_analytics,
     audit_logs: overrides?.audit_logs ?? defaults.audit_logs,
   };
@@ -113,6 +122,7 @@ export function getPlanFeatures(
     siteWisePricing: resolved.site_wise_pricing,
     tallyExport: resolved.tally_export,
     chequeTracking: resolved.cheque_tracking,
+    brsReconciliation: resolved.brs_reconciliation,
     advancedAnalytics: resolved.advanced_analytics,
     auditLogs: resolved.audit_logs,
   };
