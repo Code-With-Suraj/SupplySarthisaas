@@ -15,12 +15,19 @@ export interface PlanFeatureAccess {
   advancedAnalytics: boolean;
   /** Tenant Audit Logs (/app/audit-logs). Enabled on growth & business by default. */
   auditLogs: boolean;
+  /** Smart Payment Recovery module (/app/recovery/*). Disabled on trial & starter by default. */
+  smartPaymentRecovery: boolean;
+  /** Automated Payment Reminders & scheduling. Requires smart_payment_recovery. Disabled on trial & starter by default. */
+  automatedPaymentReminders: boolean;
+  /** Recovery Report PDF/Excel exports. Requires smart_payment_recovery. Disabled on trial & starter by default. */
+  recoveryReportExports: boolean;
 }
 
 export const PLAN_FEATURE_META: Array<{
   key: PlanFeatureKey;
   label: string;
   description: string;
+  parentKey?: PlanFeatureKey;
 }> = [
   {
     key: 'digital_pod',
@@ -57,6 +64,23 @@ export const PLAN_FEATURE_META: Array<{
     label: 'Audit Logs',
     description: 'Searchable, filterable security & action audit trail',
   },
+  {
+    key: 'smart_payment_recovery',
+    label: 'Smart Payment Recovery',
+    description: 'Collection dashboard, follow-ups, promise-to-pay, priority scoring & calendar',
+  },
+  {
+    key: 'automated_payment_reminders',
+    label: 'Automated Payment Reminders',
+    description: 'Scheduled WhatsApp, Email & internal payment reminders (requires Smart Payment Recovery)',
+    parentKey: 'smart_payment_recovery',
+  },
+  {
+    key: 'recovery_report_exports',
+    label: 'Recovery Report Exports',
+    description: 'PDF, Excel & print exports for all 12 recovery reports (requires Smart Payment Recovery)',
+    parentKey: 'smart_payment_recovery',
+  },
 ];
 
 export function getDefaultPlanFeatureFlags(planCode?: PlanCode | null): PlanFeatureFlags {
@@ -69,6 +93,9 @@ export function getDefaultPlanFeatureFlags(planCode?: PlanCode | null): PlanFeat
     tally_export: isAdvanced,
     advanced_analytics: isAdvanced,
     audit_logs: isAdvanced,
+    smart_payment_recovery: isAdvanced,
+    automated_payment_reminders: isAdvanced,
+    recovery_report_exports: isAdvanced,
   };
 }
 
@@ -78,7 +105,7 @@ export function getDefaultPlanFeatureFlags(planCode?: PlanCode | null): PlanFeat
  * falling back to plan-code defaults:
  * - Digital POD (`digital_pod`): Enabled on ALL plans by default (Super Admin configurable).
  * - Trial (`trial`) & Starter (`starter`): No Procurement & Stock, no Tally XML Export,
- *   no Site-wise Pricing, no Advanced Analytics, no Audit Logs.
+ *   no Site-wise Pricing, no Advanced Analytics, no Audit Logs, no Smart Payment Recovery.
  * - Growth (`growth`) & Business (`business`): All enabled by default.
  */
 export function getPlanFeatures(
@@ -95,7 +122,13 @@ export function getPlanFeatures(
     tally_export: overrides?.tally_export ?? defaults.tally_export,
     advanced_analytics: overrides?.advanced_analytics ?? defaults.advanced_analytics,
     audit_logs: overrides?.audit_logs ?? defaults.audit_logs,
+    smart_payment_recovery: overrides?.smart_payment_recovery ?? defaults.smart_payment_recovery,
+    automated_payment_reminders: overrides?.automated_payment_reminders ?? defaults.automated_payment_reminders,
+    recovery_report_exports: overrides?.recovery_report_exports ?? defaults.recovery_report_exports,
   };
+
+  // Enforce parent feature dependency for Smart Payment Recovery sub-features
+  const recoveryParent = resolved.smart_payment_recovery;
 
   return {
     digitalPod: resolved.digital_pod,
@@ -105,5 +138,8 @@ export function getPlanFeatures(
     tallyExport: resolved.tally_export,
     advancedAnalytics: resolved.advanced_analytics,
     auditLogs: resolved.audit_logs,
+    smartPaymentRecovery: recoveryParent,
+    automatedPaymentReminders: recoveryParent && resolved.automated_payment_reminders,
+    recoveryReportExports: recoveryParent && resolved.recovery_report_exports,
   };
 }

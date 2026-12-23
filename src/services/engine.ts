@@ -861,14 +861,60 @@ export const useAppStore = create<AppState>((set, get) => ({
     const roleCode = member?.role_code ?? sessionMem?.role_code;
     if (!roleCode) return false;
     if (roleCode === 'owner' || roleCode === 'admin') return true;
+    // Allow explicit custom_permissions stored on tenant member
+    if (member?.custom_permissions?.includes(perm)) return true;
     const matrix: Record<TenantRole, string[]> = {
       owner: ['*'],
       admin: ['*'],
-      sales_manager: ['view_dashboard', 'manage_customers', 'manage_pricing', 'create_orders', 'approve_orders', 'cancel_orders', 'manage_deliveries', 'manage_complaints', 'view_reports'],
-      accountant: ['view_dashboard', 'generate_invoices', 'record_payments', 'view_ledger', 'manage_credit_notes', 'manage_debit_notes', 'view_reports', 'export_data'],
+      sales_manager: [
+        'view_dashboard',
+        'manage_customers',
+        'manage_pricing',
+        'create_orders',
+        'approve_orders',
+        'cancel_orders',
+        'manage_deliveries',
+        'manage_complaints',
+        'view_reports',
+        'view_recovery_dashboard',
+        'view_outstanding_details',
+        'create_followup',
+        'update_followup',
+        'assign_followup',
+        'record_payment_commitment',
+        'view_payment_commitment',
+        'send_manual_reminder',
+        'view_reminder_history',
+      ],
+      accountant: [
+        'view_dashboard',
+        'generate_invoices',
+        'record_payments',
+        'view_ledger',
+        'manage_credit_notes',
+        'manage_debit_notes',
+        'view_reports',
+        'export_data',
+        'view_recovery_dashboard',
+        'view_outstanding_details',
+        'create_followup',
+        'update_followup',
+        'record_payment_commitment',
+        'view_payment_commitment',
+        'send_manual_reminder',
+        'view_reminder_history',
+        'export_recovery_reports',
+      ],
       order_operator: ['view_dashboard', 'create_orders', 'approve_orders', 'manage_deliveries'],
       delivery_staff: ['view_assigned_deliveries', 'manage_deliveries'],
-      read_only: ['view_dashboard', 'view_reports'],
+      read_only: [
+        'view_dashboard',
+        'view_reports',
+        'view_recovery_dashboard',
+        'view_outstanding_details',
+        'view_payment_commitment',
+        'view_reminder_history',
+      ],
     };
     return matrix[roleCode]?.includes(perm) ?? false;
   },

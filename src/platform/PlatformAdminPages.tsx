@@ -17,6 +17,11 @@ import {
 import { Badge, Button, Card, Input, Modal, Select, StatCard } from '@/components/ui/primitives';
 import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
+import {
+  PlatformGlobalRecoveryControls,
+  TenantFeatureOverridesPanel,
+} from '@/platform/RecoveryFeatureControls';
+import { useRecoveryStore } from '@/features/recovery/recoveryStore';
 import { useAppStore } from '@/services/engine';
 import { Plan, PlanCode, PlanFeatureFlags, PlanFeatureKey, Subscription, Tenant } from '@/types/database';
 import { getDefaultPlanFeatureFlags, PLAN_FEATURE_META } from '@/utils/planFeatures';
@@ -76,7 +81,7 @@ export function PlatformOverviewPage() {
 }
 
 export function PlatformTenantsPage() {
-  const { tenants, subscriptions, plans, adminUpdateSubscription } = useAppStore();
+  const { session, tenants, subscriptions, plans, adminUpdateSubscription } = useAppStore();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | Subscription['status']>('all');
   const [selectedTenant, setSelectedTenant] = useState<Tenant | null>(null);
@@ -554,6 +559,13 @@ export function PlatformTenantsPage() {
                 </div>
               </div>
 
+              <TenantFeatureOverridesPanel
+                tenant={selectedTenant}
+                subscription={selectedSub}
+                plan={selectedPlan}
+                actorName={session?.user.full_name ?? 'Platform Admin'}
+              />
+
               <div className="flex justify-end pt-2 border-t border-[#E2E8F0]">
                 <Button variant="outline" onClick={() => setSelectedTenant(null)}>
                   Close
@@ -582,6 +594,10 @@ function PlanEditorCard({
   const [draft, setDraft] = useState<Plan>(plan);
   const [featureDraft, setFeatureDraft] = useState<PlanFeatureFlags>(() => resolveFeatures(plan));
   const [saving, setSaving] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [lastSavedInfo, setLastSavedInfo] = useState<{ at: string; by: string } | null>(null);
+  const actorName = useAppStore((s) => s.session?.user.full_name ?? 'Platform Admin');
+  const logFeatureAudit = useRecoveryStore((s) => s.logFeatureAudit);
 
   useEffect(() => {
     setDraft(plan);
@@ -642,6 +658,22 @@ function PlanEditorCard({
         features: featureDraft,
       });
       if (res.ok) {
+        // Log feature entitlement changes to the audit trail
+        const changedKeys = (Object.keys(originalFeatures) as PlanFeatureKey[]).filter(
+          (k) => featureDraft[k] !== originalFeatures[k]
+        );
+        for (const k of changedKeys) {
+          logFeatureAudit({
+            scope: 'plan',
+            target_id: plan.code,
+            feature_key: k,
+            previous_value: originalFeatures[k] ? 'enabled' : 'disabled',
+            new_value: featureDraft[k] ? 'enabled' : 'disabled',
+            actor_name: actorName,
+          });
+        }
+        setLastSavedInfo({ at: new Date().toISOString(), by: actorName });
+        setConfirmOpen(false);
         toast.success(
           `${draft.name} updated — synced automatically to Supplier Portal & Landing Page.`
         );
@@ -806,40 +838,99 @@ function PlanEditorCard({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#F1F5F9]">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!isDirty || saving}
-          onClick={() => {
-            setDraft(plan);
-            setFeatureDraft(resolveFeatures(plan));
-          }}
-        >
-          <RotateCcw className="w-3.5 h-3.5" /> Reset
-        </Button>
-        <Button
-          size="sm"
-          disabled={!isDirty || saving}
-          onClick={() => void handleSave()}
-        >
-          <Save className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save Changes'}
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#F1F5F9]">
+        <div className="text-[10px] text-[#64748B]">
+          {lastSavedInfo
+            ? `Last modified ${formatDateTimeIN(lastSavedInfo.at)} by ${lastSavedInfo.by}`
+            : 'Changes sync dynamically to supplier sidebar, routes & pricing.'}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={saving}
+            onClick={() => {
+              setFeatureDraft(getDefaultPlanFeatureFlags(plan.code));
+              toast.info(`Loaded default feature flags for ${plan.name}. Click Save to apply.`);
+            }}
+          >
+            Restore Defaults
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!isDirty || saving}
+            onClick={() => {
+              setDraft(plan);
+              setFeatureDraft(resolveFeatures(plan));
+            }}
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Cancel
+          </Button>
+          <Button
+            size="sm"
+            disabled={!isDirty || saving}
+            onClick={() => (featuresDirty ? setConfirmOpen(true) : void handleSave())}
+          >
+            <Save className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save Changes'}
+          </Button>
+        </div>
       </div>
+
+      <Modal
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title={`Confirm Feature Changes — ${draft.name}`}
+      >
+        <div className="space-y-4 text-xs">
+          <p className="text-[#475569]">
+            These feature entitlement changes will immediately update supplier sidebars, dashboard
+            widgets, module routes, report exports, and automated reminder eligibility for all{' '}
+            <strong className="uppercase">{plan.code}</strong> tenants. Existing historical data is
+            always preserved.
+          </p>
+          <div className="rounded-lg border border-[#E2E8F0] divide-y divide-[#E2E8F0]">
+            {(Object.keys(originalFeatures) as PlanFeatureKey[])
+              .filter((k) => featureDraft[k] !== originalFeatures[k])
+              .map((k) => (
+                <div key={k} className="px-3 py-2 flex items-center justify-between">
+                  <span className="font-mono text-[#0F172A]">{k}</span>
+                  <span>
+                    <Badge variant={originalFeatures[k] ? 'success' : 'neutral'}>
+                      {originalFeatures[k] ? 'ON' : 'OFF'}
+                    </Badge>{' '}
+                    →{' '}
+                    <Badge variant={featureDraft[k] ? 'success' : 'danger'}>
+                      {featureDraft[k] ? 'ON' : 'OFF'}
+                    </Badge>
+                  </span>
+                </div>
+              ))}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button disabled={saving} onClick={() => void handleSave()}>
+              {saving ? 'Applying...' : 'Confirm & Apply'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </Card>
   );
 }
 
 export function PlatformPlansPage() {
-  const { plans, adminUpdatePlan } = useAppStore();
+  const { session, plans, adminUpdatePlan } = useAppStore();
 
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-[#0F172A]">Subscription Plans &amp; Limits</h1>
+        <h1 className="text-xl font-bold text-[#0F172A]">Subscription Plans &amp; Feature Management</h1>
         <p className="text-xs text-[#64748B]">
           Changes saved here automatically update the Landing Page, Pricing Page, Plan Finder,
-          Supplier Portal, and Razorpay checkout pricing.
+          Supplier Portal, Smart Payment Recovery entitlements, and checkout pricing.
         </p>
       </div>
       <div className="grid xl:grid-cols-2 gap-4">
@@ -847,6 +938,7 @@ export function PlatformPlansPage() {
           <PlanEditorCard key={p.id} plan={p} onSave={adminUpdatePlan} />
         ))}
       </div>
+      <PlatformGlobalRecoveryControls actorName={session?.user.full_name ?? 'Platform Admin'} />
     </div>
   );
 }

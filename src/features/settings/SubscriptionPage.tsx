@@ -178,6 +178,9 @@ export function SubscriptionPage() {
               tally_export: planFeat.tallyExport,
               advanced_analytics: planFeat.advancedAnalytics,
               audit_logs: planFeat.auditLogs,
+              smart_payment_recovery: planFeat.smartPaymentRecovery,
+              automated_payment_reminders: planFeat.automatedPaymentReminders,
+              recovery_report_exports: planFeat.recoveryReportExports,
             };
             return (
               <Card
