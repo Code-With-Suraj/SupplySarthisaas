@@ -13,6 +13,7 @@ import { MarketingFooter } from './components/MarketingFooter';
 import { MarketingNavbar } from './components/MarketingNavbar';
 import { MobileConversionBar } from './components/MobileConversionBar';
 import { PricingSection } from './components/PricingSection';
+import { RealProductGallery } from './components/RealProductGallery';
 import { WhatsAppButton } from './components/WhatsAppButton';
 import { MarketingLanguageProvider } from './context/LanguageContext';
 import { trackMarketingEvent } from './utils/marketingAnalytics';
@@ -70,6 +71,9 @@ export function LandingPage() {
 
           {/* 05. Core Features Bento Grid */}
           <FeatureShowcase />
+
+          {/* 05b. Real Product Screenshots Gallery (12 Screens + Lightbox) */}
+          <RealProductGallery />
 
           {/* 06. Interactive Product Tour */}
           <Suspense fallback={<SandboxFallback />}>
