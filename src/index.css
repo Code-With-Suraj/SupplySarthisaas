@@ -149,6 +149,37 @@
   }
 }
 
+@keyframes ss-hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ss-notif-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes ss-notif-pulse {
+  0%, 100% {
+    opacity: 0.96;
+    transform: translateY(0px) scale(1);
+  }
+  12%, 88% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.015);
+  }
+}
+
 .animate-sheet-up {
   animation: ss-sheet-up 220ms cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
 }
@@ -157,9 +188,54 @@
   animation: ss-fade-in 180ms ease-out forwards;
 }
 
+.animate-hero-rise {
+  animation: ss-hero-rise 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-hero-rise-delay-1 {
+  animation: ss-hero-rise 520ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+}
+
+.animate-hero-rise-delay-2 {
+  animation: ss-hero-rise 520ms cubic-bezier(0.16, 1, 0.3, 1) 240ms both;
+}
+
+.animate-notif-1 {
+  animation: ss-hero-rise 450ms ease-out 450ms both, ss-notif-float 6s ease-in-out 1.2s infinite;
+}
+
+.animate-notif-2 {
+  animation: ss-hero-rise 450ms ease-out 900ms both, ss-notif-float 7s ease-in-out 2.0s infinite;
+}
+
+.animate-notif-3 {
+  animation: ss-hero-rise 450ms ease-out 1350ms both, ss-notif-float 6.5s ease-in-out 2.8s infinite;
+}
+
+/* Subtle architectural grid backdrop for hero & dark CTA */
+.ss-hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(5, 150, 105, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(5, 150, 105, 0.045) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.ss-dark-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-sheet-up,
   .animate-fade-in,
+  .animate-hero-rise,
+  .animate-hero-rise-delay-1,
+  .animate-hero-rise-delay-2,
+  .animate-notif-1,
+  .animate-notif-2,
+  .animate-notif-3,
   .touch-press {
     animation: none !important;
     transition: none !important;

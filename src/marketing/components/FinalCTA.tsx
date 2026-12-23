@@ -1,47 +1,59 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, MessageCircle } from 'lucide-react';
-import { BRAND } from '@/config/brand';
+import { ArrowRight } from 'lucide-react';
 import { useAppStore } from '@/services/engine';
 import { formatINR } from '@/utils/formatters';
+import { useMarketingLang } from '../context/LanguageContext';
 import { trackMarketingEvent } from '../utils/marketingAnalytics';
 
 interface FinalCTAProps {
   onOpenDemo: (planName?: string) => void;
 }
 
-const WHATSAPP_MESSAGE = encodeURIComponent(
-  'Hello SupplySarthi Team,\nI am interested in managing my daily supply, delivery challans and monthly billing.\n\nPlease help me understand which plan is suitable for my business.'
-);
-
 export function FinalCTA({ onOpenDemo }: FinalCTAProps) {
+  const { t } = useMarketingLang();
   const plans = useAppStore((s) => s.plans);
   const trialPlan = plans.find((p) => p.code === 'trial');
-  const starterPlan = plans.find((p) => p.code === 'starter' && p.is_active) ?? plans.find((p) => p.code !== 'trial' && p.is_active);
+  const starterPlan =
+    plans.find((p) => p.code === 'starter' && p.is_active) ??
+    plans.find((p) => p.code !== 'trial' && p.is_active);
   const trialDays = trialPlan?.trial_days ?? 14;
   const startingPrice = starterPlan?.monthly_price ?? 499;
 
   return (
     <section
       id="final-cta"
-      className="bg-[#065F46] py-16 sm:py-20 text-white"
+      className="relative overflow-hidden bg-[#052E25] py-20 sm:py-24 text-white"
     >
-      <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8 text-center">
-        <h2 className="mx-auto max-w-2xl font-display text-[clamp(1.9rem,3.4vw,2.75rem)] font-bold tracking-[-0.025em] leading-[1.12] text-white">
-          Ready to Simplify Your Daily Supply Business?
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 ss-dark-grid" />
+
+      <div className="relative mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8 text-center">
+        <p className="text-xs font-bold uppercase tracking-widest text-[#6EE7B7]">
+          SupplySarthi &middot; Daily Supply. Monthly Billing. Complete Control.
+        </p>
+        <h2 className="mx-auto mt-4 max-w-3xl font-display text-[clamp(2rem,3.6vw,3rem)] font-bold tracking-[-0.025em] leading-[1.1] text-white">
+          {t(
+            'Ready to Simplify Your Daily Supply Business?',
+            'क्या आप अपनी डेली सप्लाई को आसान बनाने के लिए तैयार हैं?'
+          )}
         </h2>
-        <p className="mx-auto mt-3 max-w-xl text-base text-emerald-100/90 leading-relaxed">
-          Try SupplySarthi with your own customers, products and daily orders. Explore how it fits
-          your business before choosing a paid plan.
+        <p className="mx-auto mt-4 max-w-xl text-base sm:text-lg text-emerald-100/85 leading-relaxed">
+          {t(
+            'Manage orders, deliveries, monthly billing and outstanding payments from one connected platform.',
+            'ऑर्डर, डिलीवरी, मासिक बिलिंग और बकाया पेमेंट एक ही जुड़े हुए प्लेटफॉर्म से संभालें।'
+          )}
         </p>
 
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-9 flex flex-wrap items-center justify-center gap-3.5">
           <Link
             to="/onboarding"
             id="final-cta-trial-btn"
-            onClick={() => trackMarketingEvent('hero_trial_click', { location: 'final_cta' })}
-            className="inline-flex items-center gap-2 rounded-lg bg-white px-6 py-3 text-[15px] font-semibold text-[#065F46] hover:bg-[#ECFDF5] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#065F46]"
+            onClick={() => {
+              trackMarketingEvent('hero_trial_click', { location: 'final_cta' });
+              trackMarketingEvent('trial_signup_click', { location: 'final_cta' });
+            }}
+            className="inline-flex min-h-[50px] items-center gap-2 rounded-[12px] bg-[#059669] px-7 py-3 text-[15px] font-semibold text-white shadow-lg hover:bg-[#10B981] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
-            Start Your {trialDays}-Day Free Trial
+            {t(`Start ${trialDays}-Day Free Trial`, `${trialDays}-दिन का फ्री ट्रायल शुरू करें`)}
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
           <button
@@ -51,27 +63,16 @@ export function FinalCTA({ onOpenDemo }: FinalCTAProps) {
               trackMarketingEvent('footer_demo_click');
               onOpenDemo();
             }}
-            className="inline-flex items-center gap-2 rounded-lg border border-emerald-300/60 bg-[#047857] px-5 py-3 text-[15px] font-semibold text-white hover:bg-emerald-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className="inline-flex min-h-[50px] items-center gap-2 rounded-[12px] border border-emerald-400/40 bg-white/5 px-6 py-3 text-[15px] font-semibold text-white hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
-            Book a Free Personal Demo
+            {t('Book a Personal Demo', 'पर्सनल डेमो बुक करें')}
           </button>
-          <a
-            href={`${BRAND.links.whatsapp}?text=${WHATSAPP_MESSAGE}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => trackMarketingEvent('whatsapp_click', { location: 'final_cta' })}
-            className="inline-flex items-center gap-2 rounded-lg border border-emerald-300/60 bg-transparent px-5 py-3 text-[15px] font-semibold text-white hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            <MessageCircle className="h-4 w-4" aria-hidden="true" />
-            Chat on WhatsApp
-          </a>
         </div>
 
-        <p className="mt-5 text-xs font-medium text-emerald-100/85">
-          {trialDays}-Day Free Trial &bull; Paid plans start at {formatINR(startingPrice)}/month (~₹{Math.round(startingPrice / 30)}/day equivalent)
+        <p className="mt-6 text-xs sm:text-sm font-medium text-emerald-200/80">
+          {trialDays}-Day Free Trial &bull; Starting at {formatINR(startingPrice)}/month &bull; No mandatory buyer app install
         </p>
       </div>
     </section>
   );
 }
-

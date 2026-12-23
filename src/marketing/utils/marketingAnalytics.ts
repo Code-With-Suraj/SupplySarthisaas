@@ -1,14 +1,24 @@
 export type MarketingEventName =
+  | 'landing_page_view'
   | 'hero_demo_click'
   | 'hero_trial_click'
   | 'trial_registration_start'
   | 'trial_registration_complete'
+  | 'trial_signup_click'
+  | 'trial_signup_complete'
   | 'demo_booking_click'
+  | 'demo_booking_start'
+  | 'demo_booking_success'
   | 'demo_booking_complete'
   | 'whatsapp_click'
   | 'pricing_plan_select'
+  | 'pricing_cycle_change'
+  | 'plan_recommendation_complete'
   | 'interactive_demo_start'
   | 'interactive_demo_complete'
+  | 'billing_demo_generate'
+  | 'sample_invoice_download'
+  | 'feature_explore_click'
   | 'monthly_invoice_demo'
   | 'customer_portal_demo'
   | 'industry_page_view'
@@ -29,7 +39,8 @@ export type MarketingEventName =
   | 'roi_calculator_interaction'
   | 'walkthrough_interaction'
   | 'resource_click'
-  | 'footer_demo_click';
+  | 'footer_demo_click'
+  | 'language_change';
 
 export type MarketingEventPayload = Record<string, string | number | boolean>;
 
@@ -73,7 +84,6 @@ export function trackMarketingEvent(event: MarketingEventName, payload?: Marketi
   if (typeof window === 'undefined') return;
   const safePayload = sanitizePayload(payload);
 
-  // Respect explicit opt-out or absent consent flag if configured
   if (window.__SUPPLYSARTHI_ANALYTICS_CONSENT__ === false) return;
 
   if (Array.isArray(window.dataLayer)) {
@@ -84,4 +94,3 @@ export function trackMarketingEvent(event: MarketingEventName, payload?: Marketi
     });
   }
 }
-
