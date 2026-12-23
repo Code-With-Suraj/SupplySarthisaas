@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, PlayCircle } from 'lucide-react';
 import { useAppStore } from '@/services/engine';
-import { formatINR } from '@/utils/formatters';
 import { useMarketingLang } from '../context/LanguageContext';
 import { trackMarketingEvent } from '../utils/marketingAnalytics';
 import { ProductPreview } from './ProductPreview';
@@ -19,6 +18,7 @@ export function HeroSection({ onOpenDemo }: HeroSectionProps) {
     plans.find((p) => p.code !== 'trial' && p.is_active);
   const trialDays = trialPlan?.trial_days ?? 14;
   const startingPrice = starterPlan?.monthly_price ?? 499;
+  const startingPriceLabel = `₹${startingPrice.toLocaleString('en-IN')}`;
 
   function scrollToSandbox() {
     trackMarketingEvent('hero_demo_click', { location: 'hero' });
@@ -114,8 +114,8 @@ export function HeroSection({ onOpenDemo }: HeroSectionProps) {
                 </button>{' '}
                 &middot;{' '}
                 {t(
-                  `Starting at ${formatINR(startingPrice)}/month`,
-                  `${formatINR(startingPrice)}/माह से शुरू`
+                  `Starting at ${startingPriceLabel}/month`,
+                  `${startingPriceLabel}/माह से शुरू`
                 )}
               </p>
 

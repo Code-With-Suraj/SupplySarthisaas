@@ -152,29 +152,29 @@ export function ProductPreview() {
       {/* Floating Notification Cards (desktop positions cleanly outside dashboard content; stacked neatly on mobile) */}
       <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5 lg:block">
         {/* Card 1: New Order Received */}
-        <div className="lg:absolute lg:-top-5 lg:-left-6 lg:w-[215px] rounded-2xl border border-[#E2E8F0] bg-white/95 backdrop-blur-md p-3 shadow-lg animate-notif-1">
-          <div className="flex items-start gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#059669]">
-              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+        <div className="lg:absolute lg:-top-6 lg:-left-7 lg:w-[205px] rounded-2xl border border-[#E2E8F0] bg-white/95 backdrop-blur-md p-2.5 shadow-lg animate-notif-1">
+          <div className="flex items-start gap-2">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#059669]">
+              <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-[#047857]">New Order Received</p>
-              <p className="truncate text-xs font-bold text-[#0F172A]">ABC Catering</p>
-              <p className="text-[11px] text-[#64748B]">Milk — 50 Ltr</p>
+              <p className="text-[9px] font-bold uppercase tracking-wide text-[#047857]">New Order Received</p>
+              <p className="truncate text-[11px] font-bold text-[#0F172A]">ABC Catering</p>
+              <p className="text-[10px] text-[#64748B]">Milk — 50 Ltr</p>
             </div>
           </div>
         </div>
 
         {/* Card 2: Delivery Completed */}
-        <div className="lg:absolute lg:top-1/2 lg:-right-6 lg:-translate-y-1/2 lg:w-[210px] rounded-2xl border border-[#E2E8F0] bg-white/95 backdrop-blur-md p-3 shadow-lg animate-notif-2">
-          <div className="flex items-start gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#059669]">
-              <PackageCheck className="h-4 w-4" aria-hidden="true" />
+        <div className="lg:absolute lg:bottom-12 lg:-right-7 lg:w-[200px] rounded-2xl border border-[#E2E8F0] bg-white/95 backdrop-blur-md p-2.5 shadow-lg animate-notif-2">
+          <div className="flex items-start gap-2">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#059669]">
+              <PackageCheck className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-[#047857]">Delivery Completed</p>
-              <p className="text-xs font-bold text-[#0F172A]">Challan #CH-1045</p>
-              <p className="inline-flex items-center gap-1 text-[11px] text-[#059669] font-medium">
+              <p className="text-[9px] font-bold uppercase tracking-wide text-[#047857]">Delivery Completed</p>
+              <p className="text-[11px] font-bold text-[#0F172A]">Challan #CH-1045</p>
+              <p className="inline-flex items-center gap-1 text-[10px] text-[#059669] font-medium">
                 <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                 Delivery Verified
               </p>

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Calculator, CheckCircle2, ChevronDown, Minus, SlidersHorizontal } from 'lucide-react';
 import { useAppStore } from '@/services/engine';
-import { formatINR } from '@/utils/formatters';
 import { getPlanFeatures } from '@/utils/planFeatures';
 import { useMarketingLang } from '../context/LanguageContext';
 import { trackMarketingEvent } from '../utils/marketingAnalytics';
@@ -110,17 +109,17 @@ export function PricingSection({ onOpenDemo }: PricingSectionProps) {
                 <div className="my-6">
                   <div className="flex items-baseline gap-1">
                     <span className="font-display text-4xl font-extrabold text-[#0F172A] tabular-nums">
-                      {formatINR(yearly ? plan.yearly_price : plan.monthly_price)}
+                      ₹{(yearly ? plan.yearly_price : plan.monthly_price).toLocaleString('en-IN')}
                     </span>
                     <span className="text-sm text-[#64748B]">/{yearly ? 'year' : 'month'}</span>
                   </div>
                   {yearly ? (
                     <p className="mt-1.5 text-xs font-semibold text-[#047857]">
-                      Effective {formatINR(effectiveMonthly)}/month &bull; Save {formatINR(annualSavings)}/year
+                      Effective ₹{effectiveMonthly.toLocaleString('en-IN')}/month &bull; Save ₹{annualSavings.toLocaleString('en-IN')}/year
                     </p>
                   ) : (
                     <p className="mt-1.5 text-xs text-[#64748B]">
-                      Annual: {formatINR(plan.yearly_price)}/yr (Save {formatINR(annualSavings)})
+                      Annual: ₹{plan.yearly_price.toLocaleString('en-IN')}/yr (Save ₹{annualSavings.toLocaleString('en-IN')})
                     </p>
                   )}
                 </div>
