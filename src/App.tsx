@@ -60,6 +60,7 @@ const DeliveriesPage = lazy(() => import('@/features/deliveries/DeliveriesPage')
 const ChallansPage = lazy(() => import('@/features/deliveries/ChallansPage').then((m) => ({ default: m.ChallansPage })));
 const InvoicesPage = lazy(() => import('@/features/invoices/InvoicesPage').then((m) => ({ default: m.InvoicesPage })));
 const PaymentsPage = lazy(() => import('@/features/payments/PaymentsPage').then((m) => ({ default: m.PaymentsPage })));
+const ChequeTrackingPage = lazy(() => import('@/features/payments/ChequeTrackingPage').then((m) => ({ default: m.ChequeTrackingPage })));
 const LedgerPage = lazy(() => import('@/features/ledger/LedgerPage').then((m) => ({ default: m.LedgerPage })));
 const OutstandingPage = lazy(() => import('@/features/outstanding/OutstandingPage').then((m) => ({ default: m.OutstandingPage })));
 const NotesPage = lazy(() => import('@/features/notes/NotesPage').then((m) => ({ default: m.NotesPage })));
@@ -308,6 +309,7 @@ export function App() {
             <Route path="pricing" element={<PricingPage />} />
             <Route path="invoices" element={<InvoicesPage />} />
             <Route path="payments" element={<PaymentsPage />} />
+            <Route path="cheques" element={<ChequeTrackingPage />} />
             <Route path="ledger" element={<LedgerPage />} />
             <Route path="outstanding" element={<OutstandingPage />} />
             <Route path="notes" element={<NotesPage />} />

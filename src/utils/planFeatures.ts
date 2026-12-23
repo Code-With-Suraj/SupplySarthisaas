@@ -11,6 +11,8 @@ export interface PlanFeatureAccess {
   siteWisePricing: boolean;
   /** Tally XML Accounting Export (/app/tally). Disabled on trial & starter by default. */
   tallyExport: boolean;
+  /** Accounting-standard Cheque & PDC Tracking Register (/app/cheques). Enabled on growth & business by default. */
+  chequeTracking: boolean;
   /** Advanced Analytics dashboard (/app/analytics). Enabled on growth & business by default. */
   advancedAnalytics: boolean;
   /** Tenant Audit Logs (/app/audit-logs). Enabled on growth & business by default. */
@@ -48,6 +50,11 @@ export const PLAN_FEATURE_META: Array<{
     description: 'Export Sales, Receipt & Note vouchers to TallyPrime',
   },
   {
+    key: 'cheque_tracking',
+    label: 'Cheque & PDC Tracking',
+    description: 'Accounting-standard cheque register, deposit/clearing dates, PDC alerts & bounce reversals',
+  },
+  {
     key: 'advanced_analytics',
     label: 'Advanced Analytics',
     description: 'Revenue trends, DSO, customer concentration & cohorts',
@@ -67,6 +74,7 @@ export function getDefaultPlanFeatureFlags(planCode?: PlanCode | null): PlanFeat
     inventory_control: isAdvanced,
     site_wise_pricing: isAdvanced,
     tally_export: isAdvanced,
+    cheque_tracking: isAdvanced,
     advanced_analytics: isAdvanced,
     audit_logs: isAdvanced,
   };
@@ -93,6 +101,7 @@ export function getPlanFeatures(
     inventory_control: overrides?.inventory_control ?? defaults.inventory_control,
     site_wise_pricing: overrides?.site_wise_pricing ?? defaults.site_wise_pricing,
     tally_export: overrides?.tally_export ?? defaults.tally_export,
+    cheque_tracking: overrides?.cheque_tracking ?? defaults.cheque_tracking,
     advanced_analytics: overrides?.advanced_analytics ?? defaults.advanced_analytics,
     audit_logs: overrides?.audit_logs ?? defaults.audit_logs,
   };
@@ -103,6 +112,7 @@ export function getPlanFeatures(
     inventoryControl: resolved.inventory_control,
     siteWisePricing: resolved.site_wise_pricing,
     tallyExport: resolved.tally_export,
+    chequeTracking: resolved.cheque_tracking,
     advancedAnalytics: resolved.advanced_analytics,
     auditLogs: resolved.audit_logs,
   };

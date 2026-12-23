@@ -387,6 +387,8 @@ export interface PaymentAllocation {
   is_reversed: boolean;
 }
 
+export type ChequeStatus = 'in_hand' | 'deposited' | 'cleared' | 'bounced' | 'cancelled';
+
 export interface Payment {
   id: string;
   tenant_id: string;
@@ -406,6 +408,20 @@ export interface Payment {
   reversal_reason?: string;
   allocations: PaymentAllocation[];
   created_at: string;
+  // Accounting-standard Cheque / PDC tracking fields (when payment_mode === 'cheque')
+  cheque_number?: string;
+  cheque_date?: string;
+  cheque_branch?: string;
+  cheque_ifsc?: string;
+  drawer_name?: string;
+  is_pdc?: boolean;
+  cheque_status?: ChequeStatus;
+  deposit_bank?: string;
+  deposit_date?: string;
+  clearance_date?: string;
+  bounce_date?: string;
+  bounce_reason?: string;
+  bounce_charges?: number;
 }
 
 export interface LedgerEntry {
@@ -491,6 +507,7 @@ export type PlanFeatureKey =
   | 'inventory_control'
   | 'site_wise_pricing'
   | 'tally_export'
+  | 'cheque_tracking'
   | 'advanced_analytics'
   | 'audit_logs';
 
@@ -500,6 +517,7 @@ export interface PlanFeatureFlags {
   inventory_control: boolean;
   site_wise_pricing: boolean;
   tally_export: boolean;
+  cheque_tracking: boolean;
   advanced_analytics: boolean;
   audit_logs: boolean;
 }

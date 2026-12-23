@@ -103,6 +103,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/app/invoices', label: 'Invoices', icon: Receipt, desc: 'Daily & monthly GST invoices' },
       { to: '/app/payments', label: 'Payments', icon: Wallet, desc: 'Collections & FIFO allocation' },
+      { to: '/app/cheques', label: 'Cheque Tracking', icon: FileCheck, desc: 'PDC register & bounce reversal' },
       { to: '/app/ledger', label: 'Customer Ledger', icon: FileText, desc: 'Running debit/credit history' },
       { to: '/app/outstanding', label: 'Outstanding', icon: CreditCard, desc: 'Receivables & ageing buckets' },
       { to: '/app/notes', label: 'Credit / Debit Notes', icon: FileSpreadsheet, desc: 'GST adjustments & returns' },
@@ -384,6 +385,11 @@ export function SupplierLayout() {
                         {!collapsed && item.to === '/app/inventory' && !planFeatures.inventoryControl && (
                           <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-[#D97706] border border-amber-200">
                             PRO
+                          </span>
+                        )}
+                        {!collapsed && item.to === '/app/cheques' && !planFeatures.chequeTracking && (
+                          <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-[#15803D] border border-emerald-200">
+                            GROWTH
                           </span>
                         )}
                       </NavLink>

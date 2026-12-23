@@ -405,6 +405,19 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
     reversal_reason: p.reversal_reason ?? undefined,
     allocations: allocsByPay.get(p.id) ?? [],
     created_at: String(p.created_at ?? '').slice(0, 10),
+    cheque_number: p.cheque_number ?? undefined,
+    cheque_date: p.cheque_date ?? undefined,
+    cheque_branch: p.cheque_branch ?? undefined,
+    cheque_ifsc: p.cheque_ifsc ?? undefined,
+    drawer_name: p.drawer_name ?? undefined,
+    is_pdc: Boolean(p.is_pdc),
+    cheque_status: p.cheque_status ?? undefined,
+    deposit_bank: p.deposit_bank ?? undefined,
+    deposit_date: p.deposit_date ?? undefined,
+    clearance_date: p.clearance_date ?? undefined,
+    bounce_date: p.bounce_date ?? undefined,
+    bounce_reason: p.bounce_reason ?? undefined,
+    bounce_charges: p.bounce_charges != null ? num(p.bounce_charges) : undefined,
   }));
 
   const issueItemsByIssue = new Map<string, Issue['items']>();
@@ -1146,6 +1159,39 @@ export async function sbReversePayment(tenantId: string, paymentId: string, reas
   await supabase.rpc('reverse_payment', { p_tenant_id: tenantId, p_payment_id: paymentId, p_reason: reason });
 }
 
+export async function sbUpdateChequeMetadata(
+  tenantId: string,
+  paymentId: string,
+  patch: {
+    cheque_number?: string;
+    cheque_date?: string;
+    cheque_branch?: string;
+    cheque_ifsc?: string;
+    drawer_name?: string;
+    is_pdc?: boolean;
+    cheque_status?: Payment['cheque_status'];
+    deposit_bank?: string;
+    deposit_date?: string;
+    clearance_date?: string;
+    bounce_date?: string;
+    bounce_reason?: string;
+    bounce_charges?: number;
+  }
+) {
+  if (!supabase) return { ok: false, error: 'Supabase not configured' };
+  const payload: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (v !== undefined) payload[k] = v;
+  }
+  if (Object.keys(payload).length === 0) return { ok: true };
+  const { error } = await supabase
+    .from('payments')
+    .update(payload)
+    .eq('tenant_id', tenantId)
+    .eq('id', paymentId);
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
 export async function sbCreateCreditNote(tenantId: string, customerId: string, amount: number, reason: string, remarks?: string) {
   if (!supabase) return;
   await supabase.rpc('create_credit_note', { p_tenant_id: tenantId, p_customer_id: customerId, p_amount: amount, p_reason: reason, p_remarks: remarks ?? null });
@@ -1412,6 +1458,7 @@ export async function sbAdminUpdatePlan(
         inventory_control: 'Inventory & Stock Control',
         site_wise_pricing: 'Site-wise Dynamic Pricing',
         tally_export: 'Tally XML Export',
+        cheque_tracking: 'Cheque & PDC Tracking',
         advanced_analytics: 'Advanced Analytics',
         audit_logs: 'Audit Logs',
       };

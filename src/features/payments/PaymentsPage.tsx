@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { FileDown, Plus, RotateCcw } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { FileCheck, FileDown, Plus, RotateCcw } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { MobileDataCard, MobileStatusBadge } from '@/components/mobile';
@@ -20,6 +21,10 @@ export function PaymentsPage() {
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<Payment['payment_mode']>('upi');
   const [refNo, setRefNo] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [chequeDate, setChequeDate] = useState(new Date().toISOString().slice(0, 10));
+  const [chequeBranch, setChequeBranch] = useState('');
+  const [chequeStatus, setChequeStatus] = useState<NonNullable<Payment['cheque_status']>>('in_hand');
   const [remarks, setRemarks] = useState('');
 
   const tPayments = useMemo(() => payments.filter((p) => p.tenant_id === tenantId), [payments, tenantId]);
@@ -36,7 +41,16 @@ export function PaymentsPage() {
       paymentMode: mode,
       paymentDate: new Date().toISOString().slice(0, 10),
       referenceNumber: refNo || undefined,
+      bankName: mode === 'cheque' ? bankName || undefined : undefined,
       remarks: remarks || undefined,
+      ...(mode === 'cheque'
+        ? {
+            chequeNumber: refNo || undefined,
+            chequeDate,
+            chequeBranch: chequeBranch || undefined,
+            chequeStatus,
+          }
+        : {}),
       idempotencyKey: `pay_${Date.now()}`,
     });
     if (!res.ok) {
@@ -46,6 +60,9 @@ export function PaymentsPage() {
     toast.success(`Payment ${res.payment?.receipt_number} recorded (FIFO allocated)`);
     setAmount('');
     setRefNo('');
+    setBankName('');
+    setChequeBranch('');
+    setChequeStatus('in_hand');
     setOpen(false);
   };
 
@@ -56,9 +73,16 @@ export function PaymentsPage() {
           <h1 className="text-xl font-bold text-[#0F172A]">Payment Management</h1>
           <p className="text-xs text-[#64748B]">Record receipts, auto-settle oldest invoices, and handle reversals</p>
         </div>
-        <Button size="sm" onClick={() => setOpen(true)}>
-          <Plus className="w-3.5 h-3.5" /> Record Payment
-        </Button>
+        <div className="flex items-center gap-2">
+          <Link to="/app/cheques">
+            <Button size="sm" variant="outline">
+              <FileCheck className="w-3.5 h-3.5" /> Cheque Tracking
+            </Button>
+          </Link>
+          <Button size="sm" onClick={() => setOpen(true)}>
+            <Plus className="w-3.5 h-3.5" /> Record Payment
+          </Button>
+        </div>
       </div>
 
       {/* Mobile Data Cards */}
@@ -182,7 +206,44 @@ export function PaymentsPage() {
               </Select>
             </div>
           </div>
-          <div><Label>Reference / UTR Number</Label><Input value={refNo} onChange={(e) => setRefNo(e.target.value)} placeholder="UTR123456789" /></div>
+          <div>
+            <Label>{mode === 'cheque' ? 'Cheque Number *' : 'Reference / UTR Number'}</Label>
+            <Input
+              value={refNo}
+              onChange={(e) => setRefNo(e.target.value)}
+              placeholder={mode === 'cheque' ? 'e.g. 004512' : 'UTR123456789'}
+              required={mode === 'cheque'}
+            />
+          </div>
+          {mode === 'cheque' && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3 space-y-2.5">
+              <p className="text-[11px] font-semibold text-[#15803D]">Cheque &amp; PDC Details (Tracked in Cheque Register)</p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <Label>Cheque Date</Label>
+                  <Input type="date" value={chequeDate} onChange={(e) => setChequeDate(e.target.value)} />
+                </div>
+                <div>
+                  <Label>Status</Label>
+                  <Select value={chequeStatus} onChange={(e) => setChequeStatus(e.target.value as NonNullable<Payment['cheque_status']>)}>
+                    <option value="in_hand">In Hand</option>
+                    <option value="deposited">Deposited</option>
+                    <option value="cleared">Cleared</option>
+                  </Select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <Label>Bank Name</Label>
+                  <Input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="HDFC Bank" />
+                </div>
+                <div>
+                  <Label>Branch</Label>
+                  <Input value={chequeBranch} onChange={(e) => setChequeBranch(e.target.value)} placeholder="Noida Sec 18" />
+                </div>
+              </div>
+            </div>
+          )}
           <div><Label>Remarks</Label><Input value={remarks} onChange={(e) => setRemarks(e.target.value)} /></div>
           <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>

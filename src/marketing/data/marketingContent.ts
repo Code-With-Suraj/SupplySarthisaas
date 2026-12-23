@@ -124,6 +124,7 @@ export const INDUSTRY_SOLUTIONS: IndustrySolution[] = [
       'Organised product catalogue with HSN codes and GST rates',
       'Customer ordering portal for quick repeat bulk ordering',
       'Purchase order and stock movement tracking on Growth & Business plans',
+      'Cheque & PDC tracking register with automatic bounce reversals (Growth & Business plans)',
       'Tally XML export for Sales, Receipt, Credit Note, and Debit Note vouchers',
     ],
     exampleLabel: 'Example Workflow',

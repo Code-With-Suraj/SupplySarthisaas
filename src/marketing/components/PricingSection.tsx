@@ -161,6 +161,14 @@ export function PricingSection({ onOpenDemo }: PricingSectionProps) {
                     )}
                     Procurement &amp; Inventory control
                   </li>
+                  <li className={`flex items-center gap-2 ${features.chequeTracking ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
+                    {features.chequeTracking ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
+                    ) : (
+                      <Minus className="h-4 w-4 shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                    )}
+                    Cheque &amp; PDC tracking register
+                  </li>
                   <li className={`flex items-center gap-2 ${features.tallyExport ? 'text-[#0F172A]' : 'text-[#94A3B8]'}`}>
                     {features.tallyExport ? (
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
@@ -257,6 +265,7 @@ export function PricingSection({ onOpenDemo }: PricingSectionProps) {
                   { label: 'Site-Wise Dynamic Pricing', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).siteWisePricing ? 'Included' : '—') },
                   { label: 'Procurement & Stock', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).procurementStock ? 'Included' : '—') },
                   { label: 'Inventory & Stock Control', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).inventoryControl ? 'Included' : '—') },
+                  { label: 'Cheque & PDC Tracking', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).chequeTracking ? 'Included' : '—') },
                   { label: 'Tally XML Export', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).tallyExport ? 'Included' : '—') },
                   { label: 'Advanced Analytics', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).advancedAnalytics ? 'Included' : '—') },
                   { label: 'Audit Logs', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).auditLogs ? 'Included' : '—') },

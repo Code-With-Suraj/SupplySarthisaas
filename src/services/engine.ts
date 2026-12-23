@@ -80,6 +80,7 @@ import {
   sbRecordPayment,
   sbRejectComplaint,
   sbReversePayment,
+  sbUpdateChequeMetadata,
   sbSetSupplierOrderPermission,
   sbSubmitComplaint,
   sbDeleteProduct,
@@ -367,7 +368,24 @@ interface AppState {
     remarks?: string;
     allocations?: { invoice_id: string; amount: number }[];
     idempotencyKey?: string;
+    chequeNumber?: string;
+    chequeDate?: string;
+    chequeBranch?: string;
+    chequeIfsc?: string;
+    drawerName?: string;
+    chequeStatus?: Payment['cheque_status'];
+    depositBank?: string;
+    depositDate?: string;
   }) => { ok: boolean; payment?: Payment; error?: string };
+  updateChequeStatus: (params: {
+    tenantId: string;
+    paymentId: string;
+    status: NonNullable<Payment['cheque_status']>;
+    actionDate?: string;
+    depositBank?: string;
+    bounceReason?: string;
+    bounceCharges?: number;
+  }) => { ok: boolean; error?: string };
   reversePayment: (tenantId: string, paymentId: string, reason: string) => { ok: boolean; error?: string };
 
   // Notes & Complaints
@@ -2878,6 +2896,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
 
     const payId = `pay-${crypto.randomUUID().slice(0, 8)}`;
+    const isCheque = params.paymentMode === 'cheque';
+    const effectiveChequeDate = params.chequeDate || params.paymentDate;
+    const isPdc = isCheque ? effectiveChequeDate > new Date().toISOString().slice(0, 10) : false;
     const newPayment: Payment = {
       id: payId,
       tenant_id: params.tenantId,
@@ -2888,12 +2909,26 @@ export const useAppStore = create<AppState>((set, get) => ({
       amount: params.amount,
       allocated_amount: round2(params.amount - remaining),
       unallocated_amount: remaining,
-      reference_number: params.referenceNumber,
+      reference_number: params.referenceNumber || (isCheque ? params.chequeNumber : undefined),
       bank_name: params.bankName,
       remarks: params.remarks,
       status: 'posted',
       allocations,
       created_at: new Date().toISOString().slice(0, 10),
+      ...(isCheque
+        ? {
+            cheque_number: params.chequeNumber || params.referenceNumber || '',
+            cheque_date: effectiveChequeDate,
+            cheque_branch: params.chequeBranch,
+            cheque_ifsc: params.chequeIfsc,
+            drawer_name: params.drawerName,
+            is_pdc: isPdc,
+            cheque_status: params.chequeStatus ?? 'in_hand',
+            deposit_bank: params.depositBank,
+            deposit_date: params.depositDate,
+            clearance_date: params.chequeStatus === 'cleared' ? params.paymentDate : undefined,
+          }
+        : {}),
     };
 
     set({
@@ -2919,10 +2954,126 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
 
     if (state.dataSource === 'supabase') {
-      void sbRecordPayment(params).then(() => get().syncFromSupabase(params.tenantId));
+      void sbRecordPayment(params).then(async (res) => {
+        if (isCheque && res.id) {
+          await sbUpdateChequeMetadata(params.tenantId, res.id, {
+            cheque_number: params.chequeNumber || params.referenceNumber || '',
+            cheque_date: effectiveChequeDate,
+            cheque_branch: params.chequeBranch,
+            cheque_ifsc: params.chequeIfsc,
+            drawer_name: params.drawerName,
+            is_pdc: isPdc,
+            cheque_status: params.chequeStatus ?? 'in_hand',
+            deposit_bank: params.depositBank,
+            deposit_date: params.depositDate,
+            clearance_date: params.chequeStatus === 'cleared' ? params.paymentDate : undefined,
+          });
+        }
+        await get().syncFromSupabase(params.tenantId);
+      });
     }
 
     return { ok: true, payment: newPayment };
+  },
+
+  updateChequeStatus: (params) => {
+    const state = get();
+    const pay = state.payments.find(
+      (p) => p.tenant_id === params.tenantId && p.id === params.paymentId && p.payment_mode === 'cheque'
+    );
+    if (!pay) return { ok: false, error: 'Cheque record not found.' };
+
+    const actionDate = params.actionDate || new Date().toISOString().slice(0, 10);
+
+    if (params.status === 'bounced' && pay.status === 'posted') {
+      const reason = params.bounceReason?.trim() || 'Cheque dishonoured / bounced by bank';
+      const rev = get().reversePayment(params.tenantId, params.paymentId, `Cheque Bounce (${pay.cheque_number || pay.reference_number || ''}): ${reason}`);
+      if (!rev.ok) return rev;
+
+      const charges = round2(params.bounceCharges ?? 0);
+      set((curr) => ({
+        payments: curr.payments.map((p) =>
+          p.id === params.paymentId
+            ? {
+                ...p,
+                cheque_status: 'bounced',
+                bounce_date: actionDate,
+                bounce_reason: reason,
+                bounce_charges: charges > 0 ? charges : undefined,
+              }
+            : p
+        ),
+        ...(charges > 0
+          ? {
+              ledgerEntries: [
+                ...curr.ledgerEntries,
+                {
+                  id: `led-${crypto.randomUUID().slice(0, 8)}`,
+                  tenant_id: params.tenantId,
+                  customer_id: pay.customer_id,
+                  entry_date: actionDate,
+                  doc_type: 'debit_note',
+                  doc_id: pay.id,
+                  doc_number: `${pay.receipt_number}-CHG`,
+                  particulars: `Cheque Bounce Charges (${pay.cheque_number || pay.reference_number || 'CHQ'})`,
+                  debit: charges,
+                  credit: 0,
+                  created_at: new Date().toISOString(),
+                },
+              ],
+            }
+          : {}),
+      }));
+      if (state.dataSource === 'supabase') {
+        void sbUpdateChequeMetadata(params.tenantId, params.paymentId, {
+          cheque_status: 'bounced',
+          bounce_date: actionDate,
+          bounce_reason: reason,
+          bounce_charges: charges > 0 ? charges : undefined,
+        }).then(() => get().syncFromSupabase(params.tenantId));
+      }
+      return { ok: true };
+    }
+
+    if (params.status === 'cancelled' && pay.status === 'posted') {
+      const rev = get().reversePayment(params.tenantId, params.paymentId, 'Cheque cancelled / returned before clearing');
+      if (!rev.ok) return rev;
+    }
+
+    set((curr) => ({
+      payments: curr.payments.map((p) =>
+        p.id === params.paymentId
+          ? {
+              ...p,
+              cheque_status: params.status,
+              ...(params.status === 'deposited'
+                ? {
+                    deposit_date: actionDate,
+                    deposit_bank: params.depositBank || p.deposit_bank,
+                  }
+                : {}),
+              ...(params.status === 'cleared'
+                ? {
+                    clearance_date: actionDate,
+                    deposit_date: p.deposit_date || actionDate,
+                  }
+                : {}),
+            }
+          : p
+      ),
+    }));
+    if (state.dataSource === 'supabase') {
+      void sbUpdateChequeMetadata(params.tenantId, params.paymentId, {
+        cheque_status: params.status,
+        ...(params.status === 'deposited'
+          ? { deposit_date: actionDate, deposit_bank: params.depositBank || pay.deposit_bank }
+          : {}),
+        ...(params.status === 'cleared'
+          ? { clearance_date: actionDate, deposit_date: pay.deposit_date || actionDate }
+          : {}),
+      }).then(() => get().syncFromSupabase(params.tenantId));
+    }
+    return { ok: true };
   },
 
   reversePayment: (tenantId, paymentId, reason) => {
