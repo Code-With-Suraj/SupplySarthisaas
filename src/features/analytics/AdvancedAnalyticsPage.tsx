@@ -17,6 +17,7 @@ import {
 import { Download, TrendingUp, Users, Wallet, Clock, AlertTriangle } from 'lucide-react';
 import { Button, Card, CardHeader, StatCard } from '@/components/ui/primitives';
 import { PlanUpgradeGate } from '@/components/ui/PlanUpgradeGate';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { computeAgeingBuckets } from '@/services/businessRules';
 import { exportToExcel } from '@/services/documents';
@@ -308,7 +309,36 @@ export function AdvancedAnalyticsPage() {
             title="Top Customers Concentration"
             subtitle="Revenue share & open balance"
           />
-          <div className="overflow-x-auto">
+          {/* Mobile Cards */}
+          <div className="md:hidden p-3 space-y-2.5">
+            {customerRevenue.length === 0 ? (
+              <div className="py-6 text-center text-xs text-[#64748B]">
+                <AlertTriangle className="w-4 h-4 mx-auto mb-1 text-[#94A3B8]" />
+                No invoice data in selected period.
+              </div>
+            ) : (
+              customerRevenue.map((c) => (
+                <MobileDataCard
+                  key={c.name}
+                  title={c.name}
+                  amount={formatINR(c.revenue)}
+                  amountLabel="Revenue"
+                  fields={[
+                    {
+                      label: 'Share',
+                      value: totalRevenue > 0 ? `${((c.revenue / totalRevenue) * 100).toFixed(1)}%` : '0%',
+                    },
+                    {
+                      label: 'Outstanding',
+                      value: <span className="text-[#D97706] font-semibold">{formatINR(c.outstanding)}</span>,
+                    },
+                  ]}
+                />
+              ))
+            )}
+          </div>
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
                 <tr>

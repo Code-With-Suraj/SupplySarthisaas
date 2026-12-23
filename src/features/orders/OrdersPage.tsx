@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import {
   calculateCreditSummary,
@@ -367,23 +368,193 @@ export function OrdersPage() {
         </div>
       </div>
 
-      <Card className="p-4 flex flex-wrap gap-3">
-        <div className="relative w-full sm:w-64">
-          <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search order # or customer..." className="pl-9" />
+      <Card className="p-3 sm:p-4 space-y-3">
+        <div className="flex flex-wrap gap-2.5 sm:gap-3">
+          <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
+            <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search order # or customer..." className="pl-9 rounded-xl sm:rounded-lg" />
+          </div>
+          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="hidden sm:block w-48">
+            <option value="all">All Statuses</option>
+            <option value="pending">Pending</option>
+            <option value="accepted">Accepted</option>
+            <option value="partially_delivered">Partially Delivered</option>
+            <option value="delivered">Delivered</option>
+            <option value="rejected">Rejected</option>
+            <option value="cancelled">Cancelled</option>
+          </Select>
         </div>
-        <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-48">
-          <option value="all">All Statuses</option>
-          <option value="pending">Pending</option>
-          <option value="accepted">Accepted</option>
-          <option value="partially_delivered">Partially Delivered</option>
-          <option value="delivered">Delivered</option>
-          <option value="rejected">Rejected</option>
-          <option value="cancelled">Cancelled</option>
-        </Select>
+        {/* Mobile Status Filter Chips */}
+        <div className="flex sm:hidden gap-2 overflow-x-auto no-scrollbar pb-0.5 -mx-0.5 px-0.5">
+          {[
+            { value: 'all', label: 'All' },
+            { value: 'pending', label: 'Pending' },
+            { value: 'accepted', label: 'Accepted' },
+            { value: 'partially_delivered', label: 'Partial' },
+            { value: 'delivered', label: 'Delivered' },
+            { value: 'rejected', label: 'Rejected' },
+            { value: 'cancelled', label: 'Cancelled' },
+          ].map((chip) => {
+            const active = statusFilter === chip.value;
+            return (
+              <button
+                key={chip.value}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(chip.value);
+                  setPage(1);
+                }}
+                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors touch-press ${
+                  active
+                    ? 'bg-[#15803D] text-white shadow-sm'
+                    : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+        </div>
       </Card>
 
-      <Card className="overflow-hidden">
+      {/* Mobile Modern Card View */}
+      <div className="md:hidden space-y-3">
+        {pagedOrders.length === 0 ? (
+          <Card className="p-8 text-center text-xs text-[#64748B]">
+            No orders match your filters.
+          </Card>
+        ) : (
+          pagedOrders.map((o) => {
+            const cust = customers.find((c) => c.id === o.customer_id);
+            const site = sites.find((s) => s.id === o.site_id);
+            const isSelected = selectedIds.includes(o.id);
+            return (
+              <MobileDataCard
+                key={o.id}
+                onClick={() => openReviewModal(o)}
+                className={isSelected ? 'ring-2 ring-[#15803D]/40 border-[#15803D]' : ''}
+                title={
+                  <span className="inline-flex items-center gap-2">
+                    {o.status === 'pending' && (
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) =>
+                          setSelectedIds((prev) =>
+                            e.target.checked ? [...prev, o.id] : prev.filter((x) => x !== o.id)
+                          )
+                        }
+                        className="w-4 h-4 rounded accent-[#15803D]"
+                      />
+                    )}
+                    <span className="font-mono font-bold text-[#15803D]">{o.order_number}</span>
+                  </span>
+                }
+                subtitle={
+                  <span className="flex flex-col gap-0.5 mt-1">
+                    <span className="text-[13px] font-semibold text-[#0F172A]">
+                      {cust?.business_name ?? 'Customer'}
+                    </span>
+                    {site?.site_name && (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-[#64748B]">
+                        <MapPin className="w-3 h-3 text-[#15803D] shrink-0" />
+                        <span className="truncate">{site.site_name}</span>
+                      </span>
+                    )}
+                  </span>
+                }
+                badge={<Badge variant={statusTone(o.status)}>{o.status.replace('_', ' ')}</Badge>}
+                amount={formatINR(o.total_amount)}
+                amountLabel="Total"
+                fields={[
+                  { label: 'Delivery Date', value: formatDateIN(o.delivery_date) },
+                  {
+                    label: 'Items',
+                    value: `${o.items.length} item${o.items.length === 1 ? '' : 's'}`,
+                  },
+                ]}
+                actions={
+                  <div className="flex flex-wrap items-center gap-2 w-full">
+                    <button
+                      type="button"
+                      onClick={() => openReviewModal(o)}
+                      className="flex-1 min-w-[76px] inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl bg-slate-100 text-[#0F172A] text-xs font-semibold hover:bg-slate-200 touch-press"
+                    >
+                      <Eye className="w-3.5 h-3.5" /> {o.status === 'pending' ? 'Review' : 'View'}
+                    </button>
+                    {o.status === 'pending' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateOrderStatus(tenantId, o.id, 'accepted');
+                            toast.success(`Accepted ${o.order_number}`);
+                          }}
+                          className="flex-1 min-w-[76px] inline-flex items-center justify-center gap-1 h-9 px-3 rounded-xl bg-[#15803D] text-white text-xs font-semibold hover:bg-[#14532D] touch-press"
+                        >
+                          <Check className="w-3.5 h-3.5" /> Accept
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateOrderStatus(tenantId, o.id, 'rejected', 'Rejected by supplier');
+                            toast.info(`Rejected ${o.order_number} & released reserved credit`);
+                          }}
+                          className="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-xl bg-red-50 text-[#DC2626] border border-red-200 text-xs font-semibold hover:bg-red-100 touch-press"
+                        >
+                          <X className="w-3.5 h-3.5" /> Reject
+                        </button>
+                      </>
+                    )}
+                    {o.status === 'accepted' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateOrderStatus(tenantId, o.id, 'cancelled', 'Cancelled');
+                          toast.info(`Cancelled ${o.order_number}`);
+                        }}
+                        className="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-xl border border-[#E2E8F0] text-[#475569] text-xs font-semibold hover:bg-[#F8FAFC] touch-press"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Delete order ${o.order_number}`}
+                      onClick={async () => {
+                        if (!window.confirm(`Delete order ${o.order_number}?`)) return;
+                        const res = await deleteOrder(tenantId, o.id);
+                        if (res.ok) {
+                          toast.success(`Deleted order ${o.order_number}`);
+                        } else {
+                          toast.error(res.error ?? 'Could not delete order.');
+                        }
+                      }}
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-red-100 bg-red-50/70 text-[#DC2626] hover:bg-red-100 touch-press shrink-0"
+                      title="Delete order"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                }
+              />
+            );
+          })
+        )}
+        <Card className="overflow-hidden">
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={filtered.length}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
+        </Card>
+      </div>
+
+      {/* Desktop Table View */}
+      <Card className="hidden md:block overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">

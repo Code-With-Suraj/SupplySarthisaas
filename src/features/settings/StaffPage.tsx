@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Copy, MessageCircle, ShieldCheck, UserPlus } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { TenantRole } from '@/types/database';
 import { toast } from 'sonner';
@@ -67,7 +68,46 @@ export function StaffPage() {
         </Button>
       </div>
 
-      <Card className="overflow-hidden">
+      {/* Mobile Staff Cards */}
+      <div className="md:hidden space-y-3">
+        {members.length === 0 ? (
+          <Card className="p-8 text-center text-xs text-[#64748B]">
+            No staff members found yet. Click <strong>Invite Staff</strong> to add your team.
+          </Card>
+        ) : (
+          members.map((m) => (
+            <MobileDataCard
+              key={m.id}
+              title={m.full_name}
+              subtitle={m.email}
+              badge={<Badge variant="success">Active</Badge>}
+              fields={[
+                { label: 'Designation', value: m.designation || '—' },
+                {
+                  label: 'Role',
+                  value: (
+                    <Select
+                      value={m.role_code}
+                      disabled={m.role_code === 'owner'}
+                      onChange={(e) => {
+                        const res = updateStaffRole(tenantId, m.id, e.target.value as TenantRole);
+                        if (res.ok) toast.success(`Updated role for ${m.full_name}`);
+                        else toast.error(res.error);
+                      }}
+                      className="w-full h-8 text-xs"
+                    >
+                      {ROLES.map((r) => <option key={r} value={r}>{r.replace('_', ' ')}</option>)}
+                    </Select>
+                  ),
+                },
+              ]}
+            />
+          ))
+        )}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">

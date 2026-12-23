@@ -15,6 +15,7 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { formatDateIN, formatINR, formatQty, round2, sanitizeSpreadsheetCell } from '@/utils/formatters';
 import { getPlanFeatures } from '@/utils/planFeatures';
@@ -386,9 +387,50 @@ export function InventoryPage() {
 
       {/* Tab 1: Stock Overview */}
       {tab === 'stock' && (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+        <>
+          <div className="md:hidden space-y-3">
+            {filteredRows.map((row) => (
+              <MobileDataCard
+                key={row.product.id}
+                title={row.product.name}
+                subtitle={`${row.product.sku} • ${row.inv.warehouse_location}`}
+                badge={<Badge variant={stockBadgeVariant(row.status)}>{row.status.replace('_', ' ')}</Badge>}
+                amount={`${formatQty(row.inv.stock_qty)} ${row.product.unit_code}`}
+                amountLabel="On Hand"
+                fields={[
+                  { label: 'Reorder Level', value: formatQty(row.inv.reorder_level) },
+                  { label: 'Avg Cost', value: formatINR(row.inv.avg_cost) },
+                  { label: 'Valuation', value: formatINR(row.valuation) },
+                  {
+                    label: 'Margin',
+                    value: <span className={row.marginPct >= 15 ? 'text-[#15803D] font-semibold' : 'text-[#D97706] font-semibold'}>{row.marginPct}%</span>,
+                  },
+                ]}
+                actions={
+                  <div className="flex flex-wrap items-center gap-2 w-full">
+                    {(row.status === 'low_stock' || row.status === 'out_of_stock') && (
+                      <Button
+                        size="sm"
+                        className="flex-1 h-9"
+                        onClick={() => navigate(`/app/purchases?product=${row.product.id}`)}
+                      >
+                        <ShoppingCart className="w-3.5 h-3.5" /> Reorder
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" className="flex-1 h-9" onClick={() => openAdjust(row.product.id)}>
+                      Adjust
+                    </Button>
+                    <Button size="sm" variant="outline" className="h-9" onClick={() => openConfig(row)}>
+                      <Settings2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                }
+              />
+            ))}
+          </div>
+          <Card className="hidden md:block overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
               <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Product / SKU</th>
@@ -449,6 +491,7 @@ export function InventoryPage() {
             </table>
           </div>
         </Card>
+        </>
       )}
 
       {/* Tab 2: Stock Movement Ledger */}

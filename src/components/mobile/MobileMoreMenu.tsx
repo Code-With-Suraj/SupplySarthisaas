@@ -1,8 +1,9 @@
 import type { LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { ChevronRight, Download, LogOut, Share } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, LogOut, Share } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
+import { cn } from '@/utils/cn';
 import { MobileBottomSheet } from './MobileBottomSheet';
 import { MobileSearchBar } from './MobileSearchBar';
 
@@ -39,7 +40,12 @@ export function MobileMoreMenu({
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [showIosSteps, setShowIosSteps] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const { canPrompt, isIOS, isInstalled, promptInstall } = usePwaInstall();
+
+  const toggleGroup = (label: string) => {
+    setCollapsedGroups((prev) => ({ ...prev, [label]: !prev[label] }));
+  };
 
   const filteredGroups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -85,44 +91,67 @@ export function MobileMoreMenu({
         {filteredGroups.length === 0 ? (
           <p className="text-center text-xs text-[#64748B] py-6">No matching modules found.</p>
         ) : (
-          filteredGroups.map((group) => (
-            <section key={group.label} className="space-y-1.5">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] px-1">
-                {group.label}
-              </h3>
-              <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl divide-y divide-[#E2E8F0] overflow-hidden">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.to}
-                      type="button"
-                      onClick={() => handleNavigate(item.to)}
-                      className="w-full flex items-center gap-3 px-3.5 py-3 text-left bg-white hover:bg-emerald-50/50 transition-colors touch-press"
-                    >
-                      <span className="w-9 h-9 rounded-xl bg-emerald-50 text-[#15803D] flex items-center justify-center shrink-0">
-                        <Icon className="w-4 h-4" />
+          filteredGroups.map((group) => {
+            const isExpanded = Boolean(query.trim()) || !collapsedGroups[group.label];
+            return (
+              <section key={group.label} className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.label)}
+                  aria-expanded={isExpanded}
+                  className="w-full flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#64748B] hover:text-[#0F172A] px-1 py-0.5 rounded-md transition-colors"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <span>{group.label}</span>
+                    {!isExpanded && (
+                      <span className="text-[10px] font-bold px-1.5 py-0 rounded-full bg-[#F1F5F9] text-[#64748B]">
+                        {group.items.length}
                       </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-[#0F172A] truncate">{item.label}</span>
-                          {item.badge && (
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-[#D97706] border border-amber-200">
-                              {item.badge}
-                            </span>
-                          )}
-                        </div>
-                        {item.description && (
-                          <p className="text-[11px] text-[#64748B] truncate">{item.description}</p>
-                        )}
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          ))
+                    )}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      'w-3.5 h-3.5 text-[#94A3B8] transition-transform duration-200',
+                      isExpanded ? 'rotate-0' : '-rotate-90'
+                    )}
+                  />
+                </button>
+                {isExpanded && (
+                  <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl divide-y divide-[#E2E8F0] overflow-hidden">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.to}
+                          type="button"
+                          onClick={() => handleNavigate(item.to)}
+                          className="w-full flex items-center gap-3 px-3.5 py-3 text-left bg-white hover:bg-emerald-50/50 transition-colors touch-press"
+                        >
+                          <span className="w-9 h-9 rounded-xl bg-emerald-50 text-[#15803D] flex items-center justify-center shrink-0">
+                            <Icon className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-medium text-[#0F172A] truncate">{item.label}</span>
+                              {item.badge && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-[#D97706] border border-amber-200">
+                                  {item.badge}
+                                </span>
+                              )}
+                            </div>
+                            {item.description && (
+                              <p className="text-[11px] text-[#64748B] truncate">{item.description}</p>
+                            )}
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-[#94A3B8] shrink-0" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })
         )}
 
         {!isInstalled && (canPrompt || isIOS) && (

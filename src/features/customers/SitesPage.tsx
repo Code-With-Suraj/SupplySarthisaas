@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Edit3, MapPin, Plus, Search } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { INDIAN_STATES, getStateCodeByName } from '@/utils/indiaStates';
 import { CustomerSite } from '@/types/database';
@@ -203,7 +204,45 @@ export function SitesPage() {
         </div>
       </Card>
 
-      <Card className="overflow-hidden">
+      {/* Mobile Modern Site Cards */}
+      <div className="md:hidden space-y-3">
+        {tSites.length === 0 ? (
+          <Card className="p-8 text-center text-xs text-[#64748B]">No delivery sites match your filter.</Card>
+        ) : (
+          tSites.map((s) => {
+            const cust = customers.find((c) => c.id === s.customer_id);
+            return (
+              <MobileDataCard
+                key={s.id}
+                title={
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4 text-[#15803D] shrink-0" />
+                    <span>{s.site_name}</span>
+                  </span>
+                }
+                subtitle={`${cust?.business_name ?? '—'} • ${s.site_code}`}
+                badge={<Badge variant={s.status === 'active' ? 'success' : 'neutral'}>{s.status}</Badge>}
+                fields={[
+                  { label: 'Address', value: `${s.address}, ${s.city} - ${s.pin_code}`, fullWidth: true },
+                  { label: 'Contact', value: `${s.contact_person || '—'}${s.mobile ? ` (${s.mobile})` : ''}` },
+                  {
+                    label: 'Discount',
+                    value: s.site_discount_pct != null ? `${s.site_discount_pct}%` : 'Default',
+                  },
+                ]}
+                actions={
+                  <Button size="sm" variant="outline" className="w-full h-9" onClick={() => openEdit(s)}>
+                    <Edit3 className="w-3.5 h-3.5" /> Edit Site
+                  </Button>
+                }
+              />
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">

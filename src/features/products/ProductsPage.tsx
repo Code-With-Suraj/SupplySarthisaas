@@ -4,6 +4,7 @@ import ExcelJS from 'exceljs';
 import { Download, Grid, List, Package, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { sbUploadProductImage } from '@/services/supabaseSync';
 import { Product, UnitCode } from '@/types/database';
@@ -416,9 +417,76 @@ export function ProductsPage() {
       </Card>
 
       {view === 'table' ? (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+        <>
+          {/* Mobile Modern Product Cards */}
+          <div className="md:hidden space-y-3">
+            {pagedProducts.map((p) => (
+              <MobileDataCard
+                key={p.id}
+                title={
+                  <div className="flex items-center gap-2.5">
+                    {p.image_url ? (
+                      <img src={p.image_url} alt={p.name} className="w-9 h-9 rounded-lg object-cover border border-[#E2E8F0] shrink-0" />
+                    ) : (
+                      <div className="w-9 h-9 rounded-lg bg-emerald-50 text-[#15803D] flex items-center justify-center shrink-0">
+                        <Package className="w-4 h-4" />
+                      </div>
+                    )}
+                    <span className="truncate">{p.name}</span>
+                  </div>
+                }
+                subtitle={`${p.product_code} • ${p.category_name ?? 'Uncategorized'}`}
+                badge={
+                  <Badge variant={p.is_archived ? 'neutral' : p.is_available ? 'success' : 'warning'}>
+                    {p.is_archived ? 'Archived' : p.is_available ? 'Available' : 'Out'}
+                  </Badge>
+                }
+                amount={formatINR(p.default_selling_price)}
+                amountLabel={`per ${p.unit_code}`}
+                fields={[
+                  { label: 'HSN / SAC', value: p.hsn_sac_code || '—' },
+                  { label: 'GST Rate', value: `${p.gst_rate_pct}%` },
+                ]}
+                actions={
+                  <div className="flex items-center gap-2 w-full">
+                    <Button size="sm" variant="outline" className="flex-1 h-9" onClick={() => openEdit(p)}>
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-9 text-[#64748B]"
+                      onClick={() => toggleProductArchive(tenantId, p.id, !p.is_archived)}
+                    >
+                      {p.is_archived ? 'Restore' : 'Archive'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-9 text-[#DC2626] border-red-200 hover:bg-red-50"
+                      onClick={() => setDeletingProduct(p)}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                }
+              />
+            ))}
+            <Card className="overflow-hidden">
+              <Pagination
+                page={page}
+                pageSize={pageSize}
+                totalItems={filtered.length}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+              />
+            </Card>
+          </div>
+
+          {/* Desktop Table */}
+          <Card className="hidden md:block overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
               <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Code</th>
@@ -489,6 +557,7 @@ export function ProductsPage() {
             onPageSizeChange={setPageSize}
           />
         </Card>
+        </>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {pagedProducts.map((p) => (

@@ -7,6 +7,9 @@ import {
   Bell,
   Boxes,
   Building2,
+  ChevronDown,
+  ChevronsDownUp,
+  ChevronsUpDown,
   ClipboardList,
   Clock,
   CreditCard,
@@ -132,6 +135,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
 ];
 
+const NAV_GROUPS_STORAGE_KEY = 'ss_supplier_nav_groups_v1';
+
 export function SupplierLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -139,6 +144,76 @@ export function SupplierLayout() {
   const [globalQuery, setGlobalQuery] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
+
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem(NAV_GROUPS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed as Record<string, boolean>;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return {};
+  });
+
+  const activeGroupLabel = useMemo(() => {
+    const pathname = location.pathname;
+    if (pathname === '/app' || pathname === '/app/') return 'OVERVIEW';
+    for (const group of NAV_GROUPS) {
+      for (const item of group.items) {
+        if (item.end) {
+          if (pathname === item.to) return group.label;
+        } else if (pathname.startsWith(item.to)) {
+          return group.label;
+        }
+      }
+    }
+    return null;
+  }, [location.pathname]);
+
+  const isGroupExpanded = (label: string) => {
+    if (label === activeGroupLabel && collapsedGroups[label] === true) {
+      return true;
+    }
+    return !collapsedGroups[label];
+  };
+
+  const toggleGroup = (label: string) => {
+    setCollapsedGroups((prev) => {
+      const currentlyExpanded = label === activeGroupLabel ? !prev[label] : !prev[label];
+      const next = { ...prev, [label]: currentlyExpanded };
+      try {
+        localStorage.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const allExpanded = useMemo(
+    () => NAV_GROUPS.every((g) => !collapsedGroups[g.label]),
+    [collapsedGroups]
+  );
+
+  const toggleAllGroups = () => {
+    const next: Record<string, boolean> = {};
+    if (allExpanded) {
+      for (const g of NAV_GROUPS) {
+        if (g.label !== activeGroupLabel) {
+          next[g.label] = true;
+        }
+      }
+    }
+    setCollapsedGroups(next);
+    try {
+      localStorage.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const { session, tenants, plans, subscriptions, notifications, dataSource, syncStatus, logout, switchPortal, hasPermission } = useAppStore();
   const activeTenant = tenants.find((t) => t.id === session?.activeTenantId) ?? tenants[0];
@@ -225,46 +300,97 @@ export function SupplierLayout() {
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
+      {!collapsed && (
+        <div className="px-3 py-2 border-b border-[#F1F5F9] flex items-center justify-between bg-[#F8FAFC]/60">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+            Navigation
+          </span>
+          <button
+            type="button"
+            onClick={toggleAllGroups}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium text-[#475569] hover:text-[#15803D] hover:bg-emerald-50 transition-colors"
+            title={allExpanded ? 'Collapse all menu groups' : 'Expand all menu groups'}
+          >
+            {allExpanded ? (
+              <>
+                <ChevronsDownUp className="w-3 h-3" /> Collapse all
+              </>
+            ) : (
+              <>
+                <ChevronsUpDown className="w-3 h-3" /> Expand all
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
+      <nav className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-2">
         {NAV_GROUPS.map((group) => {
           const visibleItems = group.items.filter((it) => isNavItemVisible(it));
           if (!visibleItems.length) return null;
+          const expanded = collapsed || isGroupExpanded(group.label);
+          const hasActiveItem = group.label === activeGroupLabel;
           return (
-            <div key={group.label}>
+            <div key={group.label} className={cn(!collapsed && 'border-b border-[#F1F5F9] last:border-b-0 pb-2 last:pb-0')}>
               {!collapsed && (
-                <p className="px-2.5 mb-1.5 text-[10px] font-semibold tracking-wider text-[#94A3B8]">
-                  {group.label}
-                </p>
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.label)}
+                  aria-expanded={expanded}
+                  className={cn(
+                    'w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[10px] font-semibold tracking-wider transition-colors',
+                    hasActiveItem
+                      ? 'text-[#15803D] hover:bg-emerald-50/70'
+                      : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+                  )}
+                >
+                  <span className="flex items-center gap-1.5 truncate">
+                    <span className="truncate">{group.label}</span>
+                    {!expanded && (
+                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-[#F1F5F9] text-[#64748B]">
+                        {visibleItems.length}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      'w-3.5 h-3.5 shrink-0 transition-transform duration-200',
+                      expanded ? 'rotate-0' : '-rotate-90'
+                    )}
+                  />
+                </button>
               )}
-              <div className="space-y-0.5">
-                {visibleItems.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      end={item.end}
-                      onClick={() => setMobileOpen(false)}
-                      className={({ isActive }) =>
-                        cn(
-                          'flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors',
-                          isActive
-                            ? 'bg-emerald-50 text-[#15803D]'
-                            : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
-                        )
-                      }
-                    >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      {!collapsed && <span className="truncate">{item.label}</span>}
-                      {!collapsed && item.to === '/app/inventory' && !planFeatures.inventoryControl && (
-                        <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-[#D97706] border border-amber-200">
-                          PRO
-                        </span>
-                      )}
-                    </NavLink>
-                  );
-                })}
-              </div>
+              {expanded && (
+                <div className={cn('space-y-0.5', !collapsed && 'mt-1')}>
+                  {visibleItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        end={item.end}
+                        onClick={() => setMobileOpen(false)}
+                        className={({ isActive }) =>
+                          cn(
+                            'flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors',
+                            isActive
+                              ? 'bg-emerald-50 text-[#15803D]'
+                              : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+                          )
+                        }
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        {!collapsed && <span className="truncate">{item.label}</span>}
+                        {!collapsed && item.to === '/app/inventory' && !planFeatures.inventoryControl && (
+                          <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-[#D97706] border border-amber-200">
+                            PRO
+                          </span>
+                        )}
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })}

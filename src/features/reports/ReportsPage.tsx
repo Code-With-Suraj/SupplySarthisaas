@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
 import { Button, Card, Label, Select } from '@/components/ui/primitives';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { aggregateDemandSummary, calculateCreditSummary, computeAgeingBuckets } from '@/services/businessRules';
 import { formatDateIN, formatINR, formatQty } from '@/utils/formatters';
@@ -177,7 +178,32 @@ export function ReportsPage() {
         </div>
       </Card>
 
-      <Card className="overflow-hidden">
+      {/* Mobile Modern Report Cards */}
+      <div className="md:hidden space-y-2.5">
+        <div className="px-1 font-semibold text-sm text-[#0F172A]">{selectedReport}</div>
+        {reportData.rows.slice(0, 60).map((row, idx) => {
+          const formatCell = (cell: string | number, cIdx: number) =>
+            typeof cell === 'number' && !['Orders', 'Invoices', 'Count / Value'].includes(reportData.headers[cIdx]) && reportData.headers[cIdx] !== 'Ordered' && reportData.headers[cIdx] !== 'Delivered' && reportData.headers[cIdx] !== 'Pending'
+              ? formatINR(cell)
+              : typeof cell === 'number'
+              ? formatQty(cell)
+              : cell;
+          return (
+            <MobileDataCard
+              key={idx}
+              title={formatCell(row[0], 0)}
+              subtitle={row.length > 1 ? `${reportData.headers[1]}: ${formatCell(row[1], 1)}` : undefined}
+              fields={reportData.headers.slice(2).map((h, i) => ({
+                label: h,
+                value: formatCell(row[i + 2], i + 2),
+              }))}
+            />
+          );
+        })}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[#E2E8F0] font-semibold text-sm">{selectedReport}</div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">

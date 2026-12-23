@@ -28,6 +28,7 @@ import { BRAND } from '@/config/brand';
 import { getSupportRequestUrl, getSubjectEmailUrl } from '@/utils/contactLinks';
 import { Badge, Button, Card, Input, Label, Modal, Select, StatCard } from '@/components/ui/primitives';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import {
   calculateCreditSummary,
@@ -982,15 +983,17 @@ export function BuyerOrdersPage() {
       </div>
 
       {activeTab === 'orders' && (
-        <Card className="overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold text-sm">My Orders ({myOrders.length})</span>
-            <span className="text-[11px] text-[#64748B]">Click any order to download Challan, Invoice, Credit &amp; Debit Notes</span>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <span className="font-semibold text-sm text-[#0F172A]">My Orders ({myOrders.length})</span>
+            <span className="text-[11px] text-[#64748B]">Tap any order card to view &amp; download documents</span>
           </div>
           {myOrders.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#64748B]">No orders found for {activeSupplier.name}.</div>
+            <Card className="p-8 text-center text-xs text-[#64748B]">
+              No orders found for {activeSupplier.name}.
+            </Card>
           ) : (
-            <div className="divide-y divide-[#E2E8F0]">
+            <div className="space-y-3">
               {myOrders.slice(0, 40).map((o) => {
                 const site = sites.find((s) => s.id === o.site_id);
                 const isExpanded = expandedOrderId === o.id;
@@ -1016,46 +1019,74 @@ export function BuyerOrdersPage() {
                 );
 
                 return (
-                  <div key={o.id} className="text-xs">
+                  <Card
+                    key={o.id}
+                    className={`overflow-hidden rounded-2xl transition-all ${
+                      isExpanded ? 'border-[#15803D]/50 shadow-sm' : 'hover:border-emerald-200'
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={() => setExpandedOrderId(isExpanded ? null : o.id)}
-                      className="w-full p-4 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-[#F8FAFC] transition-colors"
+                      className="w-full p-4 text-left touch-press"
                     >
-                      <div className="min-w-0">
-                        <p className="font-mono font-semibold text-[#0F172A] flex flex-wrap items-center gap-1.5">
-                          <span>{o.order_number}</span>
-                          {(o.source === 'supplier_admin' || o.source === 'sales_employee') && (
-                            <Badge variant="warning" className="text-[9px]">Placed by Supplier</Badge>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-sm font-bold text-[#15803D]">{o.order_number}</span>
+                            <Badge variant={o.status === 'delivered' ? 'success' : o.status === 'pending' ? 'warning' : o.status === 'rejected' || o.status === 'cancelled' ? 'danger' : 'info'}>
+                              {o.status.replace('_', ' ')}
+                            </Badge>
+                          </div>
+                          {site && (
+                            <p className="inline-flex items-center gap-1 text-xs text-[#475569] mt-1">
+                              <MapPin className="w-3 h-3 text-[#15803D] shrink-0" />
+                              <span className="truncate">{site.site_name}</span>
+                            </p>
                           )}
-                          {orderInvoices.length > 0 && (
-                            <Badge variant="success" className="text-[9px]">Invoiced</Badge>
-                          )}
-                          {orderCreditNotes.length > 0 && (
-                            <Badge variant="warning" className="text-[9px]">CN ({orderCreditNotes.length})</Badge>
-                          )}
-                          {orderDebitNotes.length > 0 && (
-                            <Badge variant="danger" className="text-[9px]">DN ({orderDebitNotes.length})</Badge>
-                          )}
-                        </p>
-                        <p className="text-[#64748B] mt-0.5">
-                          {formatDateIN(o.order_date)} • {o.items.length} items{site ? ` • ${site.site_name}` : ''}
-                        </p>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                            {(o.source === 'supplier_admin' || o.source === 'sales_employee') && (
+                              <Badge variant="warning" className="text-[9px]">Placed by Supplier</Badge>
+                            )}
+                            {orderInvoices.length > 0 && (
+                              <Badge variant="success" className="text-[9px]">Invoiced</Badge>
+                            )}
+                            {orderCreditNotes.length > 0 && (
+                              <Badge variant="warning" className="text-[9px]">CN ({orderCreditNotes.length})</Badge>
+                            )}
+                            {orderDebitNotes.length > 0 && (
+                              <Badge variant="danger" className="text-[9px]">DN ({orderDebitNotes.length})</Badge>
+                            )}
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-[10px] font-medium uppercase tracking-wide text-[#64748B]">Total</p>
+                          <p className="text-base font-bold text-[#0F172A] tabular-nums">{formatINR(o.total_amount)}</p>
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#15803D] mt-1">
+                            {isExpanded ? (
+                              <>Hide <ChevronUp className="w-3.5 h-3.5" /></>
+                            ) : (
+                              <>Docs <ChevronDown className="w-3.5 h-3.5" /></>
+                            )}
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className="font-bold tabular-nums">{formatINR(o.total_amount)}</span>
-                        <Badge variant={o.status === 'delivered' ? 'success' : 'info'}>{o.status.replace('_', ' ')}</Badge>
-                        {isExpanded ? (
-                          <ChevronUp className="w-4 h-4 text-[#64748B]" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4 text-[#64748B]" />
-                        )}
-                      </div>
+
+                      <dl className="grid grid-cols-2 gap-3 mt-3 pt-3 border-t border-[#F1F5F9] text-xs">
+                        <div>
+                          <dt className="text-[10px] font-medium uppercase tracking-wide text-[#64748B]">Order Date</dt>
+                          <dd className="font-medium text-[#0F172A] mt-0.5">{formatDateIN(o.order_date)}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-[10px] font-medium uppercase tracking-wide text-[#64748B]">Items</dt>
+                          <dd className="font-medium text-[#0F172A] mt-0.5">{o.items.length} item{o.items.length === 1 ? '' : 's'}</dd>
+                        </div>
+                      </dl>
                     </button>
 
                     {isExpanded && (
-                      <div className="px-4 pb-4 pt-1 bg-[#F8FAFC] border-t border-[#E2E8F0] space-y-3">
-                        <div className="flex flex-wrap gap-2 pt-2">
+                      <div className="px-4 pb-4 pt-2 bg-[#F8FAFC] border-t border-[#E2E8F0] space-y-2.5">
+                        <div className="flex flex-wrap gap-2 pt-1">
                           {orderChallans.map((d) => (
                             <React.Fragment key={d.id}>
                               <Button
@@ -1175,29 +1206,99 @@ export function BuyerOrdersPage() {
                         )}
                       </div>
                     )}
-                  </div>
+                  </Card>
                 );
               })}
             </div>
           )}
-        </Card>
+        </div>
       )}
 
       {activeTab === 'challans' && (
-        <Card className="overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-semibold text-sm">Delivery Challans ({myChallans.length})</h2>
-              <p className="text-[11px] text-[#64748B]">Download A4 Delivery Challans with or without rates</p>
-            </div>
+        <div className="space-y-3">
+          <div className="px-1">
+            <h2 className="font-semibold text-sm text-[#0F172A]">Delivery Challans ({myChallans.length})</h2>
+            <p className="text-[11px] text-[#64748B]">Download A4 Delivery Challans with or without rates</p>
           </div>
           {myChallans.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#64748B]">
+            <Card className="p-8 text-center text-xs text-[#64748B]">
               No delivery challans issued yet by {activeSupplier.name}.
-            </div>
+            </Card>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <>
+              <div className="md:hidden space-y-3">
+                {myChallans.slice(0, 50).map((d) => {
+                  const site = sites.find((s) => s.id === d.site_id);
+                  const order = orders.find((o) => o.id === d.order_id);
+                  const orderQty = order
+                    ? order.items.reduce((s, it) => s + it.ordered_qty, 0)
+                    : d.items.reduce((s, it) => s + it.delivered_qty, 0);
+                  const deliveredQty = d.items.reduce((s, it) => s + it.delivered_qty, 0);
+                  const isShort = deliveredQty < orderQty;
+                  return (
+                    <MobileDataCard
+                      key={d.id}
+                      title={<span className="font-mono font-bold text-[#0F172A]">{d.challan_number}</span>}
+                      subtitle={site?.site_name ?? '—'}
+                      badge={isShort ? <Badge variant="warning">Short</Badge> : <Badge variant="success">Complete</Badge>}
+                      fields={[
+                        { label: 'Date', value: formatDateIN(d.delivery_date) },
+                        { label: 'Order #', value: <span className="font-mono">{d.order_number}</span> },
+                        { label: 'Order Qty', value: formatQty(orderQty) },
+                        {
+                          label: 'Delivered Qty',
+                          value: (
+                            <span className={isShort ? 'text-[#D97706] font-bold' : 'text-[#15803D] font-bold'}>
+                              {formatQty(deliveredQty)}
+                            </span>
+                          ),
+                        },
+                      ]}
+                      actions={
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="flex-1"
+                            onClick={() =>
+                              downloadChallanPDF({
+                                delivery: d,
+                                tenant: activeSupplier,
+                                customer: activeCustomer,
+                                site,
+                                order,
+                                showRates: false,
+                              })
+                            }
+                          >
+                            <FileDown className="w-3.5 h-3.5" /> No Rates
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="flex-1"
+                            onClick={() =>
+                              downloadChallanPDF({
+                                delivery: d,
+                                tenant: activeSupplier,
+                                customer: activeCustomer,
+                                site,
+                                order,
+                                showRates: true,
+                              })
+                            }
+                          >
+                            <FileDown className="w-3.5 h-3.5" /> With Rates
+                          </Button>
+                        </>
+                      }
+                    />
+                  );
+                })}
+              </div>
+              <Card className="hidden md:block overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
                 <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
                   <tr>
                     <th className="px-4 py-3 font-semibold">Challan #</th>
@@ -1272,8 +1373,10 @@ export function BuyerOrdersPage() {
                 </tbody>
               </table>
             </div>
+            </Card>
+            </>
           )}
-        </Card>
+        </div>
       )}
 
       {activeTab === 'notes' && (
@@ -1472,46 +1575,70 @@ export function BuyerOrdersPage() {
             </div>
           </Card>
 
-          <Card className="overflow-hidden">
-            {myLedger.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#64748B]">
-                No ledger entries found for {activeSupplier.name}.
+          {myLedger.length === 0 ? (
+            <Card className="p-8 text-center text-xs text-[#64748B]">
+              No ledger entries found for {activeSupplier.name}.
+            </Card>
+          ) : (
+            <>
+              <div className="md:hidden space-y-3">
+                {myLedger.map((e) => (
+                  <MobileDataCard
+                    key={e.id}
+                    title={<span className="font-mono font-bold text-[#0F172A]">{e.doc_number}</span>}
+                    subtitle={e.particulars}
+                    amount={formatINR(e.running_balance)}
+                    amountLabel="Balance"
+                    fields={[
+                      { label: 'Date', value: formatDateIN(e.entry_date) },
+                      {
+                        label: e.debit > 0 ? 'Debit' : 'Credit',
+                        value: (
+                          <span className={e.debit > 0 ? 'text-[#0F172A] font-semibold' : 'text-[#16A34A] font-semibold'}>
+                            {e.debit > 0 ? formatINR(e.debit) : formatINR(e.credit)}
+                          </span>
+                        ),
+                      },
+                    ]}
+                  />
+                ))}
               </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
-                    <tr>
-                      <th className="px-4 py-3 font-semibold">Date</th>
-                      <th className="px-4 py-3 font-semibold">Document #</th>
-                      <th className="px-4 py-3 font-semibold">Particulars</th>
-                      <th className="px-4 py-3 font-semibold text-right">Debit</th>
-                      <th className="px-4 py-3 font-semibold text-right">Credit</th>
-                      <th className="px-4 py-3 font-semibold text-right">Running Balance</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E2E8F0]">
-                    {myLedger.map((e) => (
-                      <tr key={e.id} className="hover:bg-[#F8FAFC]">
-                        <td className="px-4 py-3 whitespace-nowrap">{formatDateIN(e.entry_date)}</td>
-                        <td className="px-4 py-3 font-mono">{e.doc_number}</td>
-                        <td className="px-4 py-3 font-medium">{e.particulars}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">
-                          {e.debit > 0 ? formatINR(e.debit) : '—'}
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums text-[#16A34A]">
-                          {e.credit > 0 ? formatINR(e.credit) : '—'}
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums font-bold">
-                          {formatINR(e.running_balance)}
-                        </td>
+              <Card className="hidden md:block overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+                      <tr>
+                        <th className="px-4 py-3 font-semibold">Date</th>
+                        <th className="px-4 py-3 font-semibold">Document #</th>
+                        <th className="px-4 py-3 font-semibold">Particulars</th>
+                        <th className="px-4 py-3 font-semibold text-right">Debit</th>
+                        <th className="px-4 py-3 font-semibold text-right">Credit</th>
+                        <th className="px-4 py-3 font-semibold text-right">Running Balance</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0]">
+                      {myLedger.map((e) => (
+                        <tr key={e.id} className="hover:bg-[#F8FAFC]">
+                          <td className="px-4 py-3 whitespace-nowrap">{formatDateIN(e.entry_date)}</td>
+                          <td className="px-4 py-3 font-mono">{e.doc_number}</td>
+                          <td className="px-4 py-3 font-medium">{e.particulars}</td>
+                          <td className="px-4 py-3 text-right tabular-nums">
+                            {e.debit > 0 ? formatINR(e.debit) : '—'}
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums text-[#16A34A]">
+                            {e.credit > 0 ? formatINR(e.credit) : '—'}
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums font-bold">
+                            {formatINR(e.running_balance)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            </>
+          )}
         </div>
       )}
 

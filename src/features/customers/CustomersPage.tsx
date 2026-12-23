@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { Copy, Edit3, MapPin, Plus, QrCode, Search, Share2, ShieldAlert, Users } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { calculateCreditSummary, canSupplierPlaceOrderOnBehalf } from '@/services/businessRules';
 import { formatINR } from '@/utils/formatters';
@@ -383,7 +384,85 @@ export function CustomersPage() {
         </div>
       </Card>
 
-      <Card className="overflow-hidden">
+      {/* Mobile Modern Customer Cards */}
+      <div className="md:hidden space-y-3">
+        {filteredCustomers.length === 0 ? (
+          <Card className="p-8 text-center text-xs text-[#64748B]">No customers match your filter.</Card>
+        ) : (
+          pagedCustomers.map((c) => {
+            const credit = calculateCreditSummary({
+              creditLimit: c.credit_limit,
+              creditLimitEnabled: c.credit_limit_enabled,
+              ledgerEntries: ledgerEntries.filter((l) => l.tenant_id === tenantId),
+              orders: orders.filter((o) => o.tenant_id === tenantId),
+              customerId: c.id,
+            });
+            const siteCount = sites.filter((s) => s.tenant_id === tenantId && s.customer_id === c.id).length;
+            return (
+              <MobileDataCard
+                key={c.id}
+                onClick={() => {
+                  setSelectedId(c.id);
+                  setProfileTab('overview');
+                }}
+                title={c.business_name}
+                subtitle={`${c.customer_code} • ${c.contact_person} • ${c.mobile}`}
+                badge={<Badge variant={statusBadgeVariant(c.status)}>{c.status}</Badge>}
+                amount={formatINR(credit.outstanding)}
+                amountLabel="Outstanding"
+                fields={[
+                  { label: 'Credit Limit', value: c.credit_limit_enabled ? formatINR(c.credit_limit) : 'Unlimited' },
+                  {
+                    label: 'Available',
+                    value: (
+                      <span className={credit.available < 0 ? 'text-[#DC2626] font-semibold' : 'text-[#15803D] font-semibold'}>
+                        {c.credit_limit_enabled ? formatINR(credit.available) : '∞'}
+                      </span>
+                    ),
+                  },
+                  { label: 'City', value: c.city || '—' },
+                  { label: 'Sites', value: `${siteCount} site${siteCount === 1 ? '' : 's'}` },
+                ]}
+                actions={
+                  <div className="flex items-center gap-2 w-full">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1 h-9"
+                      onClick={() => {
+                        setSelectedId(c.id);
+                        setProfileTab('overview');
+                      }}
+                    >
+                      View Profile
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-9"
+                      onClick={() => openEditCustomer(c)}
+                    >
+                      <Edit3 className="w-3.5 h-3.5" /> Edit
+                    </Button>
+                  </div>
+                }
+              />
+            );
+          })
+        )}
+        <Card className="overflow-hidden">
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={filteredCustomers.length}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
+        </Card>
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, MapPin, Search } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Select } from '@/components/ui/primitives';
+import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { formatDateIN, formatINR, formatQty } from '@/utils/formatters';
 import { toast } from 'sonner';
@@ -171,7 +172,53 @@ export function DeliveredPricingPage() {
         </div>
       </Card>
 
-      <Card className="overflow-hidden">
+      {/* Mobile Modern Delivered Pricing Cards */}
+      <div className="md:hidden space-y-3">
+        {matchingRows.length === 0 ? (
+          <Card className="p-8 text-center text-xs text-[#64748B]">
+            No unbilled delivered items match the selected customer/site filter.
+          </Card>
+        ) : (
+          matchingRows.slice(0, 60).map(({ delivery: d, item: di, customer: cust, site }) => (
+            <MobileDataCard
+              key={di.id}
+              title={di.product_name}
+              subtitle={`${cust?.business_name ?? '—'}${site?.site_name ? ` • ${site.site_name}` : ''}`}
+              amount={formatINR(di.delivered_qty * di.billing_rate)}
+              amountLabel="Amount"
+              fields={[
+                { label: 'Date / Challan', value: `${formatDateIN(d.delivery_date)} • ${d.challan_number ?? '—'}` },
+                { label: 'Delivered Qty', value: `${formatQty(di.delivered_qty)} ${di.unit_code}` },
+                { label: 'Original Rate', value: formatINR(di.original_rate) },
+                {
+                  label: 'Billing Rate (₹)',
+                  value: (
+                    <input
+                      key={`mob-${di.id}-${di.billing_rate}`}
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      defaultValue={di.billing_rate}
+                      onBlur={(e) => {
+                        const v = Number(e.target.value);
+                        if (e.target.value !== '' && Number.isFinite(v) && v >= 0 && v !== di.billing_rate) {
+                          const res = updateDeliveredRate(tenantId, d.id, di.id, v, reason);
+                          if (res.ok) toast.success(`Updated billing rate for ${di.product_name}`);
+                          else toast.error(res.error);
+                        }
+                      }}
+                      className="w-full h-8 px-2 text-right border border-[#CBD5E1] rounded-lg text-xs font-semibold tabular-nums"
+                    />
+                  ),
+                },
+              ]}
+            />
+          ))
+        )}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
