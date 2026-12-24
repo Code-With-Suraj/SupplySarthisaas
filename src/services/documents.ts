@@ -21,10 +21,7 @@ import {
   formatQty,
   sanitizeSpreadsheetCell,
 } from '@/utils/formatters';
-import {
-  computeLedgerWithRunningBalance,
-  resolveInvoiceType,
-} from '@/services/businessRules';
+import { resolveInvoiceType } from '@/services/businessRules';
 
 // A4 dimensions & crisp Black & White print-safe accounting palette
 const PAGE_W = 210;
@@ -1504,20 +1501,26 @@ export function downloadLedgerStatementPDF(params: {
   customer: SupplierCustomer;
   settings?: BusinessSettings;
   siteNameByEntryId?: Record<string, string>;
+  periodLabel?: string;
+  openingBalance?: number;
 }) {
-  const { entries, tenant, customer, settings, siteNameByEntryId } = params;
-  const withBalance = computeLedgerWithRunningBalance(entries);
+  const { entries, tenant, customer, settings, siteNameByEntryId, periodLabel: customPeriod, openingBalance = 0 } = params;
+  let running = openingBalance;
+  const withBalance = entries.map((e) => {
+    running = Math.round((running + e.debit - e.credit) * 100) / 100;
+    return { ...e, running_balance: running };
+  });
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
   const dates = withBalance.map((e) => e.entry_date).sort();
-  const periodLabel = dates.length
-    ? `${formatDateIN(dates[0])} to ${formatDateIN(dates[dates.length - 1])}`
-    : 'No entries';
+  const periodLabel =
+    customPeriod ||
+    (dates.length
+      ? `${formatDateIN(dates[0])} to ${formatDateIN(dates[dates.length - 1])}`
+      : 'No entries');
   const totalDebit = withBalance.reduce((s, e) => s + e.debit, 0);
   const totalCredit = withBalance.reduce((s, e) => s + e.credit, 0);
-  const closingBalance = withBalance.length
-    ? withBalance[withBalance.length - 1].running_balance
-    : 0;
+  const closingBalance = running;
 
   const headerBottom = drawAccountingHeader(doc, {
     tenant,
@@ -1582,20 +1585,39 @@ export function downloadLedgerStatementPDF(params: {
   });
 
   // High-density accounting Ledger Table
+  const openingRow =
+    openingBalance !== 0 || Boolean(customPeriod)
+      ? [
+          [
+            '',
+            '—',
+            'opening',
+            'Opening Balance b/f (Brought Forward)',
+            '—',
+            openingBalance > 0 ? formatINR(openingBalance, false) : '',
+            openingBalance < 0 ? formatINR(Math.abs(openingBalance), false) : '',
+            `${formatINR(Math.abs(openingBalance), false)} ${openingBalance >= 0 ? 'Dr' : 'Cr'}`,
+          ],
+        ]
+      : [];
+
   autoTable(doc, {
     startY: stripY + 14,
     margin: { left: MARGIN_X, right: MARGIN_X, bottom: 13 },
     head: [['Date', 'Doc No.', 'Type', 'Particulars', 'Buyer Site', 'Debit (INR)', 'Credit (INR)', 'Balance (INR)']],
-    body: withBalance.map((e) => [
-      formatDateIN(e.entry_date),
-      e.doc_number,
-      e.doc_type.replace(/_/g, ' '),
-      e.particulars,
-      siteNameByEntryId?.[e.id] || '—',
-      e.debit > 0 ? formatINR(e.debit, false) : '',
-      e.credit > 0 ? formatINR(e.credit, false) : '',
-      `${formatINR(Math.abs(e.running_balance), false)} ${e.running_balance >= 0 ? 'Dr' : 'Cr'}`,
-    ]),
+    body: [
+      ...openingRow,
+      ...withBalance.map((e) => [
+        formatDateIN(e.entry_date),
+        e.doc_number,
+        e.doc_type.replace(/_/g, ' '),
+        e.particulars,
+        siteNameByEntryId?.[e.id] || '—',
+        e.debit > 0 ? formatINR(e.debit, false) : '',
+        e.credit > 0 ? formatINR(e.credit, false) : '',
+        `${formatINR(Math.abs(e.running_balance), false)} ${e.running_balance >= 0 ? 'Dr' : 'Cr'}`,
+      ]),
+    ],
     foot: [
       [
         '',

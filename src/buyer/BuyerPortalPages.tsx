@@ -30,17 +30,24 @@ import {
 import { BRAND } from '@/config/brand';
 import { getSupportRequestUrl, getSubjectEmailUrl } from '@/utils/contactLinks';
 import { Badge, Button, Card, Input, Label, Modal, Select, StatCard } from '@/components/ui/primitives';
+import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import {
   calculateCreditSummary,
   calculateGSTLine,
-  computeLedgerWithRunningBalance,
   getBuyerOrderModificationStatus,
   resolveEffectiveDiscountPct,
   resolveEffectivePrice,
 } from '@/services/businessRules';
+import {
+  computePeriodLedgerWithOpeningBalance,
+  getFYDateRange,
+  getFYMonths,
+  getIndianFYCode,
+  listAvailableFYs,
+} from '@/utils/financialYear';
 import { formatDateIN, formatINR, formatQty } from '@/utils/formatters';
 import {
   downloadChallanPDF,
@@ -326,6 +333,8 @@ export function BuyerCataloguePage() {
   const [search, setSearch] = useState('');
   const [catId, setCatId] = useState('all');
   const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
 
   const tCats = categories.filter((c) => c.tenant_id === activeTenantId);
   const tProds = useMemo(
@@ -336,6 +345,8 @@ export function BuyerCataloguePage() {
         .filter((p) => `${p.name} ${p.product_code} ${p.description ?? ''}`.toLowerCase().includes(search.toLowerCase())),
     [products, activeTenantId, catId, search]
   );
+
+  const pagedProds = useMemo(() => paginateSlice(tProds, page, pageSize), [tProds, page, pageSize]);
 
   if (!activeCustomer) return null;
 
@@ -364,9 +375,9 @@ export function BuyerCataloguePage() {
       <Card className="p-3 flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products or description..." className="pl-9" />
+          <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search products or description..." className="pl-9" />
         </div>
-        <Select value={catId} onChange={(e) => setCatId(e.target.value)} className="w-44">
+        <Select value={catId} onChange={(e) => { setCatId(e.target.value); setPage(1); }} className="w-44">
           <option value="all">All Categories</option>
           {tCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
@@ -398,7 +409,7 @@ export function BuyerCataloguePage() {
         </Card>
       ) : view === 'grid' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {tProds.map((p) => {
+          {pagedProds.map((p) => {
             const { rate, source } = resolveEffectivePrice({
               product: p,
               customerId: activeCustomer.id,
@@ -499,7 +510,7 @@ export function BuyerCataloguePage() {
       ) : (
         <Card className="overflow-hidden">
           <div className="divide-y divide-[#E2E8F0]">
-            {tProds.map((p) => {
+            {pagedProds.map((p) => {
               const { rate, source } = resolveEffectivePrice({
                 product: p,
                 customerId: activeCustomer.id,
@@ -570,6 +581,18 @@ export function BuyerCataloguePage() {
           </div>
         </Card>
       )}
+
+      {tProds.length > 0 && (
+        <Card className="overflow-hidden">
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={tProds.length}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
+        </Card>
+      )}
     </div>
   );
 }
@@ -605,32 +628,41 @@ export function BuyerCartPage() {
 
   let subtotal = 0;
   let discount = 0;
+  let taxable = 0;
   let tax = 0;
   let total = 0;
 
-  const lines = (cart?.items ?? []).map((ci) => {
-    const prod = products.find((p) => p.id === ci.product_id)!;
-    const { rate } = resolveEffectivePrice({
-      product: prod,
-      customerId: activeCustomer.id,
-      siteId: selectedSiteId,
-      customerPrices,
-      sitePrices,
-    });
-    const calc = calculateGSTLine({
-      quantity: ci.quantity,
-      rate,
-      discountPct,
-      gstRatePct: prod.gst_rate_pct,
-      isInterState: isInter,
-      gstRegistered: activeSupplier.gst_registered,
-    });
-    subtotal += calc.grossAmount;
-    discount += calc.discountAmount;
-    tax += calc.taxAmount;
-    total += calc.lineTotal;
-    return { prod, quantity: ci.quantity, rate, lineTotal: calc.lineTotal };
-  });
+  const lines = (cart?.items ?? [])
+    .map((ci) => {
+      const prod = products.find((p) => p.id === ci.product_id);
+      if (!prod) return null;
+      const { rate, source } = resolveEffectivePrice({
+        product: prod,
+        customerId: activeCustomer.id,
+        siteId: selectedSiteId,
+        customerPrices,
+        sitePrices,
+      });
+      const calc = calculateGSTLine({
+        quantity: ci.quantity,
+        rate,
+        discountPct,
+        gstRatePct: prod.gst_rate_pct,
+        isInterState: isInter,
+        gstRegistered: activeSupplier.gst_registered,
+      });
+      subtotal += calc.grossAmount;
+      discount += calc.discountAmount;
+      taxable += calc.taxableAmount;
+      tax += calc.taxAmount;
+      total += calc.lineTotal;
+      return { prod, quantity: ci.quantity, rate, source, lineTotal: calc.lineTotal };
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+  const cgst = isInter ? 0 : Math.round((tax / 2) * 100) / 100;
+  const sgst = isInter ? 0 : Math.round((tax - cgst) * 100) / 100;
+  const igst = isInter ? tax : 0;
 
   const credit = calculateCreditSummary({
     creditLimit: activeCustomer.credit_limit,
@@ -639,6 +671,12 @@ export function BuyerCartPage() {
     orders: orders.filter((o) => o.tenant_id === activeTenantId),
     customerId: activeCustomer.id,
   });
+
+  const creditUsedPct =
+    credit.creditLimit > 0
+      ? Math.min(100, Math.round(((credit.outstanding + credit.reserved + total) / credit.creditLimit) * 100))
+      : 0;
+  const exceedsCredit = credit.creditLimitEnabled && total > credit.available;
 
   const handlePlaceOrder = () => {
     const res = placeOrder({
@@ -661,72 +699,247 @@ export function BuyerCartPage() {
   };
 
   return (
-    <div className="space-y-5 max-w-4xl mx-auto">
-      <div>
-        <h1 className="text-lg font-bold text-[#0F172A]">Shopping Cart — {activeSupplier.name}</h1>
-        <p className="text-xs text-[#64748B]">Delivering to: {site?.site_name} • Independent supplier cart</p>
+    <div className="space-y-5 max-w-6xl mx-auto">
+      {/* Modern Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-medium text-[#64748B] flex items-center gap-1.5">
+            <Link to="/buyer/products" className="hover:text-[#15803D]">Catalogue</Link>
+            <span>/</span>
+            <span className="text-[#0F172A]">Shopping Cart</span>
+          </p>
+          <div className="flex flex-wrap items-center gap-2 mt-1">
+            <h1 className="text-xl font-bold text-[#0F172A]">Shopping Cart — {activeSupplier.name}</h1>
+            <Badge variant="success">{lines.length} Item{lines.length === 1 ? '' : 's'}</Badge>
+          </div>
+          {site && (
+            <p className="inline-flex items-center gap-1 text-xs text-[#475569] mt-1">
+              <MapPin className="w-3.5 h-3.5 text-[#15803D]" />
+              Delivering to: <strong>{site.site_name}</strong>{site.city ? ` • ${site.city}` : ''}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/buyer/products">
+            <Button size="sm" variant="outline">
+              <Package className="w-3.5 h-3.5" /> Continue Shopping
+            </Button>
+          </Link>
+          {lines.length > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-red-200 text-[#DC2626] hover:bg-red-50"
+              onClick={() => {
+                clearCart(activeTenantId, activeCustomer.id);
+                toast.info('Cart cleared');
+              }}
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Clear Cart
+            </Button>
+          )}
+        </div>
       </div>
 
       {lines.length === 0 ? (
-        <Card className="p-8 text-center space-y-3">
-          <ShoppingCart className="w-8 h-8 text-[#94A3B8] mx-auto" />
-          <p className="text-sm font-semibold">Your cart for {activeSupplier.name} is empty</p>
-          <Link to="/buyer/products"><Button size="sm">Browse Products</Button></Link>
+        <Card className="p-12 text-center space-y-3 rounded-2xl">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-[#15803D] flex items-center justify-center mx-auto">
+            <ShoppingCart className="w-7 h-7" />
+          </div>
+          <p className="text-base font-bold text-[#0F172A]">Your cart for {activeSupplier.name} is empty</p>
+          <p className="text-xs text-[#64748B] max-w-sm mx-auto">
+            Browse the Quick Order Catalogue to add products at your contract or site-wise pricing.
+          </p>
+          <div className="pt-1">
+            <Link to="/buyer/products"><Button><Package className="w-4 h-4" /> Browse Catalogue</Button></Link>
+          </div>
         </Card>
       ) : (
-        <div className="grid lg:grid-cols-3 gap-5">
-          <Card className="lg:col-span-2 divide-y divide-[#E2E8F0]">
-            {lines.map(({ prod, quantity, rate, lineTotal }) => (
-              <div key={prod.id} className="p-4 flex items-center justify-between gap-3 text-xs">
-                <div>
-                  <p className="font-semibold text-[#0F172A]">{prod.name}</p>
-                  <p className="text-[#64748B]">{formatINR(rate)} / {prod.unit_code}</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    value={quantity}
-                    onChange={(e) => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, prod.id, Number(e.target.value) || 0)}
-                    className="w-16 h-8 text-center border border-[#E2E8F0] rounded-lg font-semibold"
-                  />
-                  <span className="font-bold tabular-nums w-20 text-right">{formatINR(lineTotal)}</span>
-                </div>
+        <div className="grid lg:grid-cols-3 gap-5 items-start">
+          {/* Left: Cart Items + Delivery Card */}
+          <div className="lg:col-span-2 space-y-4">
+            <Card className="rounded-2xl overflow-hidden">
+              <div className="px-4 sm:px-5 py-3.5 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between">
+                <span className="text-sm font-bold text-[#0F172A]">Items in Your Cart</span>
+                <span className="text-xs text-[#64748B]">{lines.length} product{lines.length === 1 ? '' : 's'}</span>
               </div>
-            ))}
-          </Card>
+              <div className="divide-y divide-[#E2E8F0]">
+                {lines.map(({ prod, quantity, rate, source, lineTotal }) => (
+                  <div key={prod.id} className="p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 hover:bg-[#F8FAFC]/60 transition-colors">
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      {prod.image_url ? (
+                        <img
+                          src={prod.image_url}
+                          alt={prod.name}
+                          className="w-14 h-14 rounded-xl object-cover border border-[#E2E8F0] shrink-0"
+                        />
+                      ) : (
+                        <div className="w-14 h-14 rounded-xl bg-emerald-50 border border-emerald-100 text-[#15803D] flex items-center justify-center shrink-0">
+                          <Package className="w-6 h-6" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#0F172A] truncate">{prod.name}</p>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-[#64748B]">
+                          <span className="font-semibold text-[#15803D] tabular-nums">{formatINR(rate)}/{prod.unit_code}</span>
+                          {prod.hsn_sac_code && <span>• HSN {prod.hsn_sac_code}</span>}
+                          <Badge variant="neutral" className="text-[9px]">GST {prod.gst_rate_pct}%</Badge>
+                          {source !== 'default' && (
+                            <Badge variant="success" className="text-[9px] capitalize">{source} Rate</Badge>
+                          )}
+                        </div>
+                      </div>
+                    </div>
 
-          <Card className="p-5 space-y-4 h-fit">
-            <h3 className="text-sm font-bold">Order Summary</h3>
-            <div className="space-y-1.5 text-xs">
-              <div className="flex justify-between"><span className="text-[#64748B]">Subtotal</span><span className="tabular-nums">{formatINR(subtotal)}</span></div>
-              <div className="flex justify-between"><span className="text-[#64748B]">Discount ({discountPct}%)</span><span className="tabular-nums text-[#16A34A]">-{formatINR(discount)}</span></div>
-              <div className="flex justify-between"><span className="text-[#64748B]">Estimated GST</span><span className="tabular-nums">{formatINR(tax)}</span></div>
-              <div className="flex justify-between pt-2 border-t border-[#E2E8F0] text-sm font-bold">
-                <span>Estimated Total</span><span className="tabular-nums text-[#15803D]">{formatINR(total)}</span>
+                    <div className="flex items-center gap-3 shrink-0 ml-auto">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`Decrease ${prod.name}`}
+                          onClick={() => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, prod.id, Math.max(0, quantity - prod.qty_increment))}
+                          className="w-8 h-8 rounded-lg border border-[#E2E8F0] bg-white flex items-center justify-center hover:bg-[#F1F5F9]"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          aria-label={`Quantity for ${prod.name}`}
+                          value={quantity}
+                          onChange={(e) => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, prod.id, Number(e.target.value) || 0)}
+                          className="w-14 h-8 text-center border border-[#15803D]/40 bg-emerald-50/40 rounded-lg text-xs font-bold tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Increase ${prod.name}`}
+                          onClick={() => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, prod.id, quantity + prod.qty_increment)}
+                          className="w-8 h-8 rounded-lg bg-[#15803D] text-white flex items-center justify-center hover:bg-[#14532D]"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="w-24 text-right">
+                        <p className="text-sm font-bold text-[#0F172A] tabular-nums">{formatINR(lineTotal)}</p>
+                        <p className="text-[10px] text-[#64748B]">incl. GST</p>
+                      </div>
+
+                      <button
+                        type="button"
+                        aria-label={`Remove ${prod.name}`}
+                        onClick={() => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, prod.id, 0)}
+                        className="p-1.5 rounded-lg text-[#94A3B8] hover:text-[#DC2626] hover:bg-red-50 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            {/* Delivery Date & Instructions */}
+            <Card className="p-4 sm:p-5 rounded-2xl space-y-3">
+              <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
+                <Truck className="w-4 h-4 text-[#15803D]" />
+                Delivery Date &amp; Instructions
+              </h3>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <Label>Preferred Delivery Date</Label>
+                  <Input
+                    type="date"
+                    value={cart?.delivery_date || new Date(Date.now() + 86400000).toISOString().slice(0, 10)}
+                    onChange={(e) => updateCartMeta(activeTenantId, activeCustomer.id, { delivery_date: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>Order Remarks / Delivery Slot</Label>
+                  <Input
+                    value={cart?.remarks || ''}
+                    onChange={(e) => updateCartMeta(activeTenantId, activeCustomer.id, { remarks: e.target.value })}
+                    placeholder="e.g. Morning 6 AM gate delivery"
+                  />
+                </div>
+              </div>
+            </Card>
+          </div>
+
+          {/* Right: Sticky Order Summary & Credit Meter */}
+          <Card className="p-5 rounded-2xl space-y-4 lg:sticky lg:top-20 border-emerald-200/80 shadow-sm">
+            <h3 className="text-sm font-bold text-[#0F172A]">Order Summary</h3>
+            <div className="space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-[#64748B]">Subtotal</span>
+                <span className="font-medium tabular-nums">{formatINR(subtotal)}</span>
+              </div>
+              {discount > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-[#64748B]">Trade Discount ({discountPct}%)</span>
+                  <span className="font-medium tabular-nums text-[#16A34A]">-{formatINR(discount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span className="text-[#64748B]">Taxable Value</span>
+                <span className="font-medium tabular-nums">{formatINR(taxable)}</span>
+              </div>
+              {isInter ? (
+                <div className="flex justify-between">
+                  <span className="text-[#64748B]">Estimated IGST</span>
+                  <span className="font-medium tabular-nums">{formatINR(igst)}</span>
+                </div>
+              ) : (
+                <>
+                  <div className="flex justify-between">
+                    <span className="text-[#64748B]">Estimated CGST</span>
+                    <span className="font-medium tabular-nums">{formatINR(cgst)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#64748B]">Estimated SGST</span>
+                    <span className="font-medium tabular-nums">{formatINR(sgst)}</span>
+                  </div>
+                </>
+              )}
+              <div className="flex justify-between items-baseline pt-3 border-t border-[#E2E8F0]">
+                <span className="text-sm font-bold text-[#0F172A]">Estimated Total</span>
+                <span className="text-lg font-bold tabular-nums text-[#15803D]">{formatINR(total)}</span>
               </div>
             </div>
-            <div className="p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11px]">
-              Available Credit: <strong className="text-[#15803D]">{formatINR(credit.available)}</strong>
+
+            {/* Credit Limit Progress Bar */}
+            <div className={`p-3 rounded-xl border text-xs space-y-2 ${exceedsCredit ? 'bg-red-50 border-red-200' : 'bg-[#F0FDF4] border-[#BBF7D0]'}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[#0F172A]">Available Credit</span>
+                <Badge variant={exceedsCredit ? 'danger' : 'success'} className="text-[9px]">
+                  {exceedsCredit ? 'Exceeds Limit' : 'Within Limit'}
+                </Badge>
+              </div>
+              <p className={`text-sm font-bold tabular-nums ${exceedsCredit ? 'text-[#DC2626]' : 'text-[#15803D]'}`}>
+                {formatINR(credit.available)}
+              </p>
+              {credit.creditLimit > 0 && (
+                <>
+                  <div className="w-full h-2 rounded-full bg-white/80 overflow-hidden border border-black/5">
+                    <div
+                      className={`h-full rounded-full transition-all ${exceedsCredit ? 'bg-[#DC2626]' : 'bg-[#15803D]'}`}
+                      style={{ width: `${creditUsedPct}%` }}
+                    />
+                  </div>
+                  <p className="text-[10px] text-[#64748B]">
+                    Credit limit: {formatINR(credit.creditLimit)} • Projected usage: {creditUsedPct}%
+                  </p>
+                </>
+              )}
             </div>
-            <div>
-              <Label>Delivery Date</Label>
-              <Input
-                type="date"
-                value={cart?.delivery_date || new Date(Date.now() + 86400000).toISOString().slice(0, 10)}
-                onChange={(e) => updateCartMeta(activeTenantId, activeCustomer.id, { delivery_date: e.target.value })}
-              />
-            </div>
-            <div>
-              <Label>Order Remarks</Label>
-              <Input
-                value={cart?.remarks || ''}
-                onChange={(e) => updateCartMeta(activeTenantId, activeCustomer.id, { remarks: e.target.value })}
-                placeholder="Morning 6 AM slot"
-              />
-            </div>
-            <Button className="w-full" onClick={handlePlaceOrder}>Place Order</Button>
+
+            <Button className="w-full h-11 text-sm font-semibold" onClick={handlePlaceOrder}>
+              Place Order • {formatINR(total)}
+            </Button>
+            <p className="text-[10px] text-center text-[#64748B] flex items-center justify-center gap-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#15803D] shrink-0" />
+              Authoritative rates &amp; GST verified server-side on order placement.
+            </p>
           </Card>
         </div>
       )}
@@ -861,14 +1074,41 @@ export function BuyerOrdersPage() {
     return issues.filter((iss) => iss.tenant_id === activeTenantId && iss.customer_id === activeCustomer.id);
   }, [issues, activeTenantId, activeCustomer]);
 
-  const myLedger = useMemo(() => {
+  const [ledgerFY, setLedgerFY] = useState<string>(() => getIndianFYCode());
+  const [ledgerMonth, setLedgerMonth] = useState<string>('all');
+
+  const rawBuyerLedger = useMemo(() => {
     if (!activeCustomer) return [];
-    const raw = ledgerEntries
-      .filter((l) => l.tenant_id === activeTenantId && l.customer_id === activeCustomer.id && inRange(l.entry_date))
+    return ledgerEntries
+      .filter((l) => l.tenant_id === activeTenantId && l.customer_id === activeCustomer.id)
       .sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.created_at.localeCompare(b.created_at));
-    return computeLedgerWithRunningBalance(raw);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ledgerEntries, activeTenantId, activeCustomer, fromDate, toDate]);
+  }, [ledgerEntries, activeTenantId, activeCustomer]);
+
+  const buyerAvailableFYs = useMemo(
+    () => listAvailableFYs(rawBuyerLedger.map((e) => e.entry_date)),
+    [rawBuyerLedger]
+  );
+
+  const buyerFYMonths = useMemo(() => (ledgerFY === 'all' ? [] : getFYMonths(ledgerFY)), [ledgerFY]);
+
+  const buyerLedgerRange = useMemo(() => {
+    if (ledgerFY === 'all') {
+      return { fromDate, toDate, label: `${formatDateIN(fromDate)} to ${formatDateIN(toDate)}` };
+    }
+    if (ledgerMonth !== 'all') {
+      const m = buyerFYMonths.find((x) => x.value === ledgerMonth);
+      if (m) return { fromDate: m.fromDate, toDate: m.toDate, label: `FY ${ledgerFY} • ${m.label}` };
+    }
+    return getFYDateRange(ledgerFY);
+  }, [ledgerFY, ledgerMonth, buyerFYMonths, fromDate, toDate]);
+
+  const buyerLedgerPeriod = useMemo(
+    () => computePeriodLedgerWithOpeningBalance(rawBuyerLedger, buyerLedgerRange.fromDate, buyerLedgerRange.toDate),
+    [rawBuyerLedger, buyerLedgerRange.fromDate, buyerLedgerRange.toDate]
+  );
+
+  const buyerOpeningBalance = buyerLedgerPeriod.openingBalance;
+  const myLedger = buyerLedgerPeriod.entries;
 
   const myLedgerSiteMap = useMemo(
     () =>
@@ -895,9 +1135,11 @@ export function BuyerOrdersPage() {
   if (!activeCustomer || !activeSupplier) return null;
 
   const settings = businessSettings.find((b) => b.tenant_id === activeTenantId);
-  const totalDebit = myLedger.reduce((s, e) => s + e.debit, 0);
-  const totalCredit = myLedger.reduce((s, e) => s + e.credit, 0);
-  const closingBalance = myLedger.length ? myLedger[myLedger.length - 1].running_balance : 0;
+  const totalDebit = buyerLedgerPeriod.totalDebit;
+  const totalCredit = buyerLedgerPeriod.totalCredit;
+  const closingBalance = buyerLedgerPeriod.closingBalance;
+  const buyerLedgerExportSuffix =
+    ledgerFY === 'all' ? `${fromDate}_to_${toDate}` : ledgerMonth !== 'all' ? ledgerMonth : `FY-${ledgerFY}`;
 
   const handleConfirmDeleteOrder = async () => {
     if (!deletingOrder) return;
@@ -1758,59 +2000,104 @@ export function BuyerOrdersPage() {
 
       {activeTab === 'ledger' && (
         <div className="space-y-4">
-          <Card className="p-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap gap-6 text-xs">
+          <Card className="p-4 space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="w-40">
+                  <Label>Financial Year</Label>
+                  <Select
+                    value={ledgerFY}
+                    onChange={(e) => {
+                      setLedgerFY(e.target.value);
+                      setLedgerMonth('all');
+                    }}
+                  >
+                    {buyerAvailableFYs.map((fy) => (
+                      <option key={fy} value={fy}>FY {fy}</option>
+                    ))}
+                    <option value="all">Custom Date Range</option>
+                  </Select>
+                </div>
+                {ledgerFY !== 'all' && (
+                  <div className="w-44">
+                    <Label>Month (Apr–Mar)</Label>
+                    <Select value={ledgerMonth} onChange={(e) => setLedgerMonth(e.target.value)}>
+                      <option value="all">Full FY ({ledgerFY})</option>
+                      {buyerFYMonths.map((m) => (
+                        <option key={m.value} value={m.value}>{m.label}</option>
+                      ))}
+                    </Select>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    downloadLedgerStatementPDF({
+                      entries: myLedger,
+                      tenant: activeSupplier,
+                      customer: activeCustomer,
+                      settings,
+                      siteNameByEntryId: myLedgerSiteNames,
+                      periodLabel: buyerLedgerRange.label,
+                      openingBalance: buyerOpeningBalance,
+                    })
+                  }
+                >
+                  <FileDown className="w-3.5 h-3.5" /> Statement PDF
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    exportToExcel({
+                      filename: `Ledger-${activeSupplier.slug}-${activeCustomer.customer_code}-${buyerLedgerExportSuffix}`,
+                      sheetName: 'Ledger',
+                      headers: ['Date', 'Doc No', 'Particulars', 'Buyer Site', 'Debit', 'Credit', 'Balance'],
+                      rows: [
+                        ['', '—', `Opening Balance b/f (${buyerLedgerRange.label})`, '', buyerOpeningBalance > 0 ? buyerOpeningBalance : '', buyerOpeningBalance < 0 ? Math.abs(buyerOpeningBalance) : '', buyerOpeningBalance],
+                        ...myLedger.map((e) => [
+                          e.entry_date,
+                          e.doc_number,
+                          e.particulars,
+                          myLedgerSiteNames[e.id] ?? '',
+                          e.debit,
+                          e.credit,
+                          e.running_balance,
+                        ]),
+                      ],
+                    })
+                  }
+                >
+                  <Download className="w-3.5 h-3.5" /> Excel
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[#F1F5F9] text-xs">
               <div>
-                <span className="text-[#64748B] block">Total Debit</span>
+                <span className="text-[#64748B] block">Opening Bal. (b/f)</span>
+                <span className="font-bold text-sm tabular-nums text-[#334155]">
+                  {formatINR(Math.abs(buyerOpeningBalance))} {buyerOpeningBalance >= 0 ? 'Dr' : 'Cr'}
+                </span>
+              </div>
+              <div>
+                <span className="text-[#64748B] block">Period Debit (Dr)</span>
                 <span className="font-bold text-sm tabular-nums">{formatINR(totalDebit)}</span>
               </div>
               <div>
-                <span className="text-[#64748B] block">Total Credit</span>
+                <span className="text-[#64748B] block">Period Credit (Cr)</span>
                 <span className="font-bold text-sm tabular-nums text-[#16A34A]">{formatINR(totalCredit)}</span>
               </div>
               <div>
-                <span className="text-[#64748B] block">Closing Balance</span>
-                <span className="font-bold text-sm tabular-nums text-[#15803D]">{formatINR(closingBalance)}</span>
+                <span className="text-[#64748B] block">Closing Bal. (c/f)</span>
+                <span className="font-bold text-sm tabular-nums text-[#15803D]">
+                  {formatINR(Math.abs(closingBalance))} {closingBalance >= 0 ? 'Dr' : 'Cr'}
+                </span>
               </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  downloadLedgerStatementPDF({
-                    entries: myLedger,
-                    tenant: activeSupplier,
-                    customer: activeCustomer,
-                    settings,
-                    siteNameByEntryId: myLedgerSiteNames,
-                  })
-                }
-              >
-                <FileDown className="w-3.5 h-3.5" /> Statement PDF
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  exportToExcel({
-                    filename: `Ledger-${activeSupplier.slug}-${activeCustomer.customer_code}`,
-                    sheetName: 'Ledger',
-                    headers: ['Date', 'Doc No', 'Particulars', 'Buyer Site', 'Debit', 'Credit', 'Balance'],
-                    rows: myLedger.map((e) => [
-                      e.entry_date,
-                      e.doc_number,
-                      e.particulars,
-                      myLedgerSiteNames[e.id] ?? '',
-                      e.debit,
-                      e.credit,
-                      e.running_balance,
-                    ]),
-                  })
-                }
-              >
-                <Download className="w-3.5 h-3.5" /> Excel
-              </Button>
             </div>
           </Card>
 

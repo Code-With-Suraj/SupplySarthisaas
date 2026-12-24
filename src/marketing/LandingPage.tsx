@@ -14,6 +14,7 @@ import { MarketingNavbar } from './components/MarketingNavbar';
 import { MobileConversionBar } from './components/MobileConversionBar';
 import { PricingSection } from './components/PricingSection';
 import { RealProductGallery } from './components/RealProductGallery';
+import { TestimonialsSection } from './components/TestimonialsSection';
 import { WhatsAppButton } from './components/WhatsAppButton';
 import { MarketingLanguageProvider } from './context/LanguageContext';
 import { trackMarketingEvent } from './utils/marketingAnalytics';
@@ -88,6 +89,9 @@ export function LandingPage() {
 
           {/* 09. Product Proof & Founder Section */}
           <FounderSection onOpenDemo={openDemo} />
+
+          {/* 09b. Verified Supplier Testimonials (live from Supabase) */}
+          <TestimonialsSection />
 
           {/* 10. Pricing Section (with Compare Table, Plan Recommender & ROI Calculator) */}
           <PricingSection onOpenDemo={openDemo} />
