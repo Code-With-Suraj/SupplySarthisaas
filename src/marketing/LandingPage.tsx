@@ -13,9 +13,11 @@ import { MarketingFooter } from './components/MarketingFooter';
 import { MarketingNavbar } from './components/MarketingNavbar';
 import { MobileConversionBar } from './components/MobileConversionBar';
 import { PricingSection } from './components/PricingSection';
+import { ProblemsSection } from './components/ProblemsSection';
 import { RealProductGallery } from './components/RealProductGallery';
 import { TestimonialsSection } from './components/TestimonialsSection';
 import { WhatsAppButton } from './components/WhatsAppButton';
+import { WorkflowSection } from './components/WorkflowSection';
 import { MarketingLanguageProvider } from './context/LanguageContext';
 import { trackMarketingEvent } from './utils/marketingAnalytics';
 
@@ -57,59 +59,65 @@ export function LandingPage() {
           Skip to main content
         </a>
 
-        {/* 01. Premium Sticky Navigation */}
+        {/* 01. Sticky Navigation */}
         <MarketingNavbar onOpenDemo={openDemo} />
 
         <main id="main-content">
-          {/* 02. Hero Section */}
+          {/* 02. Conversion-Focused Hero with Interactive Monthly Billing Preview */}
           <HeroSection onOpenDemo={openDemo} />
 
           {/* 03. Compact Product Trust Strip */}
           <CredibilityStrip />
 
-          {/* 04. Interactive Monthly Billing Demonstration */}
+          {/* 04. Business Problem & Solution */}
+          <ProblemsSection />
+
+          {/* 05. How SupplySarthi Works */}
+          <WorkflowSection />
+
+          {/* 06. Interactive Monthly Billing Demonstration */}
           <BillingShowcase />
 
-          {/* 05. Core Features Bento Grid */}
-          <FeatureShowcase />
-
-          {/* 05b. Real Product Screenshots Gallery (12 Screens + Lightbox) */}
+          {/* 07. Actual Product Screenshots Gallery */}
           <RealProductGallery />
 
-          {/* 06. Interactive Product Tour */}
+          {/* 08. Interactive Product Tour */}
           <Suspense fallback={<SandboxFallback />}>
             <LazyInteractiveSandbox onOpenDemo={openDemo} />
           </Suspense>
 
-          {/* 07. Industry Solutions */}
-          <IndustrySolutions onOpenDemo={openDemo} />
-
-          {/* 08. Customer Adoption & Mobile Portal Showcase */}
-          <CustomerAdoptionSection />
-
-          {/* 09. Product Proof & Founder Section */}
-          <FounderSection onOpenDemo={openDemo} />
-
-          {/* 09b. Verified Supplier Testimonials (live from Supabase) */}
-          <TestimonialsSection />
-
-          {/* 10. Pricing Section (with Compare Table, Plan Recommender & ROI Calculator) */}
+          {/* 09. Pricing & Plans (dynamic from Supabase) */}
           <PricingSection onOpenDemo={openDemo} />
 
-          {/* 11. FAQ Section */}
+          {/* 10. Industry-Specific Solutions */}
+          <IndustrySolutions onOpenDemo={openDemo} />
+
+          {/* 11. Customer Ordering & Adoption */}
+          <CustomerAdoptionSection />
+
+          {/* 12. Additional Product Features */}
+          <FeatureShowcase />
+
+          {/* 13. Verified Supplier Testimonials (hidden automatically if none) */}
+          <TestimonialsSection />
+
+          {/* 14. Product Proof & Founder Section */}
+          <FounderSection onOpenDemo={openDemo} />
+
+          {/* 15. Frequently Asked Questions */}
           <FAQSection />
 
-          {/* 12. Final Conversion Section */}
+          {/* 16. Final Conversion Section */}
           <FinalCTA onOpenDemo={openDemo} />
         </main>
 
-        {/* 13. Premium Footer */}
+        {/* 17. Professional Footer */}
         <MarketingFooter onOpenDemo={openDemo} />
 
         <div className="hidden md:block">
           <WhatsAppButton />
         </div>
-        <MobileConversionBar onOpenDemo={openDemo} />
+        <MobileConversionBar onOpenDemo={openDemo} hidden={demoOpen} />
 
         <DemoBookingModal
           open={demoOpen}

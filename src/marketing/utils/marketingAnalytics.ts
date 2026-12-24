@@ -2,6 +2,7 @@ export type MarketingEventName =
   | 'landing_page_view'
   | 'hero_demo_click'
   | 'hero_trial_click'
+  | 'product_preview_interaction'
   | 'trial_registration_start'
   | 'trial_registration_complete'
   | 'trial_signup_click'

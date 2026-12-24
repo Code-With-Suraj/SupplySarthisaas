@@ -1,16 +1,36 @@
-import { MessageCircle } from 'lucide-react';
-import { getWhatsAppUrl } from '@/utils/contactLinks';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CalendarCheck, ArrowRight } from 'lucide-react';
+import { useMarketingLang } from '../context/LanguageContext';
 import { trackMarketingEvent } from '../utils/marketingAnalytics';
 
 interface MobileConversionBarProps {
   onOpenDemo: (planName?: string) => void;
+  hidden?: boolean;
 }
 
-const PREFILLED_MSG =
-  'Hello SupplySarthi Team, I am interested in managing my daily supply, delivery challans and monthly billing. Please share a product demo and pricing details.';
+export function MobileConversionBar({ onOpenDemo, hidden = false }: MobileConversionBarProps) {
+  const { t } = useMarketingLang();
+  const [heroVisible, setHeroVisible] = useState(true);
 
-export function MobileConversionBar({ onOpenDemo }: MobileConversionBarProps) {
-  const waUrl = getWhatsAppUrl(PREFILLED_MSG);
+  useEffect(() => {
+    const heroCta = document.getElementById('hero-cta-group');
+    if (!heroCta || typeof IntersectionObserver === 'undefined') {
+      setHeroVisible(false);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        setHeroVisible(Boolean(entry?.isIntersecting));
+      },
+      { threshold: 0.1 }
+    );
+    observer.observe(heroCta);
+    return () => observer.disconnect();
+  }, []);
+
+  if (hidden || heroVisible) return null;
 
   return (
     <div
@@ -20,26 +40,28 @@ export function MobileConversionBar({ onOpenDemo }: MobileConversionBarProps) {
       style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }}
     >
       <div className="grid grid-cols-2 gap-2.5">
+        <Link
+          to="/onboarding"
+          onClick={() => {
+            trackMarketingEvent('hero_trial_click', { location: 'mobile_sticky_bar' });
+            trackMarketingEvent('trial_signup_click', { location: 'mobile_sticky_bar' });
+          }}
+          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-[10px] bg-[#047857] text-xs font-semibold text-white active:bg-[#065F46]"
+        >
+          {t('Start Free Trial', 'फ्री ट्रायल शुरू करें')}
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
         <button
           type="button"
           onClick={() => {
             trackMarketingEvent('demo_booking_click', { location: 'mobile_sticky_bar' });
             onOpenDemo();
           }}
-          className="h-11 rounded-[10px] bg-[#047857] text-xs font-semibold text-white active:bg-[#065F46]"
-        >
-          Book Free Demo
-        </button>
-        <a
-          href={waUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={() => trackMarketingEvent('whatsapp_click', { location: 'mobile_sticky_bar' })}
           className="inline-flex h-11 items-center justify-center gap-1.5 rounded-[10px] border border-[#047857] bg-[#ECFDF5] text-xs font-semibold text-[#047857] active:bg-[#D1FAE5]"
         >
-          <MessageCircle className="h-4 w-4" aria-hidden="true" />
-          WhatsApp
-        </a>
+          <CalendarCheck className="h-3.5 w-3.5" aria-hidden="true" />
+          {t('Book a Demo', 'डेमो बुक करें')}
+        </button>
       </div>
     </div>
   );

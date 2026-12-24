@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, MessageCircle } from 'lucide-react';
 import { useAppStore } from '@/services/engine';
+import { getWhatsAppUrl } from '@/utils/contactLinks';
 import { formatINR } from '@/utils/formatters';
 import { useMarketingLang } from '../context/LanguageContext';
 import { trackMarketingEvent } from '../utils/marketingAnalytics';
@@ -65,8 +66,21 @@ export function FinalCTA({ onOpenDemo }: FinalCTAProps) {
             }}
             className="inline-flex min-h-[50px] items-center gap-2 rounded-[12px] border border-emerald-400/40 bg-white/5 px-6 py-3 text-[15px] font-semibold text-white hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
-            {t('Book a Personal Demo', 'पर्सनल डेमो बुक करें')}
+            {t('Book a Free Demo', 'फ्री डेमो बुक करें')}
           </button>
+        </div>
+
+        <div className="mt-5">
+          <a
+            href={getWhatsAppUrl('Hello SupplySarthi Team, I would like to know more about SupplySarthi for my B2B supply business.')}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => trackMarketingEvent('whatsapp_click', { location: 'final_cta' })}
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#6EE7B7] hover:text-white transition-colors underline underline-offset-4"
+          >
+            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+            {t('Talk to Our Team on WhatsApp', 'WhatsApp पर हमारी टीम से बात करें')}
+          </a>
         </div>
 
         <p className="mt-6 text-xs sm:text-sm font-medium text-emerald-200/80">

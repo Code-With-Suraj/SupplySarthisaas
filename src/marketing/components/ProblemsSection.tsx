@@ -1,20 +1,28 @@
 import { ArrowRight, CheckCircle2, XCircle } from 'lucide-react';
 import { PROBLEM_SOLUTION_PAIRS } from '../data/marketingContent';
+import { useMarketingLang } from '../context/LanguageContext';
 
 export function ProblemsSection() {
+  const { t } = useMarketingLang();
+
   return (
     <section id="problems" className="bg-white py-16 sm:py-24 border-b border-[#E2E8F0]">
       <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl mb-12">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#15803D]">
-            Why Businesses Switch
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#047857]">
+            {t('Why Businesses Switch', 'व्यवसाय क्यों बदलते हैं')}
           </p>
           <h2 className="mt-2 font-display text-[clamp(1.85rem,3.2vw,2.6rem)] font-bold tracking-[-0.025em] leading-[1.15] text-[#0F172A]">
-            Still Running Your Supply Business on WhatsApp and Excel?
+            {t(
+              'Still Managing Daily Supply on WhatsApp, Registers and Excel?',
+              'क्या अभी भी रोज़ की सप्लाई WhatsApp, रजिस्टर और Excel पर चला रहे हैं?'
+            )}
           </h2>
           <p className="mt-3 text-base text-[#475569] leading-relaxed">
-            Managing daily orders, changing rates, deliveries and monthly billing becomes difficult
-            when information is scattered across multiple places.
+            {t(
+              'Daily supply becomes complicated when orders, rates, deliveries and payments are recorded in different places.',
+              'जब ऑर्डर, रेट, डिलीवरी और पेमेंट अलग-अलग जगह लिखे जाते हैं, तो हिसाब संभालना मुश्किल हो जाता है।'
+            )}
           </p>
         </div>
 

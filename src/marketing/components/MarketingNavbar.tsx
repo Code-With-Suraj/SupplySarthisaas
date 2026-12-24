@@ -181,6 +181,15 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
 
           <button
             type="button"
+            id="nav-link-how-it-works"
+            onClick={() => scrollToId('how-it-works')}
+            className="rounded-lg px-3.5 py-2 text-[14px] font-medium text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669]"
+          >
+            {t('How It Works', 'कैसे काम करता है')}
+          </button>
+
+          <button
+            type="button"
             id="nav-link-pricing"
             onClick={() => scrollToId('pricing')}
             className="rounded-lg px-3.5 py-2 text-[14px] font-medium text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669]"
@@ -504,6 +513,14 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
               </div>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => scrollToId('how-it-works')}
+            className="block w-full rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-[#0F172A]"
+          >
+            {t('How It Works', 'कैसे काम करता है')}
+          </button>
 
           <button
             type="button"
