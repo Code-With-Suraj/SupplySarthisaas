@@ -915,6 +915,56 @@ export function BuyerOrdersPage() {
 
   const activeProducts = products.filter((p) => p.tenant_id === activeTenantId && !p.is_archived);
 
+  const openCreditNotePDF = (cn: typeof myCreditNotes[number]) => {
+    const linkedIssue =
+      (cn.issue_id ? issues.find((iss) => iss.id === cn.issue_id) : undefined) ??
+      issues.find((iss) => iss.credit_note_id === cn.id);
+    const pdfItems = linkedIssue
+      ? linkedIssue.items
+          .filter((it) => (it.approved_qty > 0 ? it.approved_qty : it.claimed_qty) > 0)
+          .map((it) => {
+            const qty = it.approved_qty > 0 ? it.approved_qty : it.claimed_qty;
+            const taxable = Math.round(qty * it.unit_rate * 100) / 100;
+            const tax = Math.round(taxable * (it.gst_rate_pct / 100) * 100) / 100;
+            return {
+              description: it.description || it.product_name,
+              hsnSacCode: it.hsn_sac_code,
+              unitCode: it.unit_code,
+              quantity: qty,
+              rate: it.unit_rate,
+              gstRatePct: it.gst_rate_pct,
+              taxableAmount: taxable,
+              taxAmount: tax,
+              lineTotal: Math.round((taxable + tax) * 100) / 100,
+            };
+          })
+      : undefined;
+
+    downloadCreditDebitNotePDF({
+      type: 'credit_note',
+      noteNumber: cn.credit_note_number,
+      noteDate: cn.note_date,
+      reason: linkedIssue?.category ?? cn.reason,
+      remarks: cn.remarks || linkedIssue?.description,
+      issueNumber: linkedIssue?.issue_number,
+      orderNumber: linkedIssue?.order_number,
+      originalInvoiceNumber: cn.original_invoice_number ?? linkedIssue?.reference_invoice_number,
+      originalInvoiceDate: cn.original_invoice_date ?? linkedIssue?.reference_invoice_date,
+      accountingReasonCode: cn.accounting_reason_code ?? linkedIssue?.accounting_reason_code,
+      cgstAmount: cn.cgst_amount,
+      sgstAmount: cn.sgst_amount,
+      igstAmount: cn.igst_amount,
+      isInterState: cn.is_inter_state ?? linkedIssue?.is_inter_state,
+      items: pdfItems && pdfItems.length > 0 ? pdfItems : undefined,
+      subtotalAmount: cn.subtotal_amount,
+      taxAmount: cn.tax_amount,
+      totalAmount: cn.total_amount,
+      tenant: activeSupplier,
+      customer: activeCustomer,
+      settings,
+    });
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1214,20 +1264,7 @@ export function BuyerOrdersPage() {
                               size="sm"
                               variant="outline"
                               className="border-[#15803D]/40 text-[#15803D]"
-                              onClick={() =>
-                                downloadCreditDebitNotePDF({
-                                  type: 'credit_note',
-                                  noteNumber: cn.credit_note_number,
-                                  noteDate: cn.note_date,
-                                  reason: cn.reason,
-                                  remarks: cn.remarks,
-                                  subtotalAmount: cn.subtotal_amount,
-                                  taxAmount: cn.tax_amount,
-                                  totalAmount: cn.total_amount,
-                                  tenant: activeSupplier,
-                                  customer: activeCustomer,
-                                })
-                              }
+                              onClick={() => openCreditNotePDF(cn)}
                             >
                               <FileDown className="w-3.5 h-3.5" /> Credit Note {cn.credit_note_number}
                             </Button>
@@ -1468,20 +1505,7 @@ export function BuyerOrdersPage() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() =>
-                          downloadCreditDebitNotePDF({
-                            type: 'credit_note',
-                            noteNumber: cn.credit_note_number,
-                            noteDate: cn.note_date,
-                            reason: cn.reason,
-                            remarks: cn.remarks,
-                            subtotalAmount: cn.subtotal_amount,
-                            taxAmount: cn.tax_amount,
-                            totalAmount: cn.total_amount,
-                            tenant: activeSupplier,
-                            customer: activeCustomer,
-                          })
-                        }
+                        onClick={() => openCreditNotePDF(cn)}
                       >
                         <FileDown className="w-3.5 h-3.5" /> PDF
                       </Button>
@@ -1694,28 +1718,7 @@ export function BuyerOrdersPage() {
                             size="sm"
                             variant="outline"
                             className="border-[#15803D]/40 text-[#15803D]"
-                            onClick={() =>
-                              downloadCreditDebitNotePDF({
-                                type: 'credit_note',
-                                noteNumber: linkedCn.credit_note_number,
-                                noteDate: linkedCn.note_date,
-                                reason: linkedCn.reason,
-                                remarks: linkedCn.remarks,
-                                originalInvoiceNumber: linkedCn.original_invoice_number,
-                                originalInvoiceDate: linkedCn.original_invoice_date,
-                                accountingReasonCode: linkedCn.accounting_reason_code,
-                                cgstAmount: linkedCn.cgst_amount,
-                                sgstAmount: linkedCn.sgst_amount,
-                                igstAmount: linkedCn.igst_amount,
-                                isInterState: linkedCn.is_inter_state,
-                                subtotalAmount: linkedCn.subtotal_amount,
-                                taxAmount: linkedCn.tax_amount,
-                                totalAmount: linkedCn.total_amount,
-                                tenant: activeSupplier,
-                                customer: activeCustomer,
-                                settings,
-                              })
-                            }
+                            onClick={() => openCreditNotePDF(linkedCn)}
                           >
                             <FileDown className="w-3.5 h-3.5" /> Credit Note {linkedCn.credit_note_number}
                           </Button>

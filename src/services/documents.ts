@@ -1093,6 +1093,56 @@ export function downloadPaymentReceiptPDF(params: {
   doc.save(`${payment.receipt_number}.pdf`);
 }
 
+export interface CreditDebitNoteLineItem {
+  description: string;
+  hsnSacCode?: string;
+  unitCode?: string;
+  quantity: number;
+  rate: number;
+  gstRatePct: number;
+  taxableAmount?: number;
+  taxAmount?: number;
+  lineTotal?: number;
+}
+
+const ACCOUNTING_REASON_LABELS: Record<string, string> = {
+  '01_sales_return': 'Sales Return / Returned Goods (Sec 34 - 01)',
+  '02_post_sale_discount': 'Post-Sale Discount / Scheme Adjustment (Sec 34 - 02)',
+  '03_deficiency_in_services': 'Deficiency in Services (Sec 34 - 03)',
+  '04_invoice_correction': 'Invoice Correction / Rate Difference (Sec 34 - 04)',
+  '05_change_in_pos': 'Change in Place of Supply / Tax Error (Sec 34 - 05)',
+  '06_quality_defect': 'Quality Defect / Damaged Goods (Sec 34 - 06)',
+  '07_short_quantity': 'Short Quantity / Non-Delivery (Sec 34 - 07)',
+  damaged_goods: 'Damaged Goods',
+  damaged_product: 'Damaged Product',
+  missing_quantity: 'Short / Missing Quantity',
+  missing_product: 'Missing Product',
+  wrong_product: 'Wrong Product Supplied',
+  short_quantity: 'Short Quantity / Non-Delivery',
+  poor_quality: 'Poor Quality / Defect',
+  product_return: 'Sales Return / Returned Goods',
+  price_difference: 'Price / Rate Difference',
+  pricing_issue: 'Pricing / Billing Discrepancy',
+  discount_adjustment: 'Post-Sale Discount Adjustment',
+  complaint_resolution: 'Complaint Resolution Adjustment',
+  additional_charges: 'Additional Charges',
+  rate_difference: 'Rate Difference',
+  short_billing: 'Short Billing Adjustment',
+  freight_adjustment: 'Freight / Transport Adjustment',
+  other: 'Other Accounting Adjustment',
+};
+
+function formatNoteReasonLabel(reason?: string, accountingReasonCode?: string): string {
+  if (accountingReasonCode && ACCOUNTING_REASON_LABELS[accountingReasonCode]) {
+    return ACCOUNTING_REASON_LABELS[accountingReasonCode];
+  }
+  if (reason && ACCOUNTING_REASON_LABELS[reason]) {
+    return ACCOUNTING_REASON_LABELS[reason];
+  }
+  const raw = (accountingReasonCode || reason || 'adjustment').replace(/_/g, ' ').trim();
+  return raw.replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 /**
  * Generate accounting-standard, B&W print-friendly A4 Credit Note or Debit Note PDF
  */
@@ -1102,6 +1152,8 @@ export function downloadCreditDebitNotePDF(params: {
   noteDate: string;
   reason: string;
   remarks?: string;
+  issueNumber?: string;
+  orderNumber?: string;
   originalInvoiceNumber?: string;
   originalInvoiceDate?: string;
   accountingReasonCode?: string;
@@ -1109,6 +1161,7 @@ export function downloadCreditDebitNotePDF(params: {
   sgstAmount?: number;
   igstAmount?: number;
   isInterState?: boolean;
+  items?: CreditDebitNoteLineItem[];
   subtotalAmount: number;
   taxAmount: number;
   totalAmount: number;
@@ -1122,6 +1175,8 @@ export function downloadCreditDebitNotePDF(params: {
     noteDate,
     reason,
     remarks,
+    issueNumber,
+    orderNumber,
     originalInvoiceNumber,
     originalInvoiceDate,
     accountingReasonCode,
@@ -1129,6 +1184,7 @@ export function downloadCreditDebitNotePDF(params: {
     sgstAmount,
     igstAmount,
     isInterState,
+    items,
     subtotalAmount,
     taxAmount,
     totalAmount,
@@ -1138,6 +1194,7 @@ export function downloadCreditDebitNotePDF(params: {
   } = params;
   const isCredit = type === 'credit_note';
   const title = isCredit ? 'CREDIT NOTE' : 'DEBIT NOTE';
+  const displayReason = formatNoteReasonLabel(reason, accountingReasonCode);
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
@@ -1150,6 +1207,12 @@ export function downloadCreditDebitNotePDF(params: {
   if (originalInvoiceNumber) {
     metaRows.push(['Orig. Invoice:', `${originalInvoiceNumber}${originalInvoiceDate ? ` (${formatDateIN(originalInvoiceDate)})` : ''}`]);
   }
+  if (issueNumber) {
+    metaRows.push(['Complaint Ref:', issueNumber]);
+  }
+  if (orderNumber) {
+    metaRows.push(['Order Ref:', orderNumber]);
+  }
 
   const headerBottom = drawAccountingHeader(doc, {
     tenant,
@@ -1159,13 +1222,17 @@ export function downloadCreditDebitNotePDF(params: {
     metaRows,
   });
 
+  const resolvedCgst = isInterState ? 0 : (cgstAmount ?? Math.round((taxAmount / 2) * 100) / 100);
+  const resolvedSgst = isInterState ? 0 : (sgstAmount ?? Math.round((taxAmount - resolvedCgst) * 100) / 100);
+  const resolvedIgst = isInterState ? (igstAmount ?? taxAmount) : 0;
+
   const detailsLines = [
-    `Reason: ${accountingReasonCode ? accountingReasonCode.replace(/_/g, ' ').toUpperCase() : reason.replace(/_/g, ' ')}`,
+    `Reason: ${displayReason}`,
     taxAmount > 0
       ? isInterState
-        ? `IGST: INR ${formatINR(igstAmount ?? taxAmount, false)}`
-        : `CGST: INR ${formatINR(cgstAmount ?? taxAmount / 2, false)} | SGST: INR ${formatINR(sgstAmount ?? taxAmount - (cgstAmount ?? taxAmount / 2), false)}`
-      : 'Tax Applied: Nil',
+        ? `IGST: INR ${formatINR(resolvedIgst, false)}`
+        : `CGST: INR ${formatINR(resolvedCgst, false)} | SGST: INR ${formatINR(resolvedSgst, false)}`
+      : 'Tax Applied: Nil (Exempt / 0%)',
     `Total: INR ${formatINR(totalAmount, false)}`,
   ];
 
@@ -1175,63 +1242,153 @@ export function downloadCreditDebitNotePDF(params: {
     detailsLines,
   });
 
-  autoTable(doc, {
-    startY: boxBottom + 2,
-    margin: { left: MARGIN_X, right: MARGIN_X, bottom: 20 },
-    head: [['#', 'Particulars / Description', 'Reason', 'Subtotal (INR)', 'Tax (INR)', 'Total (INR)']],
-    body: [
-      [
-        1,
-        remarks?.trim() || `${isCredit ? 'Credit' : 'Debit'} adjustment`,
-        reason.replace(/_/g, ' '),
-        formatINR(subtotalAmount, false),
-        formatINR(taxAmount, false),
-        formatINR(totalAmount, false),
+  const hasItems = Boolean(items && items.length > 0);
+
+  if (hasItems && items) {
+    autoTable(doc, {
+      startY: boxBottom + 2,
+      margin: { left: MARGIN_X, right: MARGIN_X, bottom: 20 },
+      head: [['#', 'Particulars / Description', 'HSN/SAC', 'Qty', 'Rate (INR)', 'Taxable (INR)', 'GST %', 'Tax (INR)', 'Total (INR)']],
+      body: items.map((it, idx) => {
+        const taxable = it.taxableAmount ?? Math.round(it.quantity * it.rate * 100) / 100;
+        const tax = it.taxAmount ?? Math.round(taxable * (it.gstRatePct / 100) * 100) / 100;
+        const total = it.lineTotal ?? Math.round((taxable + tax) * 100) / 100;
+        return [
+          idx + 1,
+          it.description.trim() || `${displayReason} adjustment`,
+          it.hsnSacCode || '—',
+          `${formatQty(it.quantity)}${it.unitCode ? ` ${it.unitCode}` : ''}`,
+          formatINR(it.rate, false),
+          formatINR(taxable, false),
+          `${it.gstRatePct}%`,
+          formatINR(tax, false),
+          formatINR(total, false),
+        ];
+      }),
+      foot: [
+        [
+          '',
+          'TOTAL',
+          '',
+          '',
+          '',
+          formatINR(subtotalAmount, false),
+          '',
+          formatINR(taxAmount, false),
+          formatINR(totalAmount, false),
+        ],
       ],
-    ],
-    foot: [
-      [
-        '',
-        'TOTAL',
-        '',
-        formatINR(subtotalAmount, false),
-        formatINR(taxAmount, false),
-        formatINR(totalAmount, false),
+      theme: 'grid',
+      styles: {
+        fontSize: 7,
+        cellPadding: { top: 1.8, right: 1.5, bottom: 1.8, left: 1.5 },
+        textColor: INK_DARK,
+        lineColor: BORDER_LIGHT,
+        lineWidth: 0.18,
+      },
+      headStyles: {
+        fillColor: HEAD_BG,
+        textColor: INK_BLACK,
+        fontSize: 6.7,
+        fontStyle: 'bold',
+        lineColor: BORDER_DARK,
+        lineWidth: 0.24,
+      },
+      footStyles: {
+        fillColor: FOOT_BG,
+        textColor: INK_BLACK,
+        fontStyle: 'bold',
+        fontSize: 7,
+        lineColor: BORDER_DARK,
+        lineWidth: 0.24,
+      },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 7 },
+        1: { halign: 'left' },
+        2: { halign: 'center', cellWidth: 16 },
+        3: { halign: 'right', cellWidth: 18 },
+        4: { halign: 'right', cellWidth: 19 },
+        5: { halign: 'right', cellWidth: 21 },
+        6: { halign: 'center', cellWidth: 12 },
+        7: { halign: 'right', cellWidth: 18 },
+        8: { halign: 'right', cellWidth: 22, fontStyle: 'bold' },
+      },
+    });
+  } else {
+    const refParts: string[] = [];
+    if (issueNumber) refParts.push(`Complaint: ${issueNumber}`);
+    if (orderNumber) refParts.push(`Order: ${orderNumber}`);
+    if (originalInvoiceNumber) {
+      refParts.push(`Inv: ${originalInvoiceNumber}${originalInvoiceDate ? ` (${formatDateIN(originalInvoiceDate)})` : ''}`);
+    }
+    const cleanRemark = remarks?.trim();
+    const particularsLines = [
+      cleanRemark && cleanRemark.toLowerCase() !== 'approved for credit adjustment'
+        ? cleanRemark
+        : `${isCredit ? 'Credit Note adjustment' : 'Debit Note adjustment'} — ${displayReason}`,
+    ];
+    if (refParts.length > 0) {
+      particularsLines.push(`Ref: ${refParts.join(' | ')}`);
+    }
+
+    autoTable(doc, {
+      startY: boxBottom + 2,
+      margin: { left: MARGIN_X, right: MARGIN_X, bottom: 20 },
+      head: [['#', 'Particulars / Description', 'Reason', 'Taxable (INR)', 'Tax (INR)', 'Total (INR)']],
+      body: [
+        [
+          1,
+          particularsLines.join('\n'),
+          displayReason,
+          formatINR(subtotalAmount, false),
+          formatINR(taxAmount, false),
+          formatINR(totalAmount, false),
+        ],
       ],
-    ],
-    theme: 'grid',
-    styles: {
-      fontSize: 7.2,
-      cellPadding: { top: 1.8, right: 1.8, bottom: 1.8, left: 1.8 },
-      textColor: INK_DARK,
-      lineColor: BORDER_LIGHT,
-      lineWidth: 0.18,
-    },
-    headStyles: {
-      fillColor: HEAD_BG,
-      textColor: INK_BLACK,
-      fontSize: 7,
-      fontStyle: 'bold',
-      lineColor: BORDER_DARK,
-      lineWidth: 0.24,
-    },
-    footStyles: {
-      fillColor: FOOT_BG,
-      textColor: INK_BLACK,
-      fontStyle: 'bold',
-      fontSize: 7.2,
-      lineColor: BORDER_DARK,
-      lineWidth: 0.24,
-    },
-    columnStyles: {
-      0: { halign: 'center', cellWidth: 8 },
-      1: { halign: 'left' },
-      2: { halign: 'left', cellWidth: 34 },
-      3: { halign: 'right', cellWidth: 26 },
-      4: { halign: 'right', cellWidth: 22 },
-      5: { halign: 'right', cellWidth: 26, fontStyle: 'bold' },
-    },
-  });
+      foot: [
+        [
+          '',
+          'TOTAL',
+          '',
+          formatINR(subtotalAmount, false),
+          formatINR(taxAmount, false),
+          formatINR(totalAmount, false),
+        ],
+      ],
+      theme: 'grid',
+      styles: {
+        fontSize: 7.2,
+        cellPadding: { top: 2, right: 1.8, bottom: 2, left: 1.8 },
+        textColor: INK_DARK,
+        lineColor: BORDER_LIGHT,
+        lineWidth: 0.18,
+      },
+      headStyles: {
+        fillColor: HEAD_BG,
+        textColor: INK_BLACK,
+        fontSize: 7,
+        fontStyle: 'bold',
+        lineColor: BORDER_DARK,
+        lineWidth: 0.24,
+      },
+      footStyles: {
+        fillColor: FOOT_BG,
+        textColor: INK_BLACK,
+        fontStyle: 'bold',
+        fontSize: 7.2,
+        lineColor: BORDER_DARK,
+        lineWidth: 0.24,
+      },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 8 },
+        1: { halign: 'left' },
+        2: { halign: 'left', cellWidth: 44 },
+        3: { halign: 'right', cellWidth: 24 },
+        4: { halign: 'right', cellWidth: 21 },
+        5: { halign: 'right', cellWidth: 24, fontStyle: 'bold' },
+      },
+    });
+  }
 
   const y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 3.5;
   const summaryW = 66;
@@ -1245,13 +1402,43 @@ export function downloadCreditDebitNotePDF(params: {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.2);
   doc.setTextColor(...INK_BLACK);
-  doc.text(amountToWordsINR(totalAmount), MARGIN_X, y + 6.5, { maxWidth: leftW });
+  const wordsText = amountToWordsINR(totalAmount);
+  doc.text(wordsText, MARGIN_X, y + 6.5, { maxWidth: leftW });
+
+  const wordsHeight = Math.max(8, doc.splitTextToSize(wordsText, leftW).length * 3.5 + 4);
+  if (hasItems && (remarks?.trim() || issueNumber || orderNumber)) {
+    const noteLines: string[] = [];
+    if (remarks?.trim()) noteLines.push(`Remarks: ${remarks.trim()}`);
+    if (issueNumber || orderNumber) {
+      noteLines.push(
+        `Reference: ${[issueNumber ? `Complaint ${issueNumber}` : '', orderNumber ? `Order ${orderNumber}` : ''].filter(Boolean).join(' • ')}`
+      );
+    }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.2);
+    doc.setTextColor(...INK_MUTED);
+    doc.text('REMARKS & REFERENCE', MARGIN_X, y + wordsHeight + 4.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(...INK_DARK);
+    doc.text(noteLines.join('\n'), MARGIN_X, y + wordsHeight + 8, { maxWidth: leftW });
+  }
 
   const rows: Array<[string, string, boolean?]> = [
-    ['Subtotal', formatINR(subtotalAmount, false)],
-    ['GST / Tax', formatINR(taxAmount, false)],
-    ['TOTAL (INR)', formatINR(totalAmount, false), true],
+    ['Taxable Value', formatINR(subtotalAmount, false)],
   ];
+  if (taxAmount > 0) {
+    if (isInterState) {
+      rows.push(['IGST', formatINR(resolvedIgst, false)]);
+    } else {
+      rows.push(['CGST', formatINR(resolvedCgst, false)]);
+      rows.push(['SGST', formatINR(resolvedSgst, false)]);
+    }
+  } else {
+    rows.push(['GST / Tax', '0.00']);
+  }
+  rows.push(['TOTAL (INR)', formatINR(totalAmount, false), true]);
+
   const rowH = 4.4;
   const boxH = rows.length * rowH + 1.8;
   doc.setDrawColor(...BORDER_DARK);
@@ -1280,7 +1467,7 @@ export function downloadCreditDebitNotePDF(params: {
 
   drawDigitalSignatoryBox(doc, {
     x: PAGE_W - MARGIN_X - 60,
-    y: y + boxH + 6,
+    y: y + Math.max(boxH, wordsHeight + 12) + 6,
     w: 60,
     tenant,
     docDate: noteDate,
