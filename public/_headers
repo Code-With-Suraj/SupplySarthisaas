@@ -1,0 +1,21 @@
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/icons/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
+
+/images/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
+
+/sw.js
+  ! Cache-Control
+  Cache-Control: no-cache, no-store, must-revalidate
