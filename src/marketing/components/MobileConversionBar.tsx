@@ -1,46 +1,41 @@
-import { MessageCircle } from 'lucide-react';
-import { getWhatsAppUrl } from '@/utils/contactLinks';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useMarketingLang } from '../context/LanguageContext';
 import { trackMarketingEvent } from '../utils/marketingAnalytics';
 
-interface MobileConversionBarProps {
-  onOpenDemo: (planName?: string) => void;
-}
+export function MobileConversionBar({ onOpenDemo }: { onOpenDemo: () => void }) {
+  const { t } = useMarketingLang();
+  const [visible, setVisible] = useState(false);
 
-const PREFILLED_MSG =
-  'Hello SupplySarthi Team, I am interested in managing my daily supply, delivery challans and monthly billing. Please share a product demo and pricing details.';
+  useEffect(() => {
+    const actions = document.getElementById('hero-cta-group');
+    if (!actions || !window.IntersectionObserver) {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => setVisible(!entry.isIntersecting), {
+      rootMargin: '-64px 0px 0px 0px',
+    });
+    observer.observe(actions);
+    return () => observer.disconnect();
+  }, []);
 
-export function MobileConversionBar({ onOpenDemo }: MobileConversionBarProps) {
-  const waUrl = getWhatsAppUrl(PREFILLED_MSG);
-
+  if (!visible) return null;
   return (
-    <div
-      role="region"
-      aria-label="Quick actions"
-      className="fixed bottom-0 inset-x-0 z-30 md:hidden border-t border-[#E2E8F0] bg-white/95 backdrop-blur-md px-3 py-2.5 shadow-[0_-6px_20px_rgba(15,23,42,0.08)]"
-      style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }}
-    >
-      <div className="grid grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          onClick={() => {
-            trackMarketingEvent('demo_booking_click', { location: 'mobile_sticky_bar' });
-            onOpenDemo();
-          }}
-          className="h-11 rounded-[10px] bg-[#047857] text-xs font-semibold text-white active:bg-[#065F46]"
-        >
-          Book Free Demo
-        </button>
-        <a
-          href={waUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={() => trackMarketingEvent('whatsapp_click', { location: 'mobile_sticky_bar' })}
-          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-[10px] border border-[#047857] bg-[#ECFDF5] text-xs font-semibold text-[#047857] active:bg-[#D1FAE5]"
-        >
-          <MessageCircle className="h-4 w-4" aria-hidden="true" />
-          WhatsApp
-        </a>
-      </div>
+    <div role="region" aria-label="Quick actions"
+      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 gap-2 border-t bg-white p-3 text-sm font-semibold shadow-lg lg:hidden"
+      style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+      <Link to="/onboarding" className="flex min-h-11 items-center justify-center rounded-xl bg-emerald-700 text-white"
+        onClick={() => trackMarketingEvent('trial_signup_click', { location: 'mobile_sticky_bar' })}>
+        {t('Sign up free', 'फ्री साइन अप')}
+      </Link>
+      <button type="button" className="rounded-xl border border-emerald-700 text-emerald-800"
+        onClick={() => {
+          trackMarketingEvent('demo_booking_click', { location: 'mobile_sticky_bar' });
+          onOpenDemo();
+        }}>
+        {t('Book a demo', 'डेमो बुक करें')}
+      </button>
     </div>
   );
 }

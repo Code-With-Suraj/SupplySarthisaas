@@ -128,7 +128,7 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
           : 'border-b border-[#E2E8F0]/70 bg-white/90 backdrop-blur-sm'
         }`}
     >
-      <div className="mx-auto flex h-[74px] max-w-[1280px] items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 lg:h-[74px] max-w-[1280px] items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* LEFT: Logo */}
         <Link
           to="/"
@@ -150,7 +150,7 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
             type="button"
             aria-expanded={openMenu === 'product'}
             onClick={() => setOpenMenu(openMenu === 'product' ? null : 'product')}
-            className={`inline-flex items-center gap-1 rounded-lg px-3.5 py-2 text-[14px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${openMenu === 'product' ? 'bg-[#ECFDF5] text-[#047857]' : 'text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+            className={`inline-flex items-center gap-1 rounded-lg px-2 xl:px-3.5 py-2 text-[14px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${openMenu === 'product' ? 'bg-[#ECFDF5] text-[#047857]' : 'text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
               }`}
           >
             {t('Product', 'प्रोडक्ट')}
@@ -161,7 +161,7 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
             type="button"
             aria-expanded={openMenu === 'solutions'}
             onClick={() => setOpenMenu(openMenu === 'solutions' ? null : 'solutions')}
-            className={`inline-flex items-center gap-1 rounded-lg px-3.5 py-2 text-[14px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${openMenu === 'solutions' ? 'bg-[#ECFDF5] text-[#047857]' : 'text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+            className={`inline-flex items-center gap-1 rounded-lg px-2 xl:px-3.5 py-2 text-[14px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${openMenu === 'solutions' ? 'bg-[#ECFDF5] text-[#047857]' : 'text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
               }`}
           >
             {t('Solutions', 'समाधान')}
@@ -172,7 +172,7 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
             type="button"
             aria-expanded={openMenu === 'resources'}
             onClick={() => setOpenMenu(openMenu === 'resources' ? null : 'resources')}
-            className={`inline-flex items-center gap-1 rounded-lg px-3.5 py-2 text-[14px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${openMenu === 'resources' ? 'bg-[#ECFDF5] text-[#047857]' : 'text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+            className={`inline-flex items-center gap-1 rounded-lg px-2 xl:px-3.5 py-2 text-[14px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${openMenu === 'resources' ? 'bg-[#ECFDF5] text-[#047857]' : 'text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
               }`}
           >
             {t('Resources', 'रिसोर्सेज')}
@@ -183,14 +183,14 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
             type="button"
             id="nav-link-pricing"
             onClick={() => scrollToId('pricing')}
-            className="rounded-lg px-3.5 py-2 text-[14px] font-medium text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669]"
+            className="rounded-lg px-2 xl:px-3.5 py-2 text-[14px] font-medium text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669]"
           >
             {t('Pricing', 'प्राइसिंग')}
           </button>
         </nav>
 
         {/* RIGHT: Language + Login + Start Free Trial */}
-        <div className="hidden md:flex items-center gap-2">
+        <div className="hidden lg:flex items-center gap-2">
           <button
             type="button"
             id="lang-toggle-btn"
@@ -210,6 +210,14 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
             {t('Login', 'लॉगिन')}
           </Link>
 
+          <button type="button" className="min-h-11 rounded-xl border border-emerald-700 px-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-50"
+            onClick={() => {
+              setOpenMenu(null);
+              trackMarketingEvent('demo_booking_click', { location: 'navbar' });
+              onOpenDemo();
+            }}>
+            {t('Book a demo', 'डेमो बुक करें')}
+          </button>
           <Link
             to="/onboarding"
             id="nav-trial-cta"
@@ -219,13 +227,13 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
             }}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] bg-[#047857] px-4 py-2 text-[14px] font-semibold text-white shadow-sm hover:bg-[#065F46] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] focus-visible:ring-offset-2"
           >
-            {t('Start Free Trial', 'फ्री ट्रायल शुरू करें')}
+            {t('Sign up free', 'फ्री साइन अप')}
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
 
         {/* Mobile Controls */}
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex items-center gap-2 lg:hidden">
           <button
             type="button"
             onClick={toggleLang}
@@ -435,7 +443,7 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
       {mobileOpen && (
         <div
           id="mobile-menu"
-          className="md:hidden border-t border-[#E2E8F0] bg-white px-4 py-4 space-y-1 shadow-xl max-h-[80vh] overflow-y-auto"
+          className="lg:hidden border-t border-[#E2E8F0] bg-white px-4 py-4 space-y-1 shadow-xl max-h-[80vh] overflow-y-auto"
         >
           {/* Product Accordion */}
           <div>
@@ -551,7 +559,7 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
               }}
               className="w-full rounded-[10px] bg-[#047857] py-2.5 text-center text-sm font-semibold text-white"
             >
-              {t('Start Free Trial', 'फ्री ट्रायल शुरू करें')}
+              {t('Sign up free', 'फ्री साइन अप')}
             </Link>
           </div>
         </div>
