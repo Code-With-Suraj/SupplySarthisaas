@@ -52,6 +52,7 @@ import {
 import { Order } from '@/types/database';
 import { OrderComplaintModal } from '@/buyer/OrderComplaintModal';
 import { SupplierComplaintModal } from '@/buyer/SupplierComplaintModal';
+import { buildLedgerSiteMap } from '@/utils/ledgerSite';
 import { toast } from 'sonner';
 
 function useBuyerContext() {
@@ -868,6 +869,28 @@ export function BuyerOrdersPage() {
     return computeLedgerWithRunningBalance(raw);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ledgerEntries, activeTenantId, activeCustomer, fromDate, toDate]);
+
+  const myLedgerSiteMap = useMemo(
+    () =>
+      buildLedgerSiteMap({
+        entries: myLedger,
+        invoices: myInvoices,
+        creditNotes: myCreditNotes,
+        debitNotes: myDebitNotes,
+        issues: myIssues,
+        orders: myOrders,
+        sites: availableSites,
+      }),
+    [myLedger, myInvoices, myCreditNotes, myDebitNotes, myIssues, myOrders, availableSites]
+  );
+
+  const myLedgerSiteNames = useMemo(() => {
+    const rec: Record<string, string> = {};
+    myLedgerSiteMap.forEach((site, entryId) => {
+      rec[entryId] = site.site_name;
+    });
+    return rec;
+  }, [myLedgerSiteMap]);
 
   if (!activeCustomer || !activeSupplier) return null;
 
@@ -1759,6 +1782,8 @@ export function BuyerOrdersPage() {
                     entries: myLedger,
                     tenant: activeSupplier,
                     customer: activeCustomer,
+                    settings,
+                    siteNameByEntryId: myLedgerSiteNames,
                   })
                 }
               >
@@ -1771,11 +1796,12 @@ export function BuyerOrdersPage() {
                   exportToExcel({
                     filename: `Ledger-${activeSupplier.slug}-${activeCustomer.customer_code}`,
                     sheetName: 'Ledger',
-                    headers: ['Date', 'Doc No', 'Particulars', 'Debit', 'Credit', 'Balance'],
+                    headers: ['Date', 'Doc No', 'Particulars', 'Buyer Site', 'Debit', 'Credit', 'Balance'],
                     rows: myLedger.map((e) => [
                       e.entry_date,
                       e.doc_number,
                       e.particulars,
+                      myLedgerSiteNames[e.id] ?? '',
                       e.debit,
                       e.credit,
                       e.running_balance,
@@ -1795,26 +1821,37 @@ export function BuyerOrdersPage() {
           ) : (
             <>
               <div className="md:hidden space-y-3">
-                {myLedger.map((e) => (
-                  <MobileDataCard
-                    key={e.id}
-                    title={<span className="font-mono font-bold text-[#0F172A]">{e.doc_number}</span>}
-                    subtitle={e.particulars}
-                    amount={formatINR(e.running_balance)}
-                    amountLabel="Balance"
-                    fields={[
-                      { label: 'Date', value: formatDateIN(e.entry_date) },
-                      {
-                        label: e.debit > 0 ? 'Debit' : 'Credit',
-                        value: (
-                          <span className={e.debit > 0 ? 'text-[#0F172A] font-semibold' : 'text-[#16A34A] font-semibold'}>
-                            {e.debit > 0 ? formatINR(e.debit) : formatINR(e.credit)}
-                          </span>
-                        ),
-                      },
-                    ]}
-                  />
-                ))}
+                {myLedger.map((e) => {
+                  const site = myLedgerSiteMap.get(e.id);
+                  return (
+                    <MobileDataCard
+                      key={e.id}
+                      title={<span className="font-mono font-bold text-[#0F172A]">{e.doc_number}</span>}
+                      subtitle={e.particulars}
+                      amount={formatINR(e.running_balance)}
+                      amountLabel="Balance"
+                      fields={[
+                        { label: 'Date', value: formatDateIN(e.entry_date) },
+                        {
+                          label: 'Buyer Site',
+                          value: site ? (
+                            <span className="inline-flex items-center gap-1 text-[#15803D] font-medium">
+                              <MapPin className="w-3 h-3 shrink-0" /> {site.site_name}
+                            </span>
+                          ) : '—',
+                        },
+                        {
+                          label: e.debit > 0 ? 'Debit' : 'Credit',
+                          value: (
+                            <span className={e.debit > 0 ? 'text-[#0F172A] font-semibold' : 'text-[#16A34A] font-semibold'}>
+                              {e.debit > 0 ? formatINR(e.debit) : formatINR(e.credit)}
+                            </span>
+                          ),
+                        },
+                      ]}
+                    />
+                  );
+                })}
               </div>
               <Card className="hidden md:block overflow-hidden">
                 <div className="overflow-x-auto">
@@ -1824,28 +1861,42 @@ export function BuyerOrdersPage() {
                         <th className="px-4 py-3 font-semibold">Date</th>
                         <th className="px-4 py-3 font-semibold">Document #</th>
                         <th className="px-4 py-3 font-semibold">Particulars</th>
+                        <th className="px-4 py-3 font-semibold">Buyer Site</th>
                         <th className="px-4 py-3 font-semibold text-right">Debit</th>
                         <th className="px-4 py-3 font-semibold text-right">Credit</th>
                         <th className="px-4 py-3 font-semibold text-right">Running Balance</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0]">
-                      {myLedger.map((e) => (
-                        <tr key={e.id} className="hover:bg-[#F8FAFC]">
-                          <td className="px-4 py-3 whitespace-nowrap">{formatDateIN(e.entry_date)}</td>
-                          <td className="px-4 py-3 font-mono">{e.doc_number}</td>
-                          <td className="px-4 py-3 font-medium">{e.particulars}</td>
-                          <td className="px-4 py-3 text-right tabular-nums">
-                            {e.debit > 0 ? formatINR(e.debit) : '—'}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums text-[#16A34A]">
-                            {e.credit > 0 ? formatINR(e.credit) : '—'}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums font-bold">
-                            {formatINR(e.running_balance)}
-                          </td>
-                        </tr>
-                      ))}
+                      {myLedger.map((e) => {
+                        const site = myLedgerSiteMap.get(e.id);
+                        return (
+                          <tr key={e.id} className="hover:bg-[#F8FAFC]">
+                            <td className="px-4 py-3 whitespace-nowrap">{formatDateIN(e.entry_date)}</td>
+                            <td className="px-4 py-3 font-mono">{e.doc_number}</td>
+                            <td className="px-4 py-3 font-medium">{e.particulars}</td>
+                            <td className="px-4 py-3">
+                              {site ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-medium text-[#15803D] whitespace-nowrap">
+                                  <MapPin className="w-3 h-3 shrink-0" />
+                                  {site.site_name}
+                                </span>
+                              ) : (
+                                <span className="text-[#94A3B8]">—</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-right tabular-nums">
+                              {e.debit > 0 ? formatINR(e.debit) : '—'}
+                            </td>
+                            <td className="px-4 py-3 text-right tabular-nums text-[#16A34A]">
+                              {e.credit > 0 ? formatINR(e.credit) : '—'}
+                            </td>
+                            <td className="px-4 py-3 text-right tabular-nums font-bold">
+                              {formatINR(e.running_balance)}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Activity, Building2, CreditCard, LayoutDashboard, LogOut, ShieldAlert } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
@@ -97,7 +98,16 @@ export function PlatformLayout() {
         </header>
 
         <main className="flex-1 p-3.5 sm:p-5 pb-mobile-nav md:pb-6 max-w-7xl w-full mx-auto">
-          <Outlet />
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center py-16 text-xs text-[#64748B]">
+                <span className="inline-block w-4 h-4 mr-2 rounded-full border-2 border-[#CBD5E1] border-t-[#15803D] animate-spin" />
+                Loading view...
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
 

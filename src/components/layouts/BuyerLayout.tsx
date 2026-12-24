@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -230,7 +230,16 @@ export function BuyerLayout() {
             </div>
           </div>
         ) : (
-          <Outlet />
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center py-16 text-xs text-[#64748B]">
+                <span className="inline-block w-4 h-4 mr-2 rounded-full border-2 border-[#CBD5E1] border-t-[#15803D] animate-spin" />
+                Loading view...
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         )}
       </main>
 

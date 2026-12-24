@@ -218,12 +218,19 @@ function drawBillShipBox(
     : billAddr;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.7);
+  doc.setFontSize(6.6);
   const billAddrLines = billAddr ? (doc.splitTextToSize(billAddr, colW1 - 5) as string[]).slice(0, 2) : [];
   const shipAddrLines = shipAddr ? (doc.splitTextToSize(shipAddr, colW2 - 5) as string[]).slice(0, 2) : [];
 
+  // Pre-wrap details lines so long reasons never overlap subsequent lines
+  const wrappedDetailBlocks = hasDetails
+    ? detailsLines.map((line) => doc.splitTextToSize(line, colW3 - 5) as string[])
+    : [];
+  const totalDetailLines = wrappedDetailBlocks.reduce((sum, blk) => sum + Math.max(blk.length, 1), 0);
+  const detailsHeight = hasDetails ? 8 + totalDetailLines * 2.9 + Math.max(0, wrappedDetailBlocks.length - 1) * 1.1 : 0;
+
   const maxLines = Math.max(billAddrLines.length, shipAddrLines.length, 1);
-  const bodyH = Math.max(15 + maxLines * 2.8, detailsLines.length * 3.5 + 8, 20);
+  const bodyH = Math.max(15 + maxLines * 2.9, detailsHeight + 2.5, 21);
 
   // Header bar for BILL TO / SHIP TO / DETAILS
   doc.setFillColor(...FOOT_BG);
@@ -302,14 +309,25 @@ function drawBillShipBox(
     doc.text(`GSTIN: ${shipGst}`, sX, sY + 3.5, { maxWidth: colW2 - 5 });
   }
 
-  // Column 3: Document Details
+  // Column 3: Document Details (dynamically wrapped with proper vertical spacing)
   if (hasDetails) {
     const dX = MARGIN_X + colW1 + colW2 + 2.5;
+    let dY = startY + 8;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.6);
     doc.setTextColor(...INK_DARK);
-    detailsLines.forEach((line, idx) => {
-      doc.text(line, dX, startY + 8 + idx * 3.5, { maxWidth: colW3 - 5 });
+    wrappedDetailBlocks.forEach((lines, idx) => {
+      const safeLines = lines.length > 0 ? lines : [''];
+      const isLast = idx === wrappedDetailBlocks.length - 1;
+      if (isLast && detailsLines[idx]?.startsWith('Total:')) {
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(...INK_BLACK);
+      } else {
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(...INK_DARK);
+      }
+      doc.text(safeLines, dX, dY);
+      dY += safeLines.length * 2.9 + 1.1;
     });
   }
 
@@ -1485,8 +1503,9 @@ export function downloadLedgerStatementPDF(params: {
   tenant: Tenant;
   customer: SupplierCustomer;
   settings?: BusinessSettings;
+  siteNameByEntryId?: Record<string, string>;
 }) {
-  const { entries, tenant, customer, settings } = params;
+  const { entries, tenant, customer, settings, siteNameByEntryId } = params;
   const withBalance = computeLedgerWithRunningBalance(entries);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
@@ -1566,12 +1585,13 @@ export function downloadLedgerStatementPDF(params: {
   autoTable(doc, {
     startY: stripY + 14,
     margin: { left: MARGIN_X, right: MARGIN_X, bottom: 13 },
-    head: [['Date', 'Doc No.', 'Type', 'Particulars', 'Debit (INR)', 'Credit (INR)', 'Balance (INR)']],
+    head: [['Date', 'Doc No.', 'Type', 'Particulars', 'Buyer Site', 'Debit (INR)', 'Credit (INR)', 'Balance (INR)']],
     body: withBalance.map((e) => [
       formatDateIN(e.entry_date),
       e.doc_number,
       e.doc_type.replace(/_/g, ' '),
       e.particulars,
+      siteNameByEntryId?.[e.id] || '—',
       e.debit > 0 ? formatINR(e.debit, false) : '',
       e.credit > 0 ? formatINR(e.credit, false) : '',
       `${formatINR(Math.abs(e.running_balance), false)} ${e.running_balance >= 0 ? 'Dr' : 'Cr'}`,
@@ -1582,6 +1602,7 @@ export function downloadLedgerStatementPDF(params: {
         '',
         '',
         `TOTAL (${withBalance.length} entries)`,
+        '',
         formatINR(totalDebit, false),
         formatINR(totalCredit, false),
         `${formatINR(Math.abs(closingBalance), false)} ${closingBalance >= 0 ? 'Dr' : 'Cr'}`,
@@ -1615,13 +1636,14 @@ export function downloadLedgerStatementPDF(params: {
     },
     alternateRowStyles: { fillColor: ALT_ROW_BG },
     columnStyles: {
-      0: { cellWidth: 18, halign: 'center' },
-      1: { cellWidth: 25, halign: 'left' },
-      2: { cellWidth: 20, halign: 'center' },
+      0: { cellWidth: 16, halign: 'center' },
+      1: { cellWidth: 23, halign: 'left' },
+      2: { cellWidth: 18, halign: 'center' },
       3: { halign: 'left' },
-      4: { cellWidth: 21, halign: 'right' },
-      5: { cellWidth: 21, halign: 'right' },
-      6: { cellWidth: 25, halign: 'right', fontStyle: 'bold' },
+      4: { cellWidth: 26, halign: 'left' },
+      5: { cellWidth: 19, halign: 'right' },
+      6: { cellWidth: 19, halign: 'right' },
+      7: { cellWidth: 23, halign: 'right', fontStyle: 'bold' },
     },
   });
 

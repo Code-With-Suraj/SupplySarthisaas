@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -678,7 +678,16 @@ export function SupplierLayout() {
               </div>
             </div>
           ) : (
-            <Outlet />
+            <Suspense
+              fallback={
+                <div className="flex items-center justify-center py-16 text-xs text-[#64748B]">
+                  <span className="inline-block w-4 h-4 mr-2 rounded-full border-2 border-[#CBD5E1] border-t-[#15803D] animate-spin" />
+                  Loading view...
+                </div>
+              }
+            >
+              <Outlet />
+            </Suspense>
           )}
         </main>
       </div>
