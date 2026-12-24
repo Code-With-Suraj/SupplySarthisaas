@@ -78,6 +78,7 @@ const BuyerHomePage = lazy(() => import('@/buyer/BuyerPortalPages').then((m) => 
 const BuyerCataloguePage = lazy(() => import('@/buyer/BuyerPortalPages').then((m) => ({ default: m.BuyerCataloguePage })));
 const BuyerCartPage = lazy(() => import('@/buyer/BuyerPortalPages').then((m) => ({ default: m.BuyerCartPage })));
 const BuyerOrdersPage = lazy(() => import('@/buyer/BuyerPortalPages').then((m) => ({ default: m.BuyerOrdersPage })));
+const BuyerEditOrderPage = lazy(() => import('@/buyer/BuyerEditOrderPage').then((m) => ({ default: m.BuyerEditOrderPage })));
 const BuyerAccountPage = lazy(() => import('@/buyer/BuyerPortalPages').then((m) => ({ default: m.BuyerAccountPage })));
 
 const PlatformOverviewPage = lazy(() => import('@/platform/PlatformAdminPages').then((m) => ({ default: m.PlatformOverviewPage })));
@@ -339,6 +340,7 @@ export function App() {
             <Route path="products" element={<BuyerCataloguePage />} />
             <Route path="cart" element={<BuyerCartPage />} />
             <Route path="orders" element={<BuyerOrdersPage />} />
+            <Route path="orders/:orderId/edit" element={<BuyerEditOrderPage />} />
             <Route path="account" element={<BuyerAccountPage />} />
           </Route>
 
