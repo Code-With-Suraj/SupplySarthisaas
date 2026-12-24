@@ -405,10 +405,25 @@ interface AppState {
   submitComplaint: (params: {
     tenantId: string;
     customerId: string;
-    orderId: string;
+    orderId?: string;
+    issueType?: 'order_linked' | 'standalone';
+    invoiceId?: string;
+    referenceInvoiceNumber?: string;
+    referenceInvoiceDate?: string;
+    accountingReasonCode?: Issue['accounting_reason_code'];
+    isInterState?: boolean;
+    placeOfSupplyCode?: string;
     category: Issue['category'];
     description: string;
-    items: { product_id: string; claimed_qty: number; unit_rate: number; gst_rate_pct: number }[];
+    items: {
+      product_id?: string;
+      description?: string;
+      hsn_sac_code?: string;
+      unit_code?: string;
+      claimed_qty: number;
+      unit_rate: number;
+      gst_rate_pct: number;
+    }[];
     evidenceUrls?: string[];
   }) => { ok: boolean; issue?: Issue; error?: string };
   approveComplaint: (params: {
@@ -3420,48 +3435,96 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   submitComplaint: (params) => {
     const state = get();
-    const order = state.orders.find((o) => o.tenant_id === params.tenantId && o.id === params.orderId);
-    if (!order) return { ok: false, error: 'Order not found.' };
+    const issueType = params.issueType ?? (params.orderId ? 'order_linked' : 'standalone');
+    if (params.items.length === 0) {
+      return { ok: false, error: 'Select at least one product or add a claim line item.' };
+    }
 
-    for (const item of params.items) {
-      const oi = order.items.find((x) => x.product_id === item.product_id);
-      const maxEligible = oi ? (oi.delivered_qty > 0 ? oi.delivered_qty : oi.ordered_qty) : 0;
-      if (item.claimed_qty > maxEligible) {
-        return { ok: false, error: 'Claimed quantity cannot exceed eligible delivered quantity.' };
+    let orderNumber: string | undefined;
+    if (issueType === 'order_linked') {
+      const order = state.orders.find((o) => o.tenant_id === params.tenantId && o.id === params.orderId);
+      if (!order) return { ok: false, error: 'Order not found.' };
+      orderNumber = order.order_number;
+
+      for (const item of params.items) {
+        if (item.claimed_qty <= 0) {
+          return { ok: false, error: 'Claimed quantity must be greater than zero.' };
+        }
+        const oi = order.items.find((x) => x.product_id === item.product_id);
+        const maxEligible = oi ? (oi.delivered_qty > 0 ? oi.delivered_qty : oi.ordered_qty) : 0;
+        if (item.claimed_qty > maxEligible) {
+          return { ok: false, error: `Claimed quantity for ${oi?.product_name_snapshot ?? 'item'} cannot exceed eligible quantity (${maxEligible}).` };
+        }
       }
     }
+
+    const isInter = Boolean(params.isInterState);
+    let claimedSubtotal = 0;
+    let claimedTax = 0;
+    const items = params.items.map((it) => {
+      const prod = it.product_id ? state.products.find((p) => p.id === it.product_id) : undefined;
+      const taxable = round2(it.claimed_qty * it.unit_rate);
+      const tax = round2(taxable * (it.gst_rate_pct / 100));
+      claimedSubtotal = round2(claimedSubtotal + taxable);
+      claimedTax = round2(claimedTax + tax);
+      return {
+        id: `ii-${crypto.randomUUID().slice(0, 8)}`,
+        product_id: it.product_id,
+        product_name: it.description || prod?.name || 'Claim Line Item',
+        description: it.description,
+        hsn_sac_code: it.hsn_sac_code ?? prod?.hsn_sac_code,
+        unit_code: it.unit_code ?? prod?.unit_code,
+        claimed_qty: it.claimed_qty,
+        approved_qty: 0,
+        unit_rate: it.unit_rate,
+        gst_rate_pct: it.gst_rate_pct,
+        taxable_amount: taxable,
+        tax_amount: tax,
+        line_total: round2(taxable + tax),
+      };
+    });
+    const claimedTotal = round2(claimedSubtotal + claimedTax);
+    const cgst = isInter ? 0 : round2(claimedTax / 2);
+    const sgst = isInter ? 0 : round2(claimedTax - cgst);
+    const igst = isInter ? claimedTax : 0;
 
     const { num: issNum, nextCounters } = nextNumber(state.docCounters, 'ISS');
     const issue: Issue = {
       id: `iss-${crypto.randomUUID().slice(0, 8)}`,
       tenant_id: params.tenantId,
       issue_number: issNum,
+      issue_type: issueType,
       customer_id: params.customerId,
-      order_id: order.id,
-      order_number: order.order_number,
+      order_id: params.orderId,
+      order_number: orderNumber,
+      invoice_id: params.invoiceId,
+      reference_invoice_number: params.referenceInvoiceNumber,
+      reference_invoice_date: params.referenceInvoiceDate,
+      accounting_reason_code: params.accountingReasonCode,
+      is_inter_state: isInter,
+      place_of_supply_code: params.placeOfSupplyCode,
+      claimed_subtotal: claimedSubtotal,
+      claimed_tax_amount: claimedTax,
+      claimed_total_amount: claimedTotal,
+      cgst_amount: cgst,
+      sgst_amount: sgst,
+      igst_amount: igst,
       category: params.category,
       status: 'open',
       description: params.description,
       approved_credit_amount: 0,
       evidence_urls: params.evidenceUrls ?? [],
-      items: params.items.map((it) => {
-        const prod = state.products.find((p) => p.id === it.product_id);
-        return {
-          id: `ii-${crypto.randomUUID().slice(0, 8)}`,
-          product_id: it.product_id,
-          product_name: prod?.name ?? 'Product',
-          claimed_qty: it.claimed_qty,
-          approved_qty: 0,
-          unit_rate: it.unit_rate,
-          gst_rate_pct: it.gst_rate_pct,
-        };
-      }),
+      items,
       created_at: new Date().toISOString().slice(0, 10),
     };
 
     set({ issues: [issue, ...state.issues], docCounters: nextCounters });
     if (state.dataSource === 'supabase') {
-      void sbSubmitComplaint(params).then(() => {
+      void sbSubmitComplaint(params).then((res) => {
+        if (res.error) {
+          console.error('Failed to submit complaint to Supabase:', res.error);
+          set({ syncStatus: 'error', lastSyncError: res.error });
+        }
         if (state.session?.activePortal === 'buyer') void get().syncBuyerFromSupabase();
         else void get().syncFromSupabase(params.tenantId);
       });
@@ -3475,21 +3538,45 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!issue) return { ok: false, error: 'Complaint not found.' };
     if (issue.credit_note_id) return { ok: false, error: 'Credit note already generated for this complaint (duplicate prevented).' };
 
+    let totalSub = 0;
+    let totalTax = 0;
     let totalCredit = 0;
+    let anyPartial = false;
+    let totalApprovedQty = 0;
+    const isInter = Boolean(issue.is_inter_state);
     const updatedItems = issue.items.map((ii) => {
       const app = params.approvedItems.find((a) => a.item_id === ii.id);
       const qty = app ? app.approved_qty : 0;
       if (qty > ii.claimed_qty) throw new Error('Approved quantity exceeds claimed quantity.');
+      if (qty < ii.claimed_qty) anyPartial = true;
+      totalApprovedQty += qty;
       const lineSub = round2(qty * ii.unit_rate);
       const lineTax = round2(lineSub * (ii.gst_rate_pct / 100));
+      totalSub = round2(totalSub + lineSub);
+      totalTax = round2(totalTax + lineTax);
       totalCredit = round2(totalCredit + lineSub + lineTax);
       return { ...ii, approved_qty: qty };
     });
 
+    if (totalApprovedQty <= 0) {
+      return { ok: false, error: 'At least one item must have an approved quantity greater than zero.' };
+    }
+
+    const cgst = isInter ? 0 : round2(totalTax / 2);
+    const sgst = isInter ? 0 : round2(totalTax - cgst);
+    const igst = isInter ? totalTax : 0;
+    const nextStatus: Issue['status'] = anyPartial ? 'partially_approved' : 'approved';
+    const cnReasonMap: Record<string, string> = {
+      '01_sales_return': 'product_return',
+      '02_post_sale_discount': 'discount_adjustment',
+      '04_invoice_correction': 'price_difference',
+      '06_quality_defect': 'damaged_goods',
+      '07_short_quantity': 'missing_quantity',
+    };
+    const cnReason = (issue.accounting_reason_code && cnReasonMap[issue.accounting_reason_code]) || 'complaint_resolution';
+
     let cn: CreditNote;
     if (state.dataSource === 'supabase') {
-      // Only create a single authoritative Credit Note in Postgres via sbApproveComplaint RPC.
-      // Previously calling createCreditNote() here also invoked sbCreateCreditNote(), causing 2 duplicate CNs.
       const settings = state.businessSettings.find((b) => b.tenant_id === params.tenantId);
       const { num, nextCounters } = nextNumber(state.docCounters, settings?.credit_note_prefix ?? 'CN');
       const today = new Date().toISOString().slice(0, 10);
@@ -3498,10 +3585,19 @@ export const useAppStore = create<AppState>((set, get) => ({
         tenant_id: params.tenantId,
         credit_note_number: num,
         customer_id: issue.customer_id,
+        invoice_id: issue.invoice_id,
+        issue_id: issue.id,
         note_date: today,
-        reason: 'complaint_resolution',
-        subtotal_amount: totalCredit,
-        tax_amount: 0,
+        reason: cnReason,
+        original_invoice_number: issue.reference_invoice_number,
+        original_invoice_date: issue.reference_invoice_date,
+        accounting_reason_code: issue.accounting_reason_code,
+        is_inter_state: isInter,
+        cgst_amount: cgst,
+        sgst_amount: sgst,
+        igst_amount: igst,
+        subtotal_amount: totalSub,
+        tax_amount: totalTax,
         total_amount: totalCredit,
         status: 'posted',
         remarks: params.remarks,
@@ -3514,7 +3610,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           i.id === issue.id
             ? {
                 ...i,
-                status: 'approved',
+                status: nextStatus,
                 supplier_remarks: params.remarks,
                 approved_credit_amount: totalCredit,
                 credit_note_id: cn.id,
@@ -3533,14 +3629,33 @@ export const useAppStore = create<AppState>((set, get) => ({
       return { ok: true, creditNote: cn };
     }
 
-    cn = get().createCreditNote(params.tenantId, issue.customer_id, totalCredit, 'complaint_resolution', params.remarks);
+    cn = get().createCreditNote(params.tenantId, issue.customer_id, totalCredit, cnReason, params.remarks);
 
     set({
+      creditNotes: get().creditNotes.map((item) =>
+        item.id === cn.id
+          ? {
+              ...item,
+              invoice_id: issue.invoice_id,
+              issue_id: issue.id,
+              original_invoice_number: issue.reference_invoice_number,
+              original_invoice_date: issue.reference_invoice_date,
+              accounting_reason_code: issue.accounting_reason_code,
+              is_inter_state: isInter,
+              cgst_amount: cgst,
+              sgst_amount: sgst,
+              igst_amount: igst,
+              subtotal_amount: totalSub,
+              tax_amount: totalTax,
+              total_amount: totalCredit,
+            }
+          : item
+      ),
       issues: get().issues.map((i) =>
         i.id === issue.id
           ? {
               ...i,
-              status: 'approved',
+              status: nextStatus,
               supplier_remarks: params.remarks,
               approved_credit_amount: totalCredit,
               credit_note_id: cn.id,

@@ -424,15 +424,22 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
   const issueItemsByIssue = new Map<string, Issue['items']>();
   for (const ii of issueItemsRes.data ?? []) {
     const arr = issueItemsByIssue.get(ii.issue_id) ?? [];
+    const prodInfo = ii.product_id ? prodNameMap.get(ii.product_id) : undefined;
     arr.push({
       id: ii.id,
-      product_id: ii.product_id,
-      product_name: prodNameMap.get(ii.product_id)?.name ?? 'Product',
+      product_id: ii.product_id ?? undefined,
+      product_name: ii.description || prodInfo?.name || 'Claim Line Item',
+      description: ii.description ?? undefined,
+      hsn_sac_code: ii.hsn_sac_code ?? undefined,
+      unit_code: ii.unit_code ?? prodInfo?.unit ?? undefined,
       delivery_item_id: ii.delivery_item_id ?? undefined,
       claimed_qty: num(ii.claimed_qty),
       approved_qty: num(ii.approved_qty),
       unit_rate: num(ii.unit_rate),
       gst_rate_pct: num(ii.gst_rate_pct),
+      taxable_amount: ii.taxable_amount != null ? num(ii.taxable_amount) : undefined,
+      tax_amount: ii.tax_amount != null ? num(ii.tax_amount) : undefined,
+      line_total: ii.line_total != null ? num(ii.line_total) : undefined,
     });
     issueItemsByIssue.set(ii.issue_id, arr);
   }
@@ -441,17 +448,30 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
     id: iss.id,
     tenant_id: iss.tenant_id,
     issue_number: iss.issue_number,
+    issue_type: iss.issue_type ?? (iss.order_id ? 'order_linked' : 'standalone'),
     customer_id: iss.customer_id,
-    order_id: iss.order_id,
-    order_number: orderMap.get(iss.order_id) ?? '—',
+    order_id: iss.order_id ?? undefined,
+    order_number: iss.order_id ? (orderMap.get(iss.order_id) ?? '—') : undefined,
     delivery_id: iss.delivery_id ?? undefined,
+    invoice_id: iss.invoice_id ?? undefined,
+    reference_invoice_number: iss.reference_invoice_number ?? undefined,
+    reference_invoice_date: iss.reference_invoice_date ?? undefined,
+    accounting_reason_code: iss.accounting_reason_code ?? undefined,
+    is_inter_state: Boolean(iss.is_inter_state),
+    place_of_supply_code: iss.place_of_supply_code ?? undefined,
+    claimed_subtotal: num(iss.claimed_subtotal),
+    claimed_tax_amount: num(iss.claimed_tax_amount),
+    claimed_total_amount: num(iss.claimed_total_amount),
+    cgst_amount: num(iss.cgst_amount),
+    sgst_amount: num(iss.sgst_amount),
+    igst_amount: num(iss.igst_amount),
     category: iss.category,
     status: iss.status,
     description: iss.description,
     supplier_remarks: iss.supplier_remarks ?? undefined,
     approved_credit_amount: num(iss.approved_credit_amount),
     credit_note_id: iss.credit_note_id ?? undefined,
-    evidence_urls: [],
+    evidence_urls: Array.isArray(iss.evidence_urls) ? iss.evidence_urls : [],
     items: issueItemsByIssue.get(iss.id) ?? [],
     created_at: String(iss.created_at ?? '').slice(0, 10),
   }));
@@ -636,6 +656,13 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
       issue_id: cn.issue_id ?? undefined,
       note_date: cn.note_date,
       reason: cn.reason,
+      original_invoice_number: cn.original_invoice_number ?? undefined,
+      original_invoice_date: cn.original_invoice_date ?? undefined,
+      accounting_reason_code: cn.accounting_reason_code ?? undefined,
+      is_inter_state: Boolean(cn.is_inter_state),
+      cgst_amount: cn.cgst_amount != null ? num(cn.cgst_amount) : undefined,
+      sgst_amount: cn.sgst_amount != null ? num(cn.sgst_amount) : undefined,
+      igst_amount: cn.igst_amount != null ? num(cn.igst_amount) : undefined,
       subtotal_amount: num(cn.subtotal_amount),
       tax_amount: num(cn.tax_amount),
       total_amount: num(cn.total_amount),
@@ -1248,12 +1275,13 @@ export async function sbCreateDebitNote(tenantId: string, customerId: string, am
 
 export async function sbApproveComplaint(tenantId: string, issueId: string, approvedItems: { item_id: string; approved_qty: number }[], remarks?: string) {
   if (!supabase) return;
-  await supabase.rpc('approve_complaint_with_credit_note', {
+  const { error } = await supabase.rpc('approve_complaint_with_credit_note', {
     p_tenant_id: tenantId,
     p_issue_id: issueId,
     p_approved_items: approvedItems.map((a) => ({ issue_item_id: a.item_id, approved_qty: a.approved_qty })),
     p_remarks: remarks ?? null,
   });
+  if (error) throw new Error(error.message);
 }
 
 export async function sbUpdateTenantProfile(tenantId: string, patch: Partial<Tenant>) {
@@ -1534,39 +1562,96 @@ export async function sbUpdateStaffRole(tenantId: string, memberId: string, role
 export async function sbSubmitComplaint(params: {
   tenantId: string;
   customerId: string;
-  orderId: string;
+  orderId?: string;
+  issueType?: 'order_linked' | 'standalone';
+  invoiceId?: string;
+  referenceInvoiceNumber?: string;
+  referenceInvoiceDate?: string;
+  accountingReasonCode?: Issue['accounting_reason_code'];
+  isInterState?: boolean;
+  placeOfSupplyCode?: string;
   category: Issue['category'];
   description: string;
-  items: { product_id: string; claimed_qty: number; unit_rate: number; gst_rate_pct: number }[];
+  evidenceUrls?: string[];
+  items: {
+    product_id?: string;
+    description?: string;
+    hsn_sac_code?: string;
+    unit_code?: string;
+    claimed_qty: number;
+    unit_rate: number;
+    gst_rate_pct: number;
+  }[];
 }) {
   if (!supabase) return { error: 'Supabase not configured' };
   const issueNumber = `ISS-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
+  const isInter = Boolean(params.isInterState);
+  let claimedSubtotal = 0;
+  let claimedTax = 0;
+  const computedItems = params.items.map((it) => {
+    const taxable = Math.round(it.claimed_qty * it.unit_rate * 100) / 100;
+    const tax = Math.round(taxable * (it.gst_rate_pct / 100) * 100) / 100;
+    claimedSubtotal = Math.round((claimedSubtotal + taxable) * 100) / 100;
+    claimedTax = Math.round((claimedTax + tax) * 100) / 100;
+    return {
+      ...it,
+      taxable_amount: taxable,
+      tax_amount: tax,
+      line_total: Math.round((taxable + tax) * 100) / 100,
+    };
+  });
+  const claimedTotal = Math.round((claimedSubtotal + claimedTax) * 100) / 100;
+  const cgst = isInter ? 0 : Math.round((claimedTax / 2) * 100) / 100;
+  const sgst = isInter ? 0 : Math.round((claimedTax - cgst) * 100) / 100;
+  const igst = isInter ? claimedTax : 0;
+
   const { data: iss, error } = await supabase
     .from('issues')
     .insert({
       tenant_id: params.tenantId,
       issue_number: issueNumber,
+      issue_type: params.issueType ?? (params.orderId ? 'order_linked' : 'standalone'),
       customer_id: params.customerId,
-      order_id: params.orderId,
+      order_id: params.orderId || null,
+      invoice_id: params.invoiceId || null,
+      reference_invoice_number: params.referenceInvoiceNumber || null,
+      reference_invoice_date: params.referenceInvoiceDate || null,
+      accounting_reason_code: params.accountingReasonCode || null,
+      is_inter_state: isInter,
+      place_of_supply_code: params.placeOfSupplyCode || null,
+      claimed_subtotal: claimedSubtotal,
+      claimed_tax_amount: claimedTax,
+      claimed_total_amount: claimedTotal,
+      cgst_amount: cgst,
+      sgst_amount: sgst,
+      igst_amount: igst,
       category: params.category,
       status: 'open',
       description: params.description,
+      evidence_urls: params.evidenceUrls ?? [],
     })
     .select()
     .single();
   if (error || !iss) return { error: error?.message ?? 'Failed to create complaint' };
-  if (params.items.length > 0) {
-    await supabase.from('issue_items').insert(
-      params.items.map((it) => ({
+  if (computedItems.length > 0) {
+    const { error: itemErr } = await supabase.from('issue_items').insert(
+      computedItems.map((it) => ({
         tenant_id: params.tenantId,
         issue_id: iss.id,
-        product_id: it.product_id,
+        product_id: it.product_id || null,
+        description: it.description || null,
+        hsn_sac_code: it.hsn_sac_code || null,
+        unit_code: it.unit_code || null,
         claimed_qty: it.claimed_qty,
         approved_qty: 0,
         unit_rate: it.unit_rate,
         gst_rate_pct: it.gst_rate_pct,
+        taxable_amount: it.taxable_amount,
+        tax_amount: it.tax_amount,
+        line_total: it.line_total,
       }))
     );
+    if (itemErr) return { error: itemErr.message };
   }
   return { id: iss.id as string };
 }
@@ -1907,8 +1992,16 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
       credit_note_number: cn.credit_note_number,
       customer_id: cn.customer_id,
       invoice_id: cn.invoice_id ?? undefined,
+      issue_id: cn.issue_id ?? undefined,
       note_date: cn.note_date,
       reason: cn.reason,
+      original_invoice_number: cn.original_invoice_number ?? undefined,
+      original_invoice_date: cn.original_invoice_date ?? undefined,
+      accounting_reason_code: cn.accounting_reason_code ?? undefined,
+      is_inter_state: Boolean(cn.is_inter_state),
+      cgst_amount: cn.cgst_amount != null ? num(cn.cgst_amount) : undefined,
+      sgst_amount: cn.sgst_amount != null ? num(cn.sgst_amount) : undefined,
+      igst_amount: cn.igst_amount != null ? num(cn.igst_amount) : undefined,
       subtotal_amount: num(cn.subtotal_amount),
       tax_amount: num(cn.tax_amount),
       total_amount: num(cn.total_amount),
@@ -1934,24 +2027,45 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
     issues: (issRes.data ?? []).map((iss) => {
       const items = (issiRes.data ?? [])
         .filter((ii) => ii.issue_id === iss.id)
-        .map((ii) => ({
-          id: ii.id,
-          product_id: ii.product_id,
-          product_name: prodNameMap.get(ii.product_id)?.name ?? 'Product',
-          unit_code: prodNameMap.get(ii.product_id)?.unit ?? 'KG',
-          claimed_qty: num(ii.claimed_qty),
-          approved_qty: num(ii.approved_qty),
-          unit_rate: num(ii.unit_rate),
-          gst_rate_pct: num(ii.gst_rate_pct),
-        }));
+        .map((ii) => {
+          const prodInfo = ii.product_id ? prodNameMap.get(ii.product_id) : undefined;
+          return {
+            id: ii.id,
+            product_id: ii.product_id ?? undefined,
+            product_name: ii.description || prodInfo?.name || 'Claim Line Item',
+            description: ii.description ?? undefined,
+            hsn_sac_code: ii.hsn_sac_code ?? undefined,
+            unit_code: ii.unit_code ?? prodInfo?.unit ?? undefined,
+            claimed_qty: num(ii.claimed_qty),
+            approved_qty: num(ii.approved_qty),
+            unit_rate: num(ii.unit_rate),
+            gst_rate_pct: num(ii.gst_rate_pct),
+            taxable_amount: ii.taxable_amount != null ? num(ii.taxable_amount) : undefined,
+            tax_amount: ii.tax_amount != null ? num(ii.tax_amount) : undefined,
+            line_total: ii.line_total != null ? num(ii.line_total) : undefined,
+          };
+        });
       return {
         id: iss.id,
         tenant_id: iss.tenant_id,
         issue_number: iss.issue_number,
+        issue_type: iss.issue_type ?? (iss.order_id ? 'order_linked' : 'standalone'),
         customer_id: iss.customer_id,
-        order_id: iss.order_id,
-        order_number: orderNumMap.get(iss.order_id) ?? '—',
+        order_id: iss.order_id ?? undefined,
+        order_number: iss.order_id ? (orderNumMap.get(iss.order_id) ?? '—') : undefined,
         delivery_id: iss.delivery_id ?? undefined,
+        invoice_id: iss.invoice_id ?? undefined,
+        reference_invoice_number: iss.reference_invoice_number ?? undefined,
+        reference_invoice_date: iss.reference_invoice_date ?? undefined,
+        accounting_reason_code: iss.accounting_reason_code ?? undefined,
+        is_inter_state: Boolean(iss.is_inter_state),
+        place_of_supply_code: iss.place_of_supply_code ?? undefined,
+        claimed_subtotal: num(iss.claimed_subtotal),
+        claimed_tax_amount: num(iss.claimed_tax_amount),
+        claimed_total_amount: num(iss.claimed_total_amount),
+        cgst_amount: num(iss.cgst_amount),
+        sgst_amount: num(iss.sgst_amount),
+        igst_amount: num(iss.igst_amount),
         category: iss.category,
         description: iss.description,
         status: iss.status,

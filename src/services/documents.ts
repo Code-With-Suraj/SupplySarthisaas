@@ -1102,6 +1102,13 @@ export function downloadCreditDebitNotePDF(params: {
   noteDate: string;
   reason: string;
   remarks?: string;
+  originalInvoiceNumber?: string;
+  originalInvoiceDate?: string;
+  accountingReasonCode?: string;
+  cgstAmount?: number;
+  sgstAmount?: number;
+  igstAmount?: number;
+  isInterState?: boolean;
   subtotalAmount: number;
   taxAmount: number;
   totalAmount: number;
@@ -1115,6 +1122,13 @@ export function downloadCreditDebitNotePDF(params: {
     noteDate,
     reason,
     remarks,
+    originalInvoiceNumber,
+    originalInvoiceDate,
+    accountingReasonCode,
+    cgstAmount,
+    sgstAmount,
+    igstAmount,
+    isInterState,
     subtotalAmount,
     taxAmount,
     totalAmount,
@@ -1127,27 +1141,38 @@ export function downloadCreditDebitNotePDF(params: {
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
+  const metaRows: [string, string][] = [
+    ['Note No.:', noteNumber],
+    ['Note Date:', formatDateIN(noteDate)],
+    ['Voucher Type:', `${title} (Sec 34)`],
+    ['Effect:', isCredit ? 'Credit to Party A/c' : 'Debit to Party A/c'],
+  ];
+  if (originalInvoiceNumber) {
+    metaRows.push(['Orig. Invoice:', `${originalInvoiceNumber}${originalInvoiceDate ? ` (${formatDateIN(originalInvoiceDate)})` : ''}`]);
+  }
+
   const headerBottom = drawAccountingHeader(doc, {
     tenant,
     settings,
     title,
     copyLabel: 'ORIGINAL FOR RECIPIENT',
-    metaRows: [
-      ['Note No.:', noteNumber],
-      ['Note Date:', formatDateIN(noteDate)],
-      ['Voucher Type:', title],
-      ['Effect:', isCredit ? 'Credit to Party A/c' : 'Debit to Party A/c'],
-    ],
+    metaRows,
   });
+
+  const detailsLines = [
+    `Reason: ${accountingReasonCode ? accountingReasonCode.replace(/_/g, ' ').toUpperCase() : reason.replace(/_/g, ' ')}`,
+    taxAmount > 0
+      ? isInterState
+        ? `IGST: INR ${formatINR(igstAmount ?? taxAmount, false)}`
+        : `CGST: INR ${formatINR(cgstAmount ?? taxAmount / 2, false)} | SGST: INR ${formatINR(sgstAmount ?? taxAmount - (cgstAmount ?? taxAmount / 2), false)}`
+      : 'Tax Applied: Nil',
+    `Total: INR ${formatINR(totalAmount, false)}`,
+  ];
 
   const boxBottom = drawBillShipBox(doc, {
     startY: headerBottom,
     customer,
-    detailsLines: [
-      `Reason: ${reason.replace(/_/g, ' ')}`,
-      `Tax Applied: ${taxAmount > 0 ? `INR ${formatINR(taxAmount, false)}` : 'Nil'}`,
-      `Total: INR ${formatINR(totalAmount, false)}`,
-    ],
+    detailsLines,
   });
 
   autoTable(doc, {

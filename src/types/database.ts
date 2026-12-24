@@ -444,6 +444,16 @@ export interface LedgerEntry {
   created_at: string;
 }
 
+export type AccountingReasonCode =
+  | '01_sales_return'
+  | '02_post_sale_discount'
+  | '03_deficiency_in_services'
+  | '04_invoice_correction'
+  | '05_change_in_pos'
+  | '06_quality_defect'
+  | '07_short_quantity'
+  | 'other';
+
 export interface CreditNote {
   id: string;
   tenant_id: string;
@@ -453,6 +463,13 @@ export interface CreditNote {
   issue_id?: string;
   note_date: string;
   reason: string;
+  original_invoice_number?: string;
+  original_invoice_date?: string;
+  accounting_reason_code?: AccountingReasonCode;
+  is_inter_state?: boolean;
+  cgst_amount?: number;
+  sgst_amount?: number;
+  igst_amount?: number;
   subtotal_amount: number;
   tax_amount: number;
   total_amount: number;
@@ -479,23 +496,42 @@ export interface DebitNote {
 
 export interface IssueItem {
   id: string;
-  product_id: string;
+  product_id?: string;
   product_name: string;
+  description?: string;
+  hsn_sac_code?: string;
+  unit_code?: string;
   delivery_item_id?: string;
   claimed_qty: number;
   approved_qty: number;
   unit_rate: number;
   gst_rate_pct: number;
+  taxable_amount?: number;
+  tax_amount?: number;
+  line_total?: number;
 }
 
 export interface Issue {
   id: string;
   tenant_id: string;
   issue_number: string;
+  issue_type?: 'order_linked' | 'standalone';
   customer_id: string;
-  order_id: string;
-  order_number: string;
+  order_id?: string;
+  order_number?: string;
   delivery_id?: string;
+  invoice_id?: string;
+  reference_invoice_number?: string;
+  reference_invoice_date?: string;
+  accounting_reason_code?: AccountingReasonCode;
+  is_inter_state?: boolean;
+  place_of_supply_code?: string;
+  claimed_subtotal?: number;
+  claimed_tax_amount?: number;
+  claimed_total_amount?: number;
+  cgst_amount?: number;
+  sgst_amount?: number;
+  igst_amount?: number;
   category: 'damaged_product' | 'missing_product' | 'wrong_product' | 'short_quantity' | 'poor_quality' | 'pricing_issue' | 'other';
   status: 'open' | 'under_review' | 'information_required' | 'approved' | 'partially_approved' | 'rejected' | 'resolved' | 'closed';
   description: string;

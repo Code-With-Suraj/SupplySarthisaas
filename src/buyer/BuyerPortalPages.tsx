@@ -49,7 +49,9 @@ import {
   downloadLedgerStatementPDF,
   exportToExcel,
 } from '@/services/documents';
-import { Issue, Order } from '@/types/database';
+import { Order } from '@/types/database';
+import { OrderComplaintModal } from '@/buyer/OrderComplaintModal';
+import { SupplierComplaintModal } from '@/buyer/SupplierComplaintModal';
 import { toast } from 'sonner';
 
 function useBuyerContext() {
@@ -731,7 +733,7 @@ export function BuyerCartPage() {
   );
 }
 
-type BuyerDocTab = 'orders' | 'challans' | 'invoices' | 'notes' | 'ledger';
+type BuyerDocTab = 'orders' | 'challans' | 'invoices' | 'notes' | 'complaints' | 'ledger';
 
 export function BuyerOrdersPage() {
   const {
@@ -741,6 +743,7 @@ export function BuyerOrdersPage() {
     activeCustomer,
     availableSites,
     sites,
+    products,
     orders,
     deliveries,
     invoices,
@@ -756,7 +759,7 @@ export function BuyerOrdersPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab');
   const activeTab: BuyerDocTab =
-    rawTab === 'challans' || rawTab === 'invoices' || rawTab === 'notes' || rawTab === 'ledger' ? rawTab : 'orders';
+    rawTab === 'challans' || rawTab === 'invoices' || rawTab === 'notes' || rawTab === 'complaints' || rawTab === 'ledger' ? rawTab : 'orders';
 
   const setActiveTab = (tab: BuyerDocTab) => {
     setSearchParams({ tab }, { replace: true });
@@ -764,10 +767,7 @@ export function BuyerOrdersPage() {
 
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [complaintOrder, setComplaintOrder] = useState<Order | null>(null);
-  const [cat, setCat] = useState<Issue['category']>('damaged_product');
-  const [desc, setDesc] = useState('');
-  const [claimQty, setClaimQty] = useState('1');
-  const [evidence, setEvidence] = useState<string[]>([]);
+  const [supplierComplaintOpen, setSupplierComplaintOpen] = useState(false);
 
   // Delete order state & periodic countdown refresh
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -892,43 +892,28 @@ export function BuyerOrdersPage() {
     }
   };
 
-  const handleSubmitComplaint = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!complaintOrder) return;
-    const firstItem = complaintOrder.items[0];
-    const res = submitComplaint({
-      tenantId: activeTenantId,
-      customerId: activeCustomer.id,
-      orderId: complaintOrder.id,
-      category: cat,
-      description: desc,
-      items: [
-        {
-          product_id: firstItem.product_id,
-          claimed_qty: Number(claimQty) || 1,
-          unit_rate: firstItem.unit_rate,
-          gst_rate_pct: firstItem.gst_rate_pct,
-        },
-      ],
-      evidenceUrls: evidence,
-    });
-    if (!res.ok) {
-      toast.error(res.error);
-      return;
-    }
-    toast.success(`Complaint ${res.issue?.issue_number} submitted!`);
-    setComplaintOrder(null);
-    setDesc('');
-    setEvidence([]);
-  };
-
   const tabs: { id: BuyerDocTab; label: string; count?: number; icon: React.ReactNode }[] = [
     { id: 'orders', label: 'Orders', count: myOrders.length, icon: <ClipboardList className="w-3.5 h-3.5" /> },
     { id: 'challans', label: 'Challans', count: myChallans.length, icon: <Truck className="w-3.5 h-3.5" /> },
     { id: 'invoices', label: 'Invoices', count: myInvoices.length, icon: <FileText className="w-3.5 h-3.5" /> },
     { id: 'notes', label: 'Credit / Debit Notes', count: myCreditNotes.length + myDebitNotes.length, icon: <FileDown className="w-3.5 h-3.5" /> },
+    { id: 'complaints', label: 'Complaints', count: myIssues.length, icon: <MessageSquareWarning className="w-3.5 h-3.5" /> },
     { id: 'ledger', label: 'Ledger', count: myLedger.length, icon: <BookOpen className="w-3.5 h-3.5" /> },
   ];
+
+  const linkedInvoiceForOrder = (o: Order | null) => {
+    if (!o) return undefined;
+    const orderDeliveryIds = new Set(myChallans.filter((d) => d.order_id === o.id).map((d) => d.id));
+    const orderChallanNums = new Set(myChallans.filter((d) => d.order_id === o.id).map((d) => d.challan_number).filter(Boolean));
+    const inv = myInvoices.find(
+      (i) =>
+        i.delivery_ids.some((id) => orderDeliveryIds.has(id)) ||
+        i.items.some((it) => it.challan_ref && orderChallanNums.has(it.challan_ref))
+    );
+    return inv ? { id: inv.id, invoice_number: inv.invoice_number, invoice_date: inv.invoice_date } : undefined;
+  };
+
+  const activeProducts = products.filter((p) => p.tenant_id === activeTenantId && !p.is_archived);
 
   return (
     <div className="space-y-5">
@@ -1601,6 +1586,150 @@ export function BuyerOrdersPage() {
         </Card>
       )}
 
+      {activeTab === 'complaints' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-sm text-[#0F172A]">Complaints &amp; Credit Note Claims ({myIssues.length})</h2>
+              <p className="text-[11px] text-[#64748B]">
+                Raise order-linked product issues or standalone Accounting-Standard (CGST Sec 34) claims. Approved claims auto-issue a Credit Note.
+              </p>
+            </div>
+            <Button size="sm" onClick={() => setSupplierComplaintOpen(true)}>
+              <Plus className="w-3.5 h-3.5" /> Raise Supplier Complaint
+            </Button>
+          </div>
+
+          {myIssues.length === 0 ? (
+            <Card className="p-8 text-center space-y-2">
+              <MessageSquareWarning className="w-7 h-7 text-[#94A3B8] mx-auto" />
+              <p className="text-xs font-medium text-[#0F172A]">No complaints raised yet for {activeSupplier.name}</p>
+              <p className="text-[11px] text-[#64748B]">
+                You can complain about specific products in an order or raise a separate supplier claim (rate difference, post-sale discount, return, etc.).
+              </p>
+              <Button size="sm" variant="outline" onClick={() => setSupplierComplaintOpen(true)}>
+                <Plus className="w-3.5 h-3.5" /> Raise Supplier Complaint
+              </Button>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {myIssues.map((iss) => {
+                const isStandalone = iss.issue_type === 'standalone' || !iss.order_id;
+                const linkedCn = iss.credit_note_id
+                  ? creditNotes.find((c) => c.id === iss.credit_note_id)
+                  : creditNotes.find((c) => c.issue_id === iss.id);
+                const claimedTotal =
+                  iss.claimed_total_amount && iss.claimed_total_amount > 0
+                    ? iss.claimed_total_amount
+                    : iss.items.reduce((s, it) => s + it.claimed_qty * it.unit_rate * (1 + it.gst_rate_pct / 100), 0);
+
+                return (
+                  <Card key={iss.id} className="p-4 space-y-3 text-xs">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono font-bold text-[#0F172A]">{iss.issue_number}</span>
+                          <Badge variant={isStandalone ? 'info' : 'neutral'} className="text-[10px]">
+                            {isStandalone ? 'Standalone (Sec 34)' : `Order: ${iss.order_number ?? '—'}`}
+                          </Badge>
+                          <Badge
+                            variant={
+                              iss.status === 'approved'
+                                ? 'success'
+                                : iss.status === 'partially_approved'
+                                  ? 'info'
+                                  : iss.status === 'rejected'
+                                    ? 'danger'
+                                    : 'warning'
+                            }
+                          >
+                            {iss.status.replace(/_/g, ' ')}
+                          </Badge>
+                        </div>
+                        <p className="text-[#475569]">
+                          {formatDateIN(iss.created_at)}
+                          {iss.accounting_reason_code ? ` • ${iss.accounting_reason_code.replace(/_/g, ' ')}` : ` • ${iss.category.replace(/_/g, ' ')}`}
+                          {iss.reference_invoice_number ? ` • Ref Inv: ${iss.reference_invoice_number}` : ''}
+                        </p>
+                      </div>
+
+                      <div className="text-right">
+                        <span className="block text-[10px] text-[#64748B]">
+                          {iss.approved_credit_amount > 0 ? 'Approved Credit' : 'Claimed Estimate'}
+                        </span>
+                        <span className={`font-bold text-sm tabular-nums ${iss.approved_credit_amount > 0 ? 'text-[#15803D]' : 'text-[#0F172A]'}`}>
+                          {formatINR(iss.approved_credit_amount > 0 ? iss.approved_credit_amount : claimedTotal)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <p className="text-[#334155] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-3 py-2">
+                      {iss.description}
+                    </p>
+
+                    {iss.items.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {iss.items.map((it) => (
+                          <span
+                            key={it.id}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-[#E2E8F0] text-[11px]"
+                          >
+                            <span className="font-medium text-[#0F172A]">{it.product_name}</span>
+                            <span className="text-[#64748B]">
+                              ({formatQty(it.claimed_qty)}
+                              {it.unit_code ? ` ${it.unit_code}` : ''})
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {(iss.supplier_remarks || linkedCn) && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#F1F5F9]">
+                        <span className="text-[11px] text-[#475569]">
+                          {iss.supplier_remarks ? `Supplier note: ${iss.supplier_remarks}` : ''}
+                        </span>
+                        {linkedCn && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="border-[#15803D]/40 text-[#15803D]"
+                            onClick={() =>
+                              downloadCreditDebitNotePDF({
+                                type: 'credit_note',
+                                noteNumber: linkedCn.credit_note_number,
+                                noteDate: linkedCn.note_date,
+                                reason: linkedCn.reason,
+                                remarks: linkedCn.remarks,
+                                originalInvoiceNumber: linkedCn.original_invoice_number,
+                                originalInvoiceDate: linkedCn.original_invoice_date,
+                                accountingReasonCode: linkedCn.accounting_reason_code,
+                                cgstAmount: linkedCn.cgst_amount,
+                                sgstAmount: linkedCn.sgst_amount,
+                                igstAmount: linkedCn.igst_amount,
+                                isInterState: linkedCn.is_inter_state,
+                                subtotalAmount: linkedCn.subtotal_amount,
+                                taxAmount: linkedCn.tax_amount,
+                                totalAmount: linkedCn.total_amount,
+                                tenant: activeSupplier,
+                                customer: activeCustomer,
+                                settings,
+                              })
+                            }
+                          >
+                            <FileDown className="w-3.5 h-3.5" /> Credit Note {linkedCn.credit_note_number}
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {activeTab === 'ledger' && (
         <div className="space-y-4">
           <Card className="p-4 flex flex-wrap items-center justify-between gap-4">
@@ -1723,49 +1852,25 @@ export function BuyerOrdersPage() {
         </div>
       )}
 
-      <Modal open={Boolean(complaintOrder)} onClose={() => setComplaintOrder(null)} title={`Submit Complaint — ${complaintOrder?.order_number}`}>
-        {complaintOrder && (
-          <form onSubmit={handleSubmitComplaint} className="space-y-3">
-            <div>
-              <Label>Category</Label>
-              <Select value={cat} onChange={(e) => setCat(e.target.value as Issue['category'])}>
-                <option value="damaged_product">Damaged Product</option>
-                <option value="missing_product">Missing Product</option>
-                <option value="short_quantity">Short Quantity</option>
-                <option value="poor_quality">Poor Quality</option>
-                <option value="pricing_issue">Pricing Issue</option>
-              </Select>
-            </div>
-            <div>
-              <Label>Affected Quantity ({complaintOrder.items[0]?.product_name_snapshot})</Label>
-              <Input type="number" step="0.5" min="0.5" value={claimQty} onChange={(e) => setClaimQty(e.target.value)} required />
-            </div>
-            <div>
-              <Label>Description</Label>
-              <Input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Describe the issue..." required />
-            </div>
-            <div>
-              <Label>Upload Evidence Photo</Label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (!f) return;
-                  const r = new FileReader();
-                  r.onload = () => setEvidence([String(r.result)]);
-                  r.readAsDataURL(f);
-                }}
-                className="text-xs"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
-              <Button type="button" variant="outline" onClick={() => setComplaintOrder(null)}>Cancel</Button>
-              <Button type="submit">Submit Complaint</Button>
-            </div>
-          </form>
-        )}
-      </Modal>
+      <OrderComplaintModal
+        open={Boolean(complaintOrder)}
+        onClose={() => setComplaintOrder(null)}
+        order={complaintOrder}
+        supplier={activeSupplier}
+        customer={activeCustomer}
+        linkedInvoice={linkedInvoiceForOrder(complaintOrder)}
+        onSubmit={submitComplaint}
+      />
+
+      <SupplierComplaintModal
+        open={supplierComplaintOpen}
+        onClose={() => setSupplierComplaintOpen(false)}
+        supplier={activeSupplier}
+        customer={activeCustomer}
+        invoices={myInvoices}
+        products={activeProducts}
+        onSubmit={submitComplaint}
+      />
 
       <Modal
         open={Boolean(deletingOrder)}
