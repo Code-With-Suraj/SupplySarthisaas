@@ -3,6 +3,25 @@ import type { ConsoleMessage, Page } from '@playwright/test';
 const { test, expect } = pw as unknown as typeof import('@playwright/test');
 
 test.describe('SupplySarthi 2.0 — Autonomous Browser Journeys', () => {
+  test('Supplier landing actions and demo request', async ({ page }: { page: Page }) => {
+    await page.goto('/');
+    const hero = page.locator('#hero');
+    await hero.getByRole('button', { name: '7 days', exact: true }).click();
+    await expect(hero.locator('[aria-live]')).toContainText('₹21,000');
+    await page.locator('#hero-book-demo-btn').click();
+    await page.locator('#input-demo-name').fill('Test User');
+    await page.locator('#input-demo-company').fill('Test Dairy');
+    await page.locator('#input-demo-whatsapp').fill('9999999999');
+    await page.locator('#submit-modal-btn').click();
+    const link = page.locator('#whatsapp-direct-send-btn');
+    await expect(link).toHaveAttribute('href', /^https:\/\/wa\.me\//);
+    expect(decodeURIComponent(await link.getAttribute('href') ?? '')).toContain('Test Dairy');
+    await page.keyboard.press('Escape');
+    await page.locator('#hero-trial-btn').click();
+    await expect(page).toHaveURL(/\/onboarding$/);
+    await expect(page.getByText('Step 1 of 7')).toBeVisible();
+  });
+
   test('Journey 1 & 12: Landing page, Onboarding 14-Day Trial, and Mobile Layout (no horizontal overflow)', async ({ page }: { page: Page }) => {
     const consoleErrors: string[] = [];
     page.on('console', (msg: ConsoleMessage) => {
@@ -10,7 +29,7 @@ test.describe('SupplySarthi 2.0 — Autonomous Browser Journeys', () => {
     });
 
     await page.goto('/');
-    await expect(page.getByText('Manage Orders, Deliveries and Payments')).toBeVisible();
+    await expect(page.locator('#hero h1')).toBeVisible();
     await page.screenshot({ path: 'screenshots/01-landing-page.png' });
 
     // Check desktop & mobile no horizontal overflow
@@ -18,9 +37,10 @@ test.describe('SupplySarthi 2.0 — Autonomous Browser Journeys', () => {
     expect(overflow).toBe(false);
 
     // Click Start 14-Day Free Trial -> Complete 7-Step Onboarding
-    await page.getByRole('button', { name: /Start 14-Day Free Trial/i }).first().click();
+    await page.locator('#hero-trial-btn').click();
     await expect(page.getByText('Step 1 of 7')).toBeVisible();
     await page.getByPlaceholder('Rajesh Gupta').fill('Playwright Owner');
+    await page.getByPlaceholder('9811111111').fill('9999999999');
     await page.getByPlaceholder('owner@business.in').fill('pw-owner@test.in');
     await page.getByPlaceholder('Min 6 characters').fill('Secret123!');
     await page.getByPlaceholder('Re-enter password').fill('Secret123!');

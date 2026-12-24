@@ -16,7 +16,7 @@ import { PricingSection } from './components/PricingSection';
 import { RealProductGallery } from './components/RealProductGallery';
 import { TestimonialsSection } from './components/TestimonialsSection';
 import { WhatsAppButton } from './components/WhatsAppButton';
-import { MarketingLanguageProvider } from './context/LanguageContext';
+import { MarketingLanguageProvider, useMarketingLang } from './context/LanguageContext';
 import { trackMarketingEvent } from './utils/marketingAnalytics';
 
 const LazyInteractiveSandbox = lazy(() =>
@@ -31,6 +31,20 @@ function SandboxFallback() {
     >
       Loading interactive product tour...
     </section>
+  );
+}
+
+function MoreFeatures({ onOpenDemo }: { onOpenDemo: () => void }) {
+  const { t } = useMarketingLang();
+  return (
+    <details className="border-y bg-slate-50">
+      <summary className="cursor-pointer px-4 py-6 text-center font-semibold text-emerald-800 hover:underline">
+        {t('Explore all features, industries and the customer portal', 'सभी फीचर्स, बिज़नेस और कस्टमर पोर्टल देखें')}
+      </summary>
+      <FeatureShowcase />
+      <IndustrySolutions onOpenDemo={onOpenDemo} />
+      <CustomerAdoptionSection />
+    </details>
   );
 }
 
@@ -49,7 +63,7 @@ export function LandingPage() {
 
   return (
     <MarketingLanguageProvider>
-      <div className="min-h-screen bg-white text-[#0F172A] font-sans pb-16 md:pb-0">
+      <div className="min-h-screen bg-white text-[#0F172A] font-sans pb-24 lg:pb-0">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-[#047857] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
@@ -60,53 +74,28 @@ export function LandingPage() {
         {/* 01. Premium Sticky Navigation */}
         <MarketingNavbar onOpenDemo={openDemo} />
 
-        <main id="main-content">
+        <main id="main-content" className="[&_section]:scroll-mt-20">
           {/* 02. Hero Section */}
           <HeroSection onOpenDemo={openDemo} />
 
-          {/* 03. Compact Product Trust Strip */}
           <CredibilityStrip />
-
-          {/* 04. Interactive Monthly Billing Demonstration */}
-          <BillingShowcase />
-
-          {/* 05. Core Features Bento Grid */}
-          <FeatureShowcase />
-
-          {/* 05b. Real Product Screenshots Gallery (12 Screens + Lightbox) */}
           <RealProductGallery />
-
-          {/* 06. Interactive Product Tour */}
+          <TestimonialsSection />
+          <PricingSection onOpenDemo={openDemo} />
+          <MoreFeatures onOpenDemo={openDemo} />
+          <BillingShowcase />
           <Suspense fallback={<SandboxFallback />}>
             <LazyInteractiveSandbox onOpenDemo={openDemo} />
           </Suspense>
-
-          {/* 07. Industry Solutions */}
-          <IndustrySolutions onOpenDemo={openDemo} />
-
-          {/* 08. Customer Adoption & Mobile Portal Showcase */}
-          <CustomerAdoptionSection />
-
-          {/* 09. Product Proof & Founder Section */}
           <FounderSection onOpenDemo={openDemo} />
-
-          {/* 09b. Verified Supplier Testimonials (live from Supabase) */}
-          <TestimonialsSection />
-
-          {/* 10. Pricing Section (with Compare Table, Plan Recommender & ROI Calculator) */}
-          <PricingSection onOpenDemo={openDemo} />
-
-          {/* 11. FAQ Section */}
           <FAQSection />
-
-          {/* 12. Final Conversion Section */}
           <FinalCTA onOpenDemo={openDemo} />
         </main>
 
         {/* 13. Premium Footer */}
         <MarketingFooter onOpenDemo={openDemo} />
 
-        <div className="hidden md:block">
+        <div className="hidden lg:block">
           <WhatsAppButton />
         </div>
         <MobileConversionBar onOpenDemo={openDemo} />
