@@ -417,3 +417,172 @@ export function canSupplierPlaceOrderOnBehalf(customer?: {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Buyer Order Edit & Delete Time Window Rules
+// ---------------------------------------------------------------------------
+
+export const DEFAULT_SAME_DAY_EDIT_WINDOW_MINUTES = 30;
+export const DEFAULT_FUTURE_EDIT_WINDOW_MINUTES = 120;
+
+const IST_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/**
+ * Converts a timestamp (ISO string or Date) to YYYY-MM-DD in Asia/Kolkata (IST).
+ */
+export function toISTDateString(input: string | Date): string {
+  const d = typeof input === 'string' ? new Date(input) : input;
+  if (Number.isNaN(d.getTime())) return typeof input === 'string' ? input.slice(0, 10) : '';
+  return IST_DATE_FORMATTER.format(d);
+}
+
+/**
+ * Formats a minute duration into a concise human-readable label (e.g. "30 min", "2 hrs", "1h 30m").
+ */
+export function formatWindowDuration(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  if (m === 0) return 'Disabled';
+  if (m < 60) return `${m} min`;
+  const hrs = Math.floor(m / 60);
+  const rem = m % 60;
+  if (rem === 0) return `${hrs} ${hrs === 1 ? 'hr' : 'hrs'}`;
+  return `${hrs}h ${rem}m`;
+}
+
+export interface BuyerOrderModificationStatus {
+  allowed: boolean;
+  isSameDayDelivery: boolean;
+  windowMinutes: number;
+  windowLabel: string;
+  expiresAtIso?: string;
+  remainingMs: number;
+  remainingLabel: string;
+  reason?: string;
+}
+
+/**
+ * Authoritative client-side mirror of the PostgreSQL buyer_update_order / buyer_delete_order
+ * time-window rules:
+ * - Same-day delivery (delivery_date <= order created date in IST): default 30 minutes
+ * - Next-day or future delivery (delivery_date > order created date in IST): default 120 minutes (2 hours)
+ * - Only pending/draft orders with no deliveries recorded are eligible
+ * - Setting a window to 0 disables buyer edit/delete for that category
+ */
+export function getBuyerOrderModificationStatus(params: {
+  order: Pick<Order, 'status' | 'delivery_date' | 'order_date' | 'created_at' | 'created_at_iso'>;
+  settings?: {
+    buyer_same_day_edit_window_minutes?: number;
+    buyer_future_edit_window_minutes?: number;
+  };
+  hasDeliveries?: boolean;
+  nowMs?: number;
+}): BuyerOrderModificationStatus {
+  const { order, settings, hasDeliveries = false } = params;
+  const nowMs = params.nowMs ?? Date.now();
+
+  const sameDayMinutes =
+    settings?.buyer_same_day_edit_window_minutes ?? DEFAULT_SAME_DAY_EDIT_WINDOW_MINUTES;
+  const futureMinutes =
+    settings?.buyer_future_edit_window_minutes ?? DEFAULT_FUTURE_EDIT_WINDOW_MINUTES;
+
+  const createdRaw = order.created_at_iso || (order.created_at?.includes('T') ? order.created_at : '');
+  const createdMs = createdRaw ? new Date(createdRaw).getTime() : NaN;
+  const orderIstDate = !Number.isNaN(createdMs)
+    ? toISTDateString(new Date(createdMs))
+    : (order.order_date || order.created_at || '').slice(0, 10);
+
+  const deliveryDate = (order.delivery_date || '').slice(0, 10);
+  const isSameDayDelivery = Boolean(deliveryDate && orderIstDate && deliveryDate <= orderIstDate);
+  const windowMinutes = Math.max(0, isSameDayDelivery ? sameDayMinutes : futureMinutes);
+  const windowLabel = formatWindowDuration(windowMinutes);
+
+  if (!['pending', 'draft'].includes(order.status)) {
+    return {
+      allowed: false,
+      isSameDayDelivery,
+      windowMinutes,
+      windowLabel,
+      remainingMs: 0,
+      remainingLabel: '',
+      reason: `Order is already ${order.status.replace('_', ' ')} and cannot be edited or deleted.`,
+    };
+  }
+
+  if (hasDeliveries) {
+    return {
+      allowed: false,
+      isSameDayDelivery,
+      windowMinutes,
+      windowLabel,
+      remainingMs: 0,
+      remainingLabel: '',
+      reason: 'Delivery has already been recorded for this order.',
+    };
+  }
+
+  if (windowMinutes <= 0) {
+    return {
+      allowed: false,
+      isSameDayDelivery,
+      windowMinutes: 0,
+      windowLabel: 'Disabled',
+      remainingMs: 0,
+      remainingLabel: '',
+      reason: 'Order edit/delete is disabled by this supplier.',
+    };
+  }
+
+  if (Number.isNaN(createdMs)) {
+    return {
+      allowed: false,
+      isSameDayDelivery,
+      windowMinutes,
+      windowLabel,
+      remainingMs: 0,
+      remainingLabel: '',
+      reason: 'Order timestamp unavailable to verify edit/delete window.',
+    };
+  }
+
+  const expiresMs = createdMs + windowMinutes * 60 * 1000;
+  const remainingMs = Math.max(0, expiresMs - nowMs);
+  const expiresAtIso = new Date(expiresMs).toISOString();
+
+  if (remainingMs <= 0) {
+    return {
+      allowed: false,
+      isSameDayDelivery,
+      windowMinutes,
+      windowLabel,
+      expiresAtIso,
+      remainingMs: 0,
+      remainingLabel: '',
+      reason: `${isSameDayDelivery ? 'Same-day' : 'Next-day+'} delivery edit/delete window (${windowLabel}) has expired.`,
+    };
+  }
+
+  const totalRemainingMinutes = Math.ceil(remainingMs / 60000);
+  const remHrs = Math.floor(totalRemainingMinutes / 60);
+  const remMins = totalRemainingMinutes % 60;
+  const remainingLabel =
+    remHrs > 0
+      ? remMins > 0
+        ? `${remHrs}h ${remMins}m left`
+        : `${remHrs}h left`
+      : `${totalRemainingMinutes}m left`;
+
+  return {
+    allowed: true,
+    isSameDayDelivery,
+    windowMinutes,
+    windowLabel,
+    expiresAtIso,
+    remainingMs,
+    remainingLabel,
+  };
+}
+

@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { Button, Card, Input, Label, Select } from '@/components/ui/primitives';
+import {
+  DEFAULT_FUTURE_EDIT_WINDOW_MINUTES,
+  DEFAULT_SAME_DAY_EDIT_WINDOW_MINUTES,
+  formatWindowDuration,
+} from '@/services/businessRules';
 import { useAppStore } from '@/services/engine';
 import { toast } from 'sonner';
 
@@ -80,6 +85,10 @@ export function BusinessSettingsPage() {
     default_payment_terms: settings?.default_payment_terms ?? 'Net 15 Days',
     default_credit_period_days: settings?.default_credit_period_days ?? 15,
     order_cutoff_time: settings?.order_cutoff_time ?? '20:00',
+    buyer_same_day_edit_window_minutes:
+      settings?.buyer_same_day_edit_window_minutes ?? DEFAULT_SAME_DAY_EDIT_WINDOW_MINUTES,
+    buyer_future_edit_window_minutes:
+      settings?.buyer_future_edit_window_minutes ?? DEFAULT_FUTURE_EDIT_WINDOW_MINUTES,
     bank_name: settings?.bank_name ?? '',
     bank_branch: settings?.bank_branch ?? '',
     bank_account_no: settings?.bank_account_no ?? '',
@@ -130,6 +139,10 @@ export function BusinessSettingsPage() {
       default_payment_terms: settings.default_payment_terms,
       default_credit_period_days: settings.default_credit_period_days,
       order_cutoff_time: settings.order_cutoff_time,
+      buyer_same_day_edit_window_minutes:
+        settings.buyer_same_day_edit_window_minutes ?? DEFAULT_SAME_DAY_EDIT_WINDOW_MINUTES,
+      buyer_future_edit_window_minutes:
+        settings.buyer_future_edit_window_minutes ?? DEFAULT_FUTURE_EDIT_WINDOW_MINUTES,
       bank_name: settings.bank_name,
       bank_branch: settings.bank_branch,
       bank_account_no: settings.bank_account_no,
@@ -237,6 +250,14 @@ const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
       },
       starting_doc_number: Math.max(1, Number(settingsForm.starting_doc_number) || 1),
       default_credit_period_days: Math.max(0, Number(settingsForm.default_credit_period_days) || 0),
+      buyer_same_day_edit_window_minutes: Math.min(
+        1440,
+        Math.max(0, Math.round(Number(settingsForm.buyer_same_day_edit_window_minutes) || 0))
+      ),
+      buyer_future_edit_window_minutes: Math.min(
+        10080,
+        Math.max(0, Math.round(Number(settingsForm.buyer_future_edit_window_minutes) || 0))
+      ),
     });
     toast.success('Business profile & settings saved');
   };
@@ -495,6 +516,62 @@ const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
                 onChange={(e) => setSettingsForm({ ...settingsForm, default_payment_terms: e.target.value })}
                 placeholder="Net 15 Days"
               />
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-semibold text-[#0F172A]">
+                  Buyer Order Edit &amp; Delete Time Window
+                </h4>
+                <p className="text-[11px] text-[#64748B]">
+                  Control how long buyers can edit or delete a pending order after placing it (IST). Set 0 to disable.
+                </p>
+              </div>
+              <span className="inline-flex items-center rounded-full bg-[#F0FDF4] border border-[#BBF7D0] px-2.5 py-1 text-[11px] font-medium text-[#15803D]">
+                Same-day: {formatWindowDuration(settingsForm.buyer_same_day_edit_window_minutes)} • Next-day+: {formatWindowDuration(settingsForm.buyer_future_edit_window_minutes)}
+              </span>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <Label>Same-Day Delivery Edit/Delete Window (Minutes)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={1440}
+                  value={settingsForm.buyer_same_day_edit_window_minutes}
+                  onChange={(e) =>
+                    setSettingsForm({
+                      ...settingsForm,
+                      buyer_same_day_edit_window_minutes:
+                        e.target.value === '' ? 0 : Math.min(1440, Math.max(0, Math.round(Number(e.target.value)))),
+                    })
+                  }
+                />
+                <p className="text-[10px] text-[#64748B] mt-1">
+                  Default: 30 minutes (for orders with delivery date = order date).
+                </p>
+              </div>
+              <div>
+                <Label>Next-Day or Later Delivery Edit/Delete Window (Minutes)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={10080}
+                  value={settingsForm.buyer_future_edit_window_minutes}
+                  onChange={(e) =>
+                    setSettingsForm({
+                      ...settingsForm,
+                      buyer_future_edit_window_minutes:
+                        e.target.value === '' ? 0 : Math.min(10080, Math.max(0, Math.round(Number(e.target.value)))),
+                    })
+                  }
+                />
+                <p className="text-[10px] text-[#64748B] mt-1">
+                  Default: 120 minutes / 2 hours (for orders scheduled for tomorrow or later).
+                </p>
+              </div>
             </div>
           </div>
         </Card>

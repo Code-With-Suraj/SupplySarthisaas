@@ -262,6 +262,7 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
       remarks: o.remarks ?? undefined,
       idempotency_key: o.idempotency_key ?? undefined,
       created_at: String(o.created_at ?? '').slice(0, 10),
+      created_at_iso: o.created_at ? String(o.created_at) : undefined,
       created_by: o.created_by ?? '',
       items: orderItemsByOrder.get(o.id) ?? [],
     };
@@ -511,6 +512,8 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
       terms_and_conditions: b.terms_and_conditions ?? '',
       registrations: (b.registrations && typeof b.registrations === 'object') ? b.registrations : {},
       order_cutoff_time: String(b.order_cutoff_time ?? '20:00').slice(0, 5),
+      buyer_same_day_edit_window_minutes: num(b.buyer_same_day_edit_window_minutes, 30),
+      buyer_future_edit_window_minutes: num(b.buyer_future_edit_window_minutes, 120),
       working_days: Array.isArray(b.working_days) ? b.working_days : ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
       tally_config: b.tally_config ?? {
         salesLedger: 'Sales Account',
@@ -1009,6 +1012,47 @@ export async function sbPlaceOrder(params: {
     p_credit_override_reason: params.creditOverrideReason ?? null,
   });
   return { id: data as string | null, error: error?.message };
+}
+
+export async function sbBuyerUpdateOrder(params: {
+  tenantId: string;
+  orderId: string;
+  deliveryDate: string;
+  items: { product_id: string; quantity: number }[];
+  remarks?: string;
+}): Promise<{ ok: boolean; error?: string; orderNumber?: string; totalAmount?: number }> {
+  if (!supabase) return { ok: false, error: 'Supabase not configured' };
+  const { data, error } = await supabase.rpc('buyer_update_order', {
+    p_tenant_id: params.tenantId,
+    p_order_id: params.orderId,
+    p_delivery_date: params.deliveryDate,
+    p_items: params.items,
+    p_remarks: params.remarks ?? null,
+  });
+  if (error) return { ok: false, error: error.message };
+  const res = data as { ok?: boolean; order_number?: string; total_amount?: number } | null;
+  return {
+    ok: Boolean(res?.ok ?? true),
+    orderNumber: res?.order_number,
+    totalAmount: res?.total_amount != null ? num(res.total_amount) : undefined,
+  };
+}
+
+export async function sbBuyerDeleteOrder(
+  tenantId: string,
+  orderId: string
+): Promise<{ ok: boolean; error?: string; orderNumber?: string }> {
+  if (!supabase) return { ok: false, error: 'Supabase not configured' };
+  const { data, error } = await supabase.rpc('buyer_delete_order', {
+    p_tenant_id: tenantId,
+    p_order_id: orderId,
+  });
+  if (error) return { ok: false, error: error.message };
+  const res = data as { ok?: boolean; order_number?: string } | null;
+  return {
+    ok: Boolean(res?.ok ?? true),
+    orderNumber: res?.order_number,
+  };
 }
 
 export async function sbUpdateOrderStatus(tenantId: string, orderId: string, status: OrderStatus, reason?: string) {
@@ -1731,6 +1775,8 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
       upi_id: b.upi_id ?? '', invoice_footer: b.invoice_footer ?? '', terms_and_conditions: b.terms_and_conditions ?? '',
       registrations: (b.registrations && typeof b.registrations === 'object') ? b.registrations : {},
       order_cutoff_time: String(b.order_cutoff_time ?? '20:00').slice(0, 5),
+      buyer_same_day_edit_window_minutes: num(b.buyer_same_day_edit_window_minutes, 30),
+      buyer_future_edit_window_minutes: num(b.buyer_future_edit_window_minutes, 120),
       working_days: Array.isArray(b.working_days) ? b.working_days : ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
       tally_config: b.tally_config ?? { salesLedger: 'Sales Account', cgstLedger: 'Output CGST', sgstLedger: 'Output SGST', igstLedger: 'Output IGST', bankLedger: 'Bank Account', cashLedger: 'Cash' },
     })),
@@ -1801,6 +1847,7 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
       taxable_amount: num(o.taxable_amount), tax_amount: num(o.tax_amount), total_amount: num(o.total_amount),
       reserved_credit_amount: num(o.reserved_credit_amount), credit_override: Boolean(o.credit_override),
       remarks: o.remarks ?? undefined, created_at: String(o.created_at ?? '').slice(0, 10),
+      created_at_iso: o.created_at ? String(o.created_at) : undefined,
       created_by: o.created_by ?? '', items: oiByOrder.get(o.id) ?? [],
     })),
     deliveries: (delRes.data ?? []).map((d) => {

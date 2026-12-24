@@ -45,6 +45,7 @@ import {
 import {
   calculateCreditSummary,
   canSupplierPlaceOrderOnBehalf,
+  getBuyerOrderModificationStatus,
   resolveGSTTreatment,
   resolveInvoiceType,
   calculateGSTLine,
@@ -90,6 +91,8 @@ import {
   sbUpdateSite,
   sbUpdateTenantProfile,
   sbApplyOrderItemDecision,
+  sbBuyerDeleteOrder,
+  sbBuyerUpdateOrder,
   sbUpdateDeliveredRate,
   sbUpdateOrderStatus,
   sbUpdateStaffRole,
@@ -306,6 +309,14 @@ interface AppState {
     creditOverrideReason?: string;
   }) => { ok: boolean; order?: Order; error?: string };
   updateOrderStatus: (tenantId: string, orderId: string, status: OrderStatus, reason?: string) => { ok: boolean; error?: string };
+  buyerEditOrder: (params: {
+    tenantId: string;
+    orderId: string;
+    deliveryDate: string;
+    items: { product_id: string; quantity: number }[];
+    remarks?: string;
+  }) => Promise<{ ok: boolean; order?: Order; error?: string }>;
+  buyerDeleteOrder: (tenantId: string, orderId: string) => Promise<{ ok: boolean; error?: string }>;
   applyOrderItemDecision: (params: {
     tenantId: string;
     orderId: string;
@@ -2229,6 +2240,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       remarks: params.remarks,
       idempotency_key: params.idempotencyKey,
       created_at: new Date().toISOString().slice(0, 10),
+      created_at_iso: new Date().toISOString(),
       created_by: state.session?.user.id ?? 'system',
       items: orderItems,
     };
@@ -2279,6 +2291,194 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (state.dataSource === 'supabase') {
       void sbUpdateOrderStatus(tenantId, orderId, status, reason).then(() => get().syncFromSupabase(tenantId));
     }
+    return { ok: true };
+  },
+
+  buyerEditOrder: async (params) => {
+    const state = get();
+    const order = state.orders.find((o) => o.tenant_id === params.tenantId && o.id === params.orderId);
+    if (!order) return { ok: false, error: 'Order not found.' };
+
+    const settings = state.businessSettings.find((b) => b.tenant_id === params.tenantId);
+    const hasDeliveries = state.deliveries.some(
+      (d) => d.tenant_id === params.tenantId && d.order_id === params.orderId
+    );
+    const mod = getBuyerOrderModificationStatus({ order, settings, hasDeliveries });
+    if (!mod.allowed) {
+      return { ok: false, error: mod.reason ?? 'Order can no longer be edited.' };
+    }
+    if (!params.items.length) {
+      return { ok: false, error: 'Order must contain at least one product.' };
+    }
+
+    if (state.dataSource === 'supabase') {
+      const res = await sbBuyerUpdateOrder(params);
+      if (!res.ok) return { ok: false, error: res.error ?? 'Failed to update order.' };
+      await get().syncFromSupabase(params.tenantId);
+      const updated = get().orders.find((o) => o.tenant_id === params.tenantId && o.id === params.orderId);
+      return { ok: true, order: updated };
+    }
+
+    const cust = state.customers.find((c) => c.tenant_id === params.tenantId && c.id === order.customer_id);
+    const site = state.sites.find((s) => s.tenant_id === params.tenantId && s.id === order.site_id);
+    const tenant = state.tenants.find((t) => t.id === params.tenantId);
+    if (!cust || !site) return { ok: false, error: 'Customer or delivery site not found.' };
+
+    const { discountPct, source: discountSource } = resolveEffectiveDiscountPct({
+      customerDiscountPct: cust.default_discount_pct,
+      siteDiscountPct: site.site_discount_pct,
+    });
+    const isInterState = (tenant?.state_code ?? '07') !== cust.state_code;
+
+    let subtotal = 0;
+    let discountTotal = 0;
+    let taxableTotal = 0;
+    let taxTotal = 0;
+    let grandTotal = 0;
+
+    const orderItems = [];
+    for (const item of params.items) {
+      if (item.quantity <= 0) {
+        return { ok: false, error: 'Item quantity must be greater than zero.' };
+      }
+      const prod = state.products.find(
+        (p) => p.tenant_id === params.tenantId && p.id === item.product_id && !p.is_archived && p.is_available
+      );
+      if (!prod) return { ok: false, error: 'One of the selected products is unavailable.' };
+      if (item.quantity < prod.min_order_qty) {
+        return { ok: false, error: `Quantity for ${prod.name} is below minimum order quantity (${prod.min_order_qty}).` };
+      }
+      const { rate, source } = resolveEffectivePrice({
+        product: prod,
+        customerId: cust.id,
+        siteId: site.id,
+        customerPrices: state.customerPrices,
+        sitePrices: state.sitePrices,
+      });
+      const calc = calculateGSTLine({
+        quantity: item.quantity,
+        rate,
+        discountPct,
+        gstRatePct: prod.gst_rate_pct,
+        isInterState,
+        gstRegistered: tenant?.gst_registered ?? true,
+        taxInclusive: settings?.tax_inclusive_pricing ?? false,
+      });
+      subtotal = round2(subtotal + calc.grossAmount);
+      discountTotal = round2(discountTotal + calc.discountAmount);
+      taxableTotal = round2(taxableTotal + calc.taxableAmount);
+      taxTotal = round2(taxTotal + calc.taxAmount);
+      grandTotal = round2(grandTotal + calc.lineTotal);
+      orderItems.push({
+        id: `oi-${crypto.randomUUID().slice(0, 8)}`,
+        tenant_id: params.tenantId,
+        order_id: order.id,
+        product_id: prod.id,
+        product_name_snapshot: prod.name,
+        unit_code: prod.unit_code,
+        hsn_sac_code: prod.hsn_sac_code,
+        gst_rate_pct: prod.gst_rate_pct,
+        ordered_qty: item.quantity,
+        delivered_qty: 0,
+        unit_rate: rate,
+        rate_source: source,
+        line_subtotal: calc.grossAmount,
+        line_discount: calc.discountAmount,
+        line_taxable: calc.taxableAmount,
+        line_tax: calc.taxAmount,
+        line_total: calc.lineTotal,
+      });
+    }
+
+    const credit = calculateCreditSummary({
+      creditLimit: cust.credit_limit,
+      creditLimitEnabled: cust.credit_limit_enabled,
+      ledgerEntries: state.ledgerEntries,
+      orders: state.orders,
+      customerId: cust.id,
+    });
+    const effectiveAvailable = round2(credit.available + order.reserved_credit_amount);
+    if (credit.creditLimitEnabled && grandTotal > effectiveAvailable) {
+      return {
+        ok: false,
+        error: `Credit limit exceeded. Available Credit: ₹${effectiveAvailable.toFixed(2)}, Updated Total: ₹${grandTotal.toFixed(2)}`,
+      };
+    }
+
+    const updatedOrder: Order = {
+      ...order,
+      delivery_date: params.deliveryDate,
+      remarks: params.remarks,
+      discount_pct: discountPct,
+      discount_source: discountSource,
+      subtotal_amount: subtotal,
+      discount_amount: discountTotal,
+      taxable_amount: taxableTotal,
+      tax_amount: taxTotal,
+      total_amount: grandTotal,
+      reserved_credit_amount: grandTotal,
+      items: orderItems,
+    };
+
+    set({
+      orders: state.orders.map((o) => (o.id === order.id ? updatedOrder : o)),
+      notifications: [
+        {
+          id: `notif-${Date.now()}`,
+          tenant_id: params.tenantId,
+          user_id: tenant?.owner_user_id ?? 'usr-sup1-owner',
+          event_type: 'order_edited',
+          title: `Order ${order.order_number} Updated by Buyer`,
+          body: `${cust.business_name} edited their pending order. New total: ₹${grandTotal.toFixed(2)}.`,
+          link: '/app/orders',
+          is_read: false,
+          created_at: new Date().toISOString(),
+        },
+        ...state.notifications,
+      ],
+    });
+
+    return { ok: true, order: updatedOrder };
+  },
+
+  buyerDeleteOrder: async (tenantId, orderId) => {
+    const state = get();
+    const order = state.orders.find((o) => o.tenant_id === tenantId && o.id === orderId);
+    if (!order) return { ok: false, error: 'Order not found.' };
+
+    const settings = state.businessSettings.find((b) => b.tenant_id === tenantId);
+    const hasDeliveries = state.deliveries.some((d) => d.tenant_id === tenantId && d.order_id === orderId);
+    const mod = getBuyerOrderModificationStatus({ order, settings, hasDeliveries });
+    if (!mod.allowed) {
+      return { ok: false, error: mod.reason ?? 'Order can no longer be deleted.' };
+    }
+
+    if (state.dataSource === 'supabase') {
+      const res = await sbBuyerDeleteOrder(tenantId, orderId);
+      if (!res.ok) return { ok: false, error: res.error ?? 'Failed to delete order.' };
+      await get().syncFromSupabase(tenantId);
+      return { ok: true };
+    }
+
+    const cust = state.customers.find((c) => c.tenant_id === tenantId && c.id === order.customer_id);
+    const tenant = state.tenants.find((t) => t.id === tenantId);
+    set({
+      orders: state.orders.filter((o) => !(o.tenant_id === tenantId && o.id === orderId)),
+      notifications: [
+        {
+          id: `notif-${Date.now()}`,
+          tenant_id: tenantId,
+          user_id: tenant?.owner_user_id ?? 'usr-sup1-owner',
+          event_type: 'order_deleted',
+          title: `Order ${order.order_number} Deleted by Buyer`,
+          body: `${cust?.business_name ?? 'Buyer'} deleted their pending order (₹${order.total_amount.toFixed(2)}).`,
+          link: '/app/orders',
+          is_read: false,
+          created_at: new Date().toISOString(),
+        },
+        ...state.notifications,
+      ],
+    });
     return { ok: true };
   },
 

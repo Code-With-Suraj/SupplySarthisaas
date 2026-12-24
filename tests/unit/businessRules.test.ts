@@ -5,10 +5,13 @@ import {
   calculateGSTLine,
   canSupplierPlaceOrderOnBehalf,
   computeLedgerWithRunningBalance,
+  formatWindowDuration,
+  getBuyerOrderModificationStatus,
   resolveEffectiveDiscountPct,
   resolveEffectivePrice,
   resolveGSTTreatment,
   resolveInvoiceType,
+  toISTDateString,
 } from '@/services/businessRules';
 import { getPlanFeatures } from '@/utils/planFeatures';
 import { evaluateSubscription } from '@/utils/subscriptionStatus';
@@ -602,6 +605,116 @@ describe('SupplySarthi 2.0 — 25 Mandatory Business & Security Tests', () => {
     // Clean up toggle back to false for test isolation
     useAppStore.getState().login('procurement@abccatering.in', 'DevPassword@2026!');
     await useAppStore.getState().setSupplierOrderPermission('ten-sharma-grocery', 'cust-sh-abc', false);
+  });
+
+  it('TEST 32 — BUYER ORDER EDIT/DELETE WINDOW: Same-day 30m default, next-day+ 2h default, custom settings & store actions', async () => {
+    // 2026-12-24 20:00 UTC is 2026-12-25 01:30 IST
+    expect(toISTDateString('2026-12-24T20:00:00.000Z')).toBe('2026-12-25');
+    expect(formatWindowDuration(30)).toBe('30 min');
+    expect(formatWindowDuration(120)).toBe('2 hrs');
+    expect(formatWindowDuration(90)).toBe('1h 30m');
+    expect(formatWindowDuration(0)).toBe('Disabled');
+
+    const createdIso = '2026-12-24T10:00:00.000Z'; // 15:30 IST on 2026-12-24
+    const createdMs = new Date(createdIso).getTime();
+
+    // Same-day delivery: allowed at +29m, blocked at +31m
+    const sameDayOrder = {
+      status: 'pending' as const,
+      order_date: '2026-12-24',
+      delivery_date: '2026-12-24',
+      created_at: '2026-12-24',
+      created_at_iso: createdIso,
+    };
+    const sameDayOk = getBuyerOrderModificationStatus({
+      order: sameDayOrder,
+      nowMs: createdMs + 29 * 60 * 1000,
+    });
+    expect(sameDayOk.allowed).toBe(true);
+    expect(sameDayOk.isSameDayDelivery).toBe(true);
+    expect(sameDayOk.windowMinutes).toBe(30);
+
+    const sameDayExpired = getBuyerOrderModificationStatus({
+      order: sameDayOrder,
+      nowMs: createdMs + 31 * 60 * 1000,
+    });
+    expect(sameDayExpired.allowed).toBe(false);
+    expect(sameDayExpired.reason).toContain('30 min');
+
+    // Next-day delivery: allowed at +119m, blocked at +121m
+    const nextDayOrder = {
+      ...sameDayOrder,
+      delivery_date: '2026-12-25',
+    };
+    const nextDayOk = getBuyerOrderModificationStatus({
+      order: nextDayOrder,
+      nowMs: createdMs + 119 * 60 * 1000,
+    });
+    expect(nextDayOk.allowed).toBe(true);
+    expect(nextDayOk.isSameDayDelivery).toBe(false);
+    expect(nextDayOk.windowMinutes).toBe(120);
+
+    const nextDayExpired = getBuyerOrderModificationStatus({
+      order: nextDayOrder,
+      nowMs: createdMs + 121 * 60 * 1000,
+    });
+    expect(nextDayExpired.allowed).toBe(false);
+    expect(nextDayExpired.reason).toContain('2 hrs');
+
+    // Custom supplier setting (0 disables edit/delete)
+    expect(
+      getBuyerOrderModificationStatus({
+        order: nextDayOrder,
+        settings: { buyer_same_day_edit_window_minutes: 0, buyer_future_edit_window_minutes: 0 },
+        nowMs: createdMs + 60 * 1000,
+      }).allowed
+    ).toBe(false);
+
+    // Non-pending or delivered orders cannot be edited/deleted
+    expect(
+      getBuyerOrderModificationStatus({
+        order: { ...nextDayOrder, status: 'accepted' },
+        nowMs: createdMs + 60 * 1000,
+      }).allowed
+    ).toBe(false);
+    expect(
+      getBuyerOrderModificationStatus({
+        order: nextDayOrder,
+        hasDeliveries: true,
+        nowMs: createdMs + 60 * 1000,
+      }).allowed
+    ).toBe(false);
+
+    // End-to-end store action check: buyer places, edits, then deletes order within window
+    const store = useAppStore.getState();
+    store.login('procurement@abccatering.in', 'DevPassword@2026!');
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const placed = store.placeOrder({
+      tenantId: 'ten-fresh-basket',
+      customerId: 'cust-fb-abc',
+      siteId: 'site-abc-noida62',
+      deliveryDate: tomorrow,
+      items: [{ product_id: 'prd-fb-1', quantity: 5 }],
+      source: 'customer_portal',
+    });
+    expect(placed.ok).toBe(true);
+    const orderId = placed.order!.id;
+    const initialTotal = placed.order!.total_amount;
+
+    const edited = await useAppStore.getState().buyerEditOrder({
+      tenantId: 'ten-fresh-basket',
+      orderId,
+      deliveryDate: tomorrow,
+      items: [{ product_id: 'prd-fb-1', quantity: 10 }],
+      remarks: 'Updated qty',
+    });
+    expect(edited.ok).toBe(true);
+    expect(edited.order!.total_amount).toBeGreaterThan(initialTotal);
+    expect(edited.order!.remarks).toBe('Updated qty');
+
+    const deleted = await useAppStore.getState().buyerDeleteOrder('ten-fresh-basket', orderId);
+    expect(deleted.ok).toBe(true);
+    expect(useAppStore.getState().orders.some((o) => o.id === orderId)).toBe(false);
   });
 });
 

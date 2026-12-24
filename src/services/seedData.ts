@@ -302,6 +302,8 @@ export function createSeedState() {
     invoice_footer: 'Thank you for your business! Subject to Delhi Jurisdiction.',
     terms_and_conditions: '1. Goods once delivered will not be taken back without quality claim within 24 hours.\n2. Interest @18% p.a. will be charged on overdue invoices.',
     order_cutoff_time: '20:00',
+    buyer_same_day_edit_window_minutes: 30,
+    buyer_future_edit_window_minutes: 120,
     working_days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
     tally_config: {
       salesLedger: 'Sales Account - B2B',

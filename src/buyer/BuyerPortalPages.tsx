@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   ClipboardList,
+  Clock,
   CreditCard,
   Download,
   FileDown,
@@ -16,12 +17,14 @@ import {
   MessageSquareWarning,
   Minus,
   Package,
+  Pencil,
   Plus,
   RotateCcw,
   Search,
   ShieldCheck,
   ShieldOff,
   ShoppingCart,
+  Trash2,
   Truck,
 } from 'lucide-react';
 import { BRAND } from '@/config/brand';
@@ -34,8 +37,10 @@ import {
   calculateCreditSummary,
   calculateGSTLine,
   computeLedgerWithRunningBalance,
+  getBuyerOrderModificationStatus,
   resolveEffectiveDiscountPct,
   resolveEffectivePrice,
+  toISTDateString,
 } from '@/services/businessRules';
 import { formatDateIN, formatINR, formatQty } from '@/utils/formatters';
 import {
@@ -745,7 +750,12 @@ export function BuyerOrdersPage() {
     issues,
     ledgerEntries,
     businessSettings,
+    products,
+    customerPrices,
+    sitePrices,
     submitComplaint,
+    buyerEditOrder,
+    buyerDeleteOrder,
   } = useBuyerContext();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab');
@@ -762,6 +772,22 @@ export function BuyerOrdersPage() {
   const [desc, setDesc] = useState('');
   const [claimQty, setClaimQty] = useState('1');
   const [evidence, setEvidence] = useState<string[]>([]);
+
+  // Edit / Delete order state & periodic countdown refresh
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [editingOrder, setEditingOrder] = useState<Order | null>(null);
+  const [editDeliveryDate, setEditDeliveryDate] = useState('');
+  const [editRemarks, setEditRemarks] = useState('');
+  const [editItems, setEditItems] = useState<{ product_id: string; quantity: number }[]>([]);
+  const [addProductId, setAddProductId] = useState('');
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [deletingOrder, setDeletingOrder] = useState<Order | null>(null);
+  const [isDeletingOrder, setIsDeletingOrder] = useState(false);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // Scoped date range filter (default: last 90 days)
   const [fromDate, setFromDate] = useState(() => {
@@ -859,6 +885,146 @@ export function BuyerOrdersPage() {
   const totalDebit = myLedger.reduce((s, e) => s + e.debit, 0);
   const totalCredit = myLedger.reduce((s, e) => s + e.credit, 0);
   const closingBalance = myLedger.length ? myLedger[myLedger.length - 1].running_balance : 0;
+  const availableSupplierProducts = products.filter(
+    (p) => p.tenant_id === activeTenantId && !p.is_archived && p.is_available
+  );
+  const todayIst = toISTDateString(new Date(nowMs));
+
+  const openEditOrder = (order: Order) => {
+    setNowMs(Date.now());
+    setEditingOrder(order);
+    setEditDeliveryDate(order.delivery_date.slice(0, 10));
+    setEditRemarks(order.remarks ?? '');
+    setEditItems(order.items.map((it) => ({ product_id: it.product_id, quantity: it.ordered_qty })));
+    setAddProductId('');
+  };
+
+  const handleSaveEditOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingOrder) return;
+    if (editItems.length === 0) {
+      toast.error('Order must contain at least one product.');
+      return;
+    }
+    setIsSavingEdit(true);
+    try {
+      const res = await buyerEditOrder({
+        tenantId: activeTenantId,
+        orderId: editingOrder.id,
+        deliveryDate: editDeliveryDate,
+        remarks: editRemarks.trim() || undefined,
+        items: editItems,
+      });
+      if (!res.ok) {
+        toast.error(res.error ?? 'Could not update order.');
+        return;
+      }
+      toast.success(`Order ${editingOrder.order_number} updated successfully.`);
+      setEditingOrder(null);
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  const handleConfirmDeleteOrder = async () => {
+    if (!deletingOrder) return;
+    setIsDeletingOrder(true);
+    try {
+      const res = await buyerDeleteOrder(activeTenantId, deletingOrder.id);
+      if (!res.ok) {
+        toast.error(res.error ?? 'Could not delete order.');
+        return;
+      }
+      toast.success(`Order ${deletingOrder.order_number} deleted.`);
+      setDeletingOrder(null);
+    } finally {
+      setIsDeletingOrder(false);
+    }
+  };
+
+  const editPreview = (() => {
+    if (!editingOrder) return null;
+    const site = sites.find((s) => s.id === editingOrder.site_id);
+    const { discountPct } = resolveEffectiveDiscountPct({
+      customerDiscountPct: activeCustomer.default_discount_pct,
+      siteDiscountPct: site?.site_discount_pct,
+    });
+    const isInter = activeSupplier.state_code !== activeCustomer.state_code;
+    let subtotal = 0;
+    let discount = 0;
+    let tax = 0;
+    let total = 0;
+    const lines = editItems.map((ci) => {
+      const prod = products.find((p) => p.id === ci.product_id);
+      if (!prod) {
+        return {
+          product_id: ci.product_id,
+          name: editingOrder.items.find((x) => x.product_id === ci.product_id)?.product_name_snapshot ?? 'Product',
+          unit_code: editingOrder.items.find((x) => x.product_id === ci.product_id)?.unit_code ?? 'KG',
+          min_order_qty: 1,
+          qty_increment: 1,
+          rate: 0,
+          quantity: ci.quantity,
+          lineTotal: 0,
+        };
+      }
+      const { rate } = resolveEffectivePrice({
+        product: prod,
+        customerId: activeCustomer.id,
+        siteId: editingOrder.site_id,
+        customerPrices,
+        sitePrices,
+      });
+      const calc = calculateGSTLine({
+        quantity: ci.quantity,
+        rate,
+        discountPct,
+        gstRatePct: prod.gst_rate_pct,
+        isInterState: isInter,
+        gstRegistered: activeSupplier.gst_registered,
+        taxInclusive: settings?.tax_inclusive_pricing ?? false,
+      });
+      subtotal += calc.grossAmount;
+      discount += calc.discountAmount;
+      tax += calc.taxAmount;
+      total += calc.lineTotal;
+      return {
+        product_id: prod.id,
+        name: prod.name,
+        unit_code: prod.unit_code,
+        min_order_qty: prod.min_order_qty,
+        qty_increment: prod.qty_increment,
+        rate,
+        quantity: ci.quantity,
+        lineTotal: calc.lineTotal,
+      };
+    });
+    const credit = calculateCreditSummary({
+      creditLimit: activeCustomer.credit_limit,
+      creditLimitEnabled: activeCustomer.credit_limit_enabled,
+      ledgerEntries: ledgerEntries.filter((l) => l.tenant_id === activeTenantId),
+      orders: orders.filter((o) => o.tenant_id === activeTenantId),
+      customerId: activeCustomer.id,
+    });
+    const effectiveAvailable = credit.available + editingOrder.reserved_credit_amount;
+    const modStatus = getBuyerOrderModificationStatus({
+      order: editingOrder,
+      settings,
+      hasDeliveries: myChallans.some((d) => d.order_id === editingOrder.id),
+      nowMs,
+    });
+    return {
+      lines,
+      discountPct,
+      subtotal,
+      discount,
+      tax,
+      total,
+      creditLimitEnabled: credit.creditLimitEnabled,
+      effectiveAvailable,
+      modStatus,
+    };
+  })();
 
   const handleSubmitComplaint = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1017,6 +1183,12 @@ export function BuyerOrdersPage() {
                 const orderDebitNotes = myDebitNotes.filter(
                   (dn) => dn.invoice_id && orderInvoiceIds.has(dn.invoice_id)
                 );
+                const modStatus = getBuyerOrderModificationStatus({
+                  order: o,
+                  settings,
+                  hasDeliveries: orderChallans.length > 0,
+                  nowMs,
+                });
 
                 return (
                   <Card
@@ -1072,10 +1244,14 @@ export function BuyerOrdersPage() {
                         </div>
                       </div>
 
-                      <dl className="grid grid-cols-2 gap-3 mt-3 pt-3 border-t border-[#F1F5F9] text-xs">
+                      <dl className="grid grid-cols-3 gap-3 mt-3 pt-3 border-t border-[#F1F5F9] text-xs">
                         <div>
                           <dt className="text-[10px] font-medium uppercase tracking-wide text-[#64748B]">Order Date</dt>
                           <dd className="font-medium text-[#0F172A] mt-0.5">{formatDateIN(o.order_date)}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-[10px] font-medium uppercase tracking-wide text-[#64748B]">Delivery Date</dt>
+                          <dd className="font-medium text-[#0F172A] mt-0.5">{formatDateIN(o.delivery_date)}</dd>
                         </div>
                         <div>
                           <dt className="text-[10px] font-medium uppercase tracking-wide text-[#64748B]">Items</dt>
@@ -1083,6 +1259,45 @@ export function BuyerOrdersPage() {
                         </div>
                       </dl>
                     </button>
+
+                    {(modStatus.allowed || ['pending', 'draft'].includes(o.status)) && (
+                      <div className="px-4 py-2.5 bg-[#F8FAFC] border-t border-[#F1F5F9] flex flex-wrap items-center justify-between gap-2 text-xs">
+                        {modStatus.allowed ? (
+                          <>
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#15803D]">
+                              <Clock className="w-3.5 h-3.5 shrink-0" />
+                              {modStatus.isSameDayDelivery ? 'Same-day delivery' : 'Next-day+ delivery'} • {modStatus.remainingLabel} to edit/delete
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2.5 text-[11px]"
+                                onClick={() => openEditOrder(o)}
+                              >
+                                <Pencil className="w-3 h-3" /> Edit Order
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2.5 text-[11px] border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2]"
+                                onClick={() => {
+                                  setNowMs(Date.now());
+                                  setDeletingOrder(o);
+                                }}
+                              >
+                                <Trash2 className="w-3 h-3" /> Delete
+                              </Button>
+                            </div>
+                          </>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 text-[11px] text-[#64748B]">
+                            <Clock className="w-3.5 h-3.5 shrink-0 text-[#94A3B8]" />
+                            {modStatus.reason}
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {isExpanded && (
                       <div className="px-4 pb-4 pt-2 bg-[#F8FAFC] border-t border-[#E2E8F0] space-y-2.5">
@@ -1684,6 +1899,234 @@ export function BuyerOrdersPage() {
             </div>
           </form>
         )}
+      </Modal>
+
+      <Modal
+        open={Boolean(editingOrder)}
+        onClose={() => setEditingOrder(null)}
+        title={`Edit Order — ${editingOrder?.order_number ?? ''}`}
+      >
+        {editingOrder && editPreview && (
+          <form onSubmit={handleSaveEditOrder} className="space-y-4 text-xs">
+            <div
+              className={`rounded-lg px-3 py-2 flex items-center justify-between gap-2 ${
+                editPreview.modStatus.allowed
+                  ? 'bg-[#F0FDF4] border border-[#BBF7D0] text-[#14532D]'
+                  : 'bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                {editPreview.modStatus.allowed
+                  ? `${editPreview.modStatus.isSameDayDelivery ? 'Same-day' : 'Next-day+'} window (${editPreview.modStatus.windowLabel}): ${editPreview.modStatus.remainingLabel}`
+                  : editPreview.modStatus.reason}
+              </span>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <Label>Delivery Date</Label>
+                <Input
+                  type="date"
+                  min={todayIst}
+                  value={editDeliveryDate}
+                  onChange={(e) => setEditDeliveryDate(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <Label>Order Remarks</Label>
+                <Input
+                  value={editRemarks}
+                  onChange={(e) => setEditRemarks(e.target.value)}
+                  placeholder="Morning 6 AM slot"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="mb-0">Order Items ({editPreview.lines.length})</Label>
+              </div>
+              <div className="divide-y divide-[#E2E8F0] rounded-lg border border-[#E2E8F0] bg-white max-h-60 overflow-y-auto">
+                {editPreview.lines.map((line) => (
+                  <div key={line.product_id} className="p-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-[#0F172A] truncate">{line.name}</p>
+                      <p className="text-[11px] text-[#64748B]">
+                        {formatINR(line.rate)} / {line.unit_code} • Min {formatQty(line.min_order_qty)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={line.min_order_qty}
+                        aria-label={`Quantity for ${line.name}`}
+                        value={line.quantity}
+                        onChange={(e) => {
+                          const nextQty = Number(e.target.value);
+                          setEditItems((prev) =>
+                            prev.map((it) =>
+                              it.product_id === line.product_id
+                                ? { ...it, quantity: Number.isFinite(nextQty) && nextQty > 0 ? nextQty : 0 }
+                                : it
+                            )
+                          );
+                        }}
+                        className="w-16 h-8 text-center border border-[#CBD5E1] rounded-md font-semibold tabular-nums"
+                      />
+                      <span className="w-20 text-right font-semibold tabular-nums">{formatINR(line.lineTotal)}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${line.name}`}
+                        disabled={editItems.length <= 1}
+                        onClick={() =>
+                          setEditItems((prev) => prev.filter((it) => it.product_id !== line.product_id))
+                        }
+                        className="p-1.5 rounded-md text-[#DC2626] hover:bg-[#FEF2F2] disabled:opacity-30 disabled:cursor-not-allowed"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {availableSupplierProducts.some((p) => !editItems.some((it) => it.product_id === p.id)) && (
+                <div className="flex gap-2 pt-1">
+                  <Select
+                    aria-label="Add product to order"
+                    value={addProductId}
+                    onChange={(e) => setAddProductId(e.target.value)}
+                    className="flex-1 text-xs"
+                  >
+                    <option value="">+ Add another product...</option>
+                    {availableSupplierProducts
+                      .filter((p) => !editItems.some((it) => it.product_id === p.id))
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.unit_code})
+                        </option>
+                      ))}
+                  </Select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!addProductId}
+                    onClick={() => {
+                      const prod = availableSupplierProducts.find((p) => p.id === addProductId);
+                      if (!prod) return;
+                      setEditItems((prev) => [
+                        ...prev,
+                        { product_id: prod.id, quantity: Math.max(prod.min_order_qty, prod.qty_increment) },
+                      ]);
+                      setAddProductId('');
+                    }}
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-1">
+              <div className="flex justify-between">
+                <span className="text-[#64748B]">Subtotal</span>
+                <span className="tabular-nums">{formatINR(editPreview.subtotal)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#64748B]">Discount ({editPreview.discountPct}%)</span>
+                <span className="tabular-nums text-[#16A34A]">-{formatINR(editPreview.discount)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#64748B]">Estimated GST</span>
+                <span className="tabular-nums">{formatINR(editPreview.tax)}</span>
+              </div>
+              <div className="flex justify-between pt-1.5 border-t border-[#E2E8F0] font-bold text-sm">
+                <span>Updated Total</span>
+                <span className="tabular-nums text-[#15803D]">{formatINR(editPreview.total)}</span>
+              </div>
+              {editPreview.creditLimitEnabled && (
+                <p className="text-[11px] text-[#64748B] pt-1">
+                  Available Credit (incl. this order):{' '}
+                  <strong className="text-[#0F172A]">{formatINR(editPreview.effectiveAvailable)}</strong>
+                </p>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+              <Button type="button" variant="outline" onClick={() => setEditingOrder(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isSavingEdit || !editPreview.modStatus.allowed}
+              >
+                {isSavingEdit ? 'Saving...' : 'Save Changes'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(deletingOrder)}
+        onClose={() => setDeletingOrder(null)}
+        title={`Delete Order — ${deletingOrder?.order_number ?? ''}`}
+      >
+        {deletingOrder && (() => {
+          const modStatus = getBuyerOrderModificationStatus({
+            order: deletingOrder,
+            settings,
+            hasDeliveries: myChallans.some((d) => d.order_id === deletingOrder.id),
+            nowMs,
+          });
+          return (
+            <div className="space-y-4 text-xs">
+              <div className="rounded-lg bg-[#FEF2F2] border border-[#FECACA] p-3 text-[#991B1B] space-y-1">
+                <p className="font-semibold">Are you sure you want to delete this order?</p>
+                <p>
+                  This action permanently deletes order <strong className="font-mono">{deletingOrder.order_number}</strong> and releases its reserved credit ({formatINR(deletingOrder.total_amount)}).
+                </p>
+              </div>
+              <div className="rounded-lg border border-[#E2E8F0] p-3 space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-[#64748B]">Delivery Date</span>
+                  <span className="font-medium">{formatDateIN(deletingOrder.delivery_date)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#64748B]">Items</span>
+                  <span className="font-medium">{deletingOrder.items.length}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#64748B]">Order Total</span>
+                  <span className="font-bold tabular-nums">{formatINR(deletingOrder.total_amount)}</span>
+                </div>
+                <div className="flex justify-between pt-1.5 border-t border-[#F1F5F9]">
+                  <span className="text-[#64748B]">Edit/Delete Window</span>
+                  <span className={`font-medium ${modStatus.allowed ? 'text-[#15803D]' : 'text-[#DC2626]'}`}>
+                    {modStatus.allowed ? modStatus.remainingLabel : 'Expired'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
+                <Button type="button" variant="outline" onClick={() => setDeletingOrder(null)}>
+                  Keep Order
+                </Button>
+                <Button
+                  type="button"
+                  className="bg-[#DC2626] hover:bg-[#B91C1C] text-white"
+                  disabled={isDeletingOrder || !modStatus.allowed}
+                  onClick={handleConfirmDeleteOrder}
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> {isDeletingOrder ? 'Deleting...' : 'Delete Order'}
+                </Button>
+              </div>
+            </div>
+          );
+        })()}
       </Modal>
     </div>
   );

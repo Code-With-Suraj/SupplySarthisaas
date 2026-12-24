@@ -120,6 +120,10 @@ export interface BusinessSettings {
   terms_and_conditions: string;
   registrations?: BusinessRegistrations;
   order_cutoff_time: string;
+  /** Minutes after order creation during which buyers can edit/delete same-day delivery orders. Default: 30. 0 disables. */
+  buyer_same_day_edit_window_minutes?: number;
+  /** Minutes after order creation during which buyers can edit/delete next-day or later delivery orders. Default: 120 (2 hours). 0 disables. */
+  buyer_future_edit_window_minutes?: number;
   working_days: string[];
   tally_config: {
     salesLedger: string;
@@ -288,6 +292,8 @@ export interface Order {
   assigned_staff_id?: string;
   idempotency_key?: string;
   created_at: string;
+  /** Full ISO timestamp of order creation used for exact edit/delete time-window checks. */
+  created_at_iso?: string;
   created_by: string;
   items: OrderItem[];
 }
