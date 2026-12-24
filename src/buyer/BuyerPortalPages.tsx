@@ -59,6 +59,7 @@ import {
 import { Order } from '@/types/database';
 import { OrderComplaintModal } from '@/buyer/OrderComplaintModal';
 import { SupplierComplaintModal } from '@/buyer/SupplierComplaintModal';
+import { OrderStatusTracker } from '@/buyer/OrderStatusTracker';
 import { buildLedgerSiteMap } from '@/utils/ledgerSite';
 import { toast } from 'sonner';
 
@@ -1424,6 +1425,12 @@ export function BuyerOrdersPage() {
                           <dd className="font-medium text-[#0F172A] mt-0.5">{o.items.length} item{o.items.length === 1 ? '' : 's'}</dd>
                         </div>
                       </dl>
+
+                      <OrderStatusTracker
+                        order={o}
+                        isInvoiced={orderInvoices.length > 0}
+                        deliveredDate={orderChallans[0]?.delivery_date}
+                      />
                     </button>
 
                     {(modStatus.allowed || ['pending', 'draft'].includes(o.status)) && (

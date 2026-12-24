@@ -187,6 +187,15 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
           >
             {t('Pricing', 'प्राइसिंग')}
           </button>
+
+          <button
+            type="button"
+            id="nav-link-testimonials"
+            onClick={() => scrollToId('testimonials')}
+            className="rounded-lg px-3.5 py-2 text-[14px] font-medium text-[#334155] hover:bg-[#F8FAFC] hover:text-[#0F172A] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669]"
+          >
+            {t('Reviews', 'रिव्यूज़')}
+          </button>
         </nav>
 
         {/* RIGHT: Language + Login + Start Free Trial */}
@@ -502,6 +511,14 @@ export function MarketingNavbar({ onOpenDemo }: MarketingNavbarProps) {
             className="block w-full rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-[#0F172A]"
           >
             {t('Pricing', 'प्राइसिंग')}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => scrollToId('testimonials')}
+            className="block w-full rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-[#0F172A]"
+          >
+            {t('Reviews', 'रिव्यूज़')}
           </button>
 
           <Link
