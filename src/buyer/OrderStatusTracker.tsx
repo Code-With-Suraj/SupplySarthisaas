@@ -58,9 +58,10 @@ export function OrderStatusTracker({ order, isInvoiced, deliveredDate }: OrderSt
 
         {STEPS.map((step, idx) => {
           const Icon = step.icon;
-          const isCompleted = allComplete || idx < activeIdx;
-          const isCurrent = !allComplete && idx === activeIdx;
           const isPartialStep = step.key === 'delivered' && order.status === 'partially_delivered';
+          const isInvoicedStepComplete = step.key === 'invoiced' && isInvoiced;
+          const isCompleted = allComplete || idx < activeIdx || isInvoicedStepComplete;
+          const isCurrent = !allComplete && !isInvoicedStepComplete && idx === activeIdx;
 
           let subtext = '';
           if (step.key === 'placed') subtext = formatDateIN(order.order_date).slice(0, 5);
@@ -78,26 +79,36 @@ export function OrderStatusTracker({ order, isInvoiced, deliveredDate }: OrderSt
             <div key={step.key} className="relative z-10 flex flex-col items-center flex-1 min-w-0 text-center px-0.5">
               <div
                 className={`w-7 h-7 rounded-full flex items-center justify-center border-2 transition-all ${
-                  isCompleted
-                    ? 'bg-[#15803D] border-[#15803D] text-white'
-                    : isPartialStep
-                      ? 'bg-[#D97706] border-[#D97706] text-white ring-4 ring-amber-100'
+                  isPartialStep
+                    ? 'bg-[#D97706] border-[#D97706] text-white ring-4 ring-amber-100'
+                    : isCompleted
+                      ? 'bg-[#15803D] border-[#15803D] text-white'
                       : isCurrent
                         ? 'bg-white border-[#15803D] text-[#15803D] ring-4 ring-emerald-100'
                         : 'bg-white border-[#CBD5E1] text-[#94A3B8]'
                 }`}
               >
-                {isCompleted ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : <Icon className="w-3.5 h-3.5" />}
+                {isPartialStep ? (
+                  <Icon className="w-3.5 h-3.5" />
+                ) : isCompleted ? (
+                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                ) : (
+                  <Icon className="w-3.5 h-3.5" />
+                )}
               </div>
               <span
                 className={`mt-1.5 text-[10px] leading-tight truncate max-w-full ${
-                  isCompleted || isCurrent ? 'font-semibold text-[#0F172A]' : 'font-medium text-[#94A3B8]'
+                  isPartialStep
+                    ? 'font-semibold text-[#B45309]'
+                    : isCompleted || isCurrent
+                      ? 'font-semibold text-[#0F172A]'
+                      : 'font-medium text-[#94A3B8]'
                 }`}
               >
                 {isPartialStep ? 'Part. Del.' : step.label}
               </span>
               {subtext && (
-                <span className={`text-[9px] mt-0.5 ${isPartialStep ? 'text-[#B45309] font-semibold' : isCurrent ? 'text-[#15803D] font-semibold' : 'text-[#64748B]'}`}>
+                <span className={`text-[9px] mt-0.5 ${isPartialStep ? 'text-[#B45309] font-semibold' : isCompleted && step.key === 'invoiced' ? 'text-[#15803D] font-semibold' : isCurrent ? 'text-[#15803D] font-semibold' : 'text-[#64748B]'}`}>
                   {subtext}
                 </span>
               )}

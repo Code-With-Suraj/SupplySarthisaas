@@ -2290,7 +2290,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const state = get();
     const order = state.orders.find((o) => o.tenant_id === tenantId && o.id === orderId);
     if (!order) return { ok: false, error: 'Order not found.' };
-    const releaseCredit = ['rejected', 'cancelled'].includes(status);
+    const releaseCredit = ['rejected', 'cancelled', 'delivered', 'closed'].includes(status);
     set({
       orders: state.orders.map((o) =>
         o.id === orderId

@@ -1084,10 +1084,15 @@ export async function sbBuyerDeleteOrder(
 
 export async function sbUpdateOrderStatus(tenantId: string, orderId: string, status: OrderStatus, reason?: string) {
   if (!supabase) return;
-  const releaseCredit = ['rejected', 'cancelled'].includes(status);
+  const releaseCredit = ['rejected', 'cancelled', 'delivered', 'closed'].includes(status);
   await supabase
     .from('orders')
-    .update({ status, ...(reason ? { rejection_reason: reason } : {}), ...(releaseCredit ? { reserved_credit_amount: 0 } : {}) })
+    .update({
+      status,
+      updated_at: new Date().toISOString(),
+      ...(reason ? { rejection_reason: reason } : {}),
+      ...(releaseCredit ? { reserved_credit_amount: 0 } : {}),
+    })
     .eq('tenant_id', tenantId)
     .eq('id', orderId);
 }

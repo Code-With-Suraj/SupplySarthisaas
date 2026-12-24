@@ -21,6 +21,7 @@ export function DeliveriesPage() {
     subscriptions,
     plans,
     recordDelivery,
+    updateOrderStatus,
   } = useAppStore();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const settings = businessSettings.find((b) => b.tenant_id === tenantId);
@@ -30,6 +31,8 @@ export function DeliveriesPage() {
   const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan);
 
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);
+  const [finalizingOrder, setFinalizingOrder] = useState<Order | null>(null);
+  const [finalizeRemark, setFinalizeRemark] = useState('');
   const [qtyMap, setQtyMap] = useState<Record<string, string>>({});
   const [receiverName, setReceiverName] = useState('');
   const [showRates, setShowRates] = useState(false);
@@ -125,9 +128,24 @@ export function DeliveriesPage() {
                   </div>
                   <MobileStatusBadge status={o.status} />
                 </div>
-                <Button size="sm" className="w-full h-10" onClick={() => openDeliverModal(o)}>
-                  <Truck className="w-3.5 h-3.5" /> Record Delivery
-                </Button>
+                <div className="flex gap-2">
+                  <Button size="sm" className="flex-1 h-10" onClick={() => openDeliverModal(o)}>
+                    <Truck className="w-3.5 h-3.5" /> Record Delivery
+                  </Button>
+                  {o.status === 'partially_delivered' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-10 border-[#15803D]/40 text-[#15803D] hover:bg-emerald-50"
+                      onClick={() => {
+                        setFinalizeRemark('');
+                        setFinalizingOrder(o);
+                      }}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Finalize
+                    </Button>
+                  )}
+                </div>
               </div>
             );
           })}
@@ -154,9 +172,24 @@ export function DeliveriesPage() {
                     <td className="px-4 py-3">{formatDateIN(o.delivery_date)}</td>
                     <td className="px-4 py-3"><Badge variant="info">{o.status.replace('_', ' ')}</Badge></td>
                     <td className="px-4 py-3 text-right">
-                      <Button size="sm" onClick={() => openDeliverModal(o)}>
-                        <Truck className="w-3.5 h-3.5" /> Record Delivery
-                      </Button>
+                      <div className="inline-flex items-center justify-end gap-2">
+                        {o.status === 'partially_delivered' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="border-[#15803D]/40 text-[#15803D] hover:bg-emerald-50"
+                            onClick={() => {
+                              setFinalizeRemark('');
+                              setFinalizingOrder(o);
+                            }}
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Finalize
+                          </Button>
+                        )}
+                        <Button size="sm" onClick={() => openDeliverModal(o)}>
+                          <Truck className="w-3.5 h-3.5" /> Record Delivery
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -385,6 +418,83 @@ export function DeliveriesPage() {
             <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
               <Button type="button" variant="outline" onClick={() => setActiveOrder(null)}>Cancel</Button>
               <Button type="submit">Confirm Delivery & Generate Challan</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+      <Modal
+        open={Boolean(finalizingOrder)}
+        onClose={() => setFinalizingOrder(null)}
+        title={`Finalize Delivery — ${finalizingOrder?.order_number ?? ''}`}
+        maxWidth="max-w-lg"
+      >
+        {finalizingOrder && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const res = updateOrderStatus(
+                tenantId,
+                finalizingOrder.id,
+                'delivered',
+                finalizeRemark.trim() || undefined
+              );
+              if (!res.ok) {
+                toast.error(res.error ?? 'Could not finalize order.');
+                return;
+              }
+              toast.success(`Order ${finalizingOrder.order_number} marked as Delivered (finalized)!`);
+              setFinalizingOrder(null);
+            }}
+            className="space-y-4 text-xs"
+          >
+            <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[#92400E]">
+              This will mark this <strong>Partially Delivered</strong> order as <strong>Delivered</strong> with the already-recorded quantities and release any remaining reserved credit. The Buyer Portal will update immediately.
+            </p>
+
+            <div className="border border-[#E2E8F0] rounded-lg overflow-hidden">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B]">
+                  <tr>
+                    <th className="px-3 py-2">Product</th>
+                    <th className="px-3 py-2 text-right">Ordered</th>
+                    <th className="px-3 py-2 text-right">Delivered</th>
+                    <th className="px-3 py-2 text-right">Short</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {finalizingOrder.items.map((it) => {
+                    const short = Math.max(0, it.ordered_qty - it.delivered_qty);
+                    return (
+                      <tr key={it.id}>
+                        <td className="px-3 py-2 font-medium text-[#0F172A]">{it.product_name_snapshot}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{formatQty(it.ordered_qty)} {it.unit_code}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-[#15803D] font-semibold">{formatQty(it.delivered_qty)} {it.unit_code}</td>
+                        <td className={`px-3 py-2 text-right tabular-nums ${short > 0 ? 'text-[#B45309] font-semibold' : 'text-[#64748B]'}`}>
+                          {formatQty(short)} {it.unit_code}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div>
+              <Label>Finalization Note (Optional)</Label>
+              <Input
+                value={finalizeRemark}
+                onChange={(e) => setFinalizeRemark(e.target.value)}
+                placeholder="e.g. Short supply closed as per buyer confirmation"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+              <Button type="button" variant="outline" onClick={() => setFinalizingOrder(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Finalize as Delivered
+              </Button>
             </div>
           </form>
         )}
