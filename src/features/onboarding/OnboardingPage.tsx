@@ -5,6 +5,7 @@ import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Button, Card, Input, Label, Select } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
 import { supabase } from '@/lib/supabase';
+import { getCitiesByState, getStateCodeByName, INDIAN_STATES } from '@/utils/indiaStates';
 import { toast } from 'sonner';
 
 const STEPS = [
@@ -54,6 +55,21 @@ export function OnboardingPage() {
   });
 
   const update = (k: string, v: string | boolean | number) => setForm((prev) => ({ ...prev, [k]: v }));
+  const cityOptions = getCitiesByState(form.state);
+  const isCustomCity = form.city !== '' && !cityOptions.includes(form.city);
+  const [showCustomCity, setShowCustomCity] = useState(false);
+
+  const handleStateChange = (nextState: string) => {
+    const nextCode = getStateCodeByName(nextState);
+    const nextCities = getCitiesByState(nextState);
+    setShowCustomCity(false);
+    setForm((prev) => ({
+      ...prev,
+      state: nextState,
+      stateCode: nextCode,
+      city: nextCities[0] ?? '',
+    }));
+  };
 
   const handleActivate = async () => {
     if (form.password !== form.confirmPassword) {
@@ -324,9 +340,55 @@ export function OnboardingPage() {
               {form.gstRegistered && <div><Label>GSTIN</Label><Input value={form.gstin} onChange={(e) => update('gstin', e.target.value)} placeholder="07AABCG1234A1Z5" /></div>}
               <div><Label>PAN (Optional)</Label><Input value={form.pan} onChange={(e) => update('pan', e.target.value)} placeholder="AABCG1234A" /></div>
               <div className="sm:col-span-2"><Label>Business Address</Label><Input value={form.address} onChange={(e) => update('address', e.target.value)} placeholder="Plot 12, Mandi Complex" /></div>
-              <div><Label>State</Label><Input value={form.state} onChange={(e) => update('state', e.target.value)} /></div>
-              <div><Label>State Code</Label><Input value={form.stateCode} onChange={(e) => update('stateCode', e.target.value)} /></div>
-              <div><Label>City</Label><Input value={form.city} onChange={(e) => update('city', e.target.value)} /></div>
+              <div>
+                <Label>State</Label>
+                <Select value={form.state} onChange={(e) => handleStateChange(e.target.value)}>
+                  {INDIAN_STATES.map((s) => (
+                    <option key={s.code} value={s.name}>
+                      {s.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <Label>State Code</Label>
+                <Input
+                  value={form.stateCode}
+                  readOnly
+                  className="bg-[#F8FAFC] text-[#475569] cursor-not-allowed"
+                  title="Auto-filled from selected State"
+                />
+              </div>
+              <div>
+                <Label>City</Label>
+                <Select
+                  value={showCustomCity || isCustomCity ? '__other__' : form.city}
+                  onChange={(e) => {
+                    if (e.target.value === '__other__') {
+                      setShowCustomCity(true);
+                      update('city', '');
+                    } else {
+                      setShowCustomCity(false);
+                      update('city', e.target.value);
+                    }
+                  }}
+                >
+                  {cityOptions.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                  <option value="__other__">Other (Enter manually)</option>
+                </Select>
+                {(showCustomCity || isCustomCity) && (
+                  <Input
+                    className="mt-2"
+                    value={form.city}
+                    onChange={(e) => update('city', e.target.value)}
+                    placeholder="Enter city name"
+                  />
+                )}
+              </div>
               <div><Label>PIN Code</Label><Input value={form.pinCode} onChange={(e) => update('pinCode', e.target.value)} /></div>
             </div>
           )}
