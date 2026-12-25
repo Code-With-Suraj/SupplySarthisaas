@@ -43,6 +43,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { PageSEO } from '@/components/public/PageSEO';
 import { Badge } from '@/components/ui/primitives';
 import {
   MobileBottomNavigation,
@@ -421,8 +422,31 @@ export function SupplierLayout() {
     location.pathname.startsWith(p)
   );
 
+  const currentNavLabel = useMemo(() => {
+    const allItems = NAV_GROUPS.flatMap((g) => g.items);
+    const exact = allItems.find((i) => i.to === location.pathname);
+    if (exact) return exact.label;
+    const prefix = allItems.find((i) => i.to !== '/app' && location.pathname.startsWith(i.to));
+    return prefix?.label ?? 'Dashboard';
+  }, [location.pathname]);
+
+  const tenantName = useAppStore((s) => {
+    const tid = s.session?.activeTenantId;
+    return s.tenants.find((t) => t.id === tid)?.name ?? '';
+  });
+
+  const browserTitle = tenantName
+    ? `${currentNavLabel} | ${tenantName} | SupplySarthi`
+    : `${currentNavLabel} | SupplySarthi`;
+
   return (
     <div className="min-h-dvh flex bg-[#F8FAFC]">
+      <PageSEO
+        title={browserTitle}
+        description="SupplySarthi Supplier Portal"
+        path={location.pathname}
+        noindex
+      />
       {/* Desktop Sidebar */}
       <aside className={cn('hidden lg:block shrink-0 transition-all duration-200', collapsed ? 'w-16' : 'w-60')}>
         <div className="sticky top-0 h-screen">{sidebarContent}</div>

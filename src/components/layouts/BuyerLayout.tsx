@@ -15,6 +15,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { PageSEO } from '@/components/public/PageSEO';
 import { Badge, Button, Modal } from '@/components/ui/primitives';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { MobileBottomNavigation, MobileInstallBanner } from '@/components/mobile';
@@ -108,6 +109,12 @@ export function BuyerLayout() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] pb-20 md:pb-0">
+      <PageSEO
+        title={activeSupplier?.name ? `Buyer Portal | ${activeSupplier.name} | SupplySarthi` : 'Buyer Portal | SupplySarthi'}
+        description="SupplySarthi Buyer Ordering Portal"
+        path="/buyer"
+        noindex
+      />
       <header className="sticky top-0 z-30 bg-white border-b border-[#E2E8F0] px-4 py-2.5">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-4">

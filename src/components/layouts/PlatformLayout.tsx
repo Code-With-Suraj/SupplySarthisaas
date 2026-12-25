@@ -1,7 +1,8 @@
 import { Suspense } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Activity, Building2, CreditCard, Globe, LayoutDashboard, LogOut, ShieldAlert } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { PageSEO } from '@/components/public/PageSEO';
 import { Badge } from '@/components/ui/primitives';
 import { MobileBottomNavigation } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
@@ -17,7 +18,12 @@ const PLATFORM_NAV = [
 
 export function PlatformLayout() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { session, dataSource, syncStatus, logout } = useAppStore();
+  const currentNav = PLATFORM_NAV.find((i) =>
+    i.end ? location.pathname === i.to : location.pathname.startsWith(i.to)
+  );
+  const pageTitle = `${currentNav?.fullLabel ?? 'Super Admin'} | SupplySarthi`;
 
   const handleLogout = () => {
     logout();
@@ -26,6 +32,12 @@ export function PlatformLayout() {
 
   return (
     <div className="min-h-dvh flex bg-[#F8FAFC]">
+      <PageSEO
+        title={pageTitle}
+        description="SupplySarthi Platform Super Admin Console"
+        path={location.pathname}
+        noindex
+      />
       <aside className="hidden md:flex w-60 flex-col bg-[#052E16] text-white shrink-0">
         <div className="h-14 px-4 flex items-center border-b border-emerald-900">
           <Link to="/platform">
