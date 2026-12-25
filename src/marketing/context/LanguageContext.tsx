@@ -19,8 +19,15 @@ const LanguageContext = createContext<LanguageContextValue>({
   t: (en) => en,
 });
 
-export function MarketingLanguageProvider({ children }: { children: ReactNode }) {
+export function MarketingLanguageProvider({
+  children,
+  initialLang,
+}: {
+  children: ReactNode;
+  initialLang?: MarketingLang;
+}) {
   const [lang, setLangState] = useState<MarketingLang>(() => {
+    if (initialLang) return initialLang;
     if (typeof window === 'undefined') return 'en';
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
@@ -29,6 +36,12 @@ export function MarketingLanguageProvider({ children }: { children: ReactNode })
       return 'en';
     }
   });
+
+  useEffect(() => {
+    if (initialLang) {
+      setLangState(initialLang);
+    }
+  }, [initialLang]);
 
   useEffect(() => {
     if (typeof document !== 'undefined') {

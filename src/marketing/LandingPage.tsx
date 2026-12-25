@@ -1,4 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { PageSEO } from '@/components/public/PageSEO';
+import { BRAND } from '@/config/brand';
+import { buildCoreEntityGraph } from '@/config/publicSeoConfig';
+import { getVerifiedSameAsList, useSeoStore } from '@/config/seoStore';
+import { useAppStore } from '@/services/engine';
 import { DemoBookingModal } from './DemoBookingModal';
 import { BillingShowcase } from './components/BillingShowcase';
 import { CredibilityStrip } from './components/CredibilityStrip';
@@ -36,13 +41,26 @@ function SandboxFallback() {
   );
 }
 
-export function LandingPage() {
+export function LandingPage({ initialLang }: { initialLang?: 'en' | 'hi' } = {}) {
   const [demoOpen, setDemoOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<string | undefined>(undefined);
+  const plans = useAppStore((s) => s.plans);
+  const socialProfiles = useSeoStore((s) => s.socialProfiles);
+  const isHindi = initialLang === 'hi';
+
+  const coreGraph = useMemo(
+    () =>
+      buildCoreEntityGraph({
+        plans,
+        sameAs: getVerifiedSameAsList(socialProfiles),
+        includeSoftware: true,
+      }),
+    [plans, socialProfiles]
+  );
 
   useEffect(() => {
-    trackMarketingEvent('landing_page_view', { path: '/' });
-  }, []);
+    trackMarketingEvent('landing_page_view', { path: isHindi ? '/hi' : '/' });
+  }, [isHindi]);
 
   function openDemo(planName?: string) {
     setSelectedPlan(planName);
@@ -50,7 +68,27 @@ export function LandingPage() {
   }
 
   return (
-    <MarketingLanguageProvider>
+    <MarketingLanguageProvider initialLang={initialLang}>
+      <PageSEO
+        title={
+          isHindi
+            ? 'B2B ऑर्डर और मासिक बिलिंग सॉफ्टवेयर | SupplySarthi'
+            : 'B2B Order & Monthly Billing Software | SupplySarthi'
+        }
+        description={
+          isHindi
+            ? 'रोज़ के ऑर्डर, डिलीवरी चालान, ग्राहक के अलग रेट, महीने की GST बिलिंग और बकाया पेमेंट एक ही जगह संभालें। 14-दिन का फ्री ट्रायल शुरू करें।'
+            : 'Manage B2B orders, delivery challans, monthly GST billing, customer rates and outstanding payments. Built for Indian suppliers. Try SupplySarthi free.'
+        }
+        path={isHindi ? '/hi' : '/'}
+        lang={isHindi ? 'hi-IN' : 'en-IN'}
+        alternates={[
+          { hrefLang: 'en-IN', href: `${BRAND.siteUrl}/` },
+          { hrefLang: 'hi-IN', href: `${BRAND.siteUrl}/hi` },
+          { hrefLang: 'x-default', href: `${BRAND.siteUrl}/` },
+        ]}
+        jsonLd={coreGraph}
+      />
       <div className="min-h-screen bg-white text-[#0F172A] font-sans pb-16 md:pb-0">
         <a
           href="#main-content"

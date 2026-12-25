@@ -82,6 +82,15 @@ const BuyerOrdersPage = lazy(() => import('@/buyer/BuyerPortalPages').then((m) =
 const BuyerEditOrderPage = lazy(() => import('@/buyer/BuyerEditOrderPage').then((m) => ({ default: m.BuyerEditOrderPage })));
 const BuyerAccountPage = lazy(() => import('@/buyer/BuyerPortalPages').then((m) => ({ default: m.BuyerAccountPage })));
 
+const ToolsHubPage = lazy(() => import('@/pages/tools/ToolsHubPage').then((m) => ({ default: m.ToolsHubPage })));
+const DeliveryChallanGeneratorPage = lazy(() => import('@/pages/tools/FreeToolsPages').then((m) => ({ default: m.DeliveryChallanGeneratorPage })));
+const MonthlySupplyBillingCalculatorPage = lazy(() => import('@/pages/tools/FreeToolsPages').then((m) => ({ default: m.MonthlySupplyBillingCalculatorPage })));
+const CustomerOutstandingCalculatorPage = lazy(() => import('@/pages/tools/FreeToolsPages').then((m) => ({ default: m.CustomerOutstandingCalculatorPage })));
+const MissedBillingLossCalculatorPage = lazy(() => import('@/pages/tools/FreeToolsPages').then((m) => ({ default: m.MissedBillingLossCalculatorPage })));
+const CompareHubPage = lazy(() => import('@/pages/compare/ComparePages').then((m) => ({ default: m.CompareHubPage })));
+const CompareDetailPage = lazy(() => import('@/pages/compare/ComparePages').then((m) => ({ default: m.CompareDetailPage })));
+const PlatformSeoPage = lazy(() => import('@/platform/PlatformSeoPage').then((m) => ({ default: m.PlatformSeoPage })));
+
 const PlatformOverviewPage = lazy(() => import('@/platform/PlatformAdminPages').then((m) => ({ default: m.PlatformOverviewPage })));
 const PlatformTenantsPage = lazy(() => import('@/platform/PlatformAdminPages').then((m) => ({ default: m.PlatformTenantsPage })));
 const PlatformPlansPage = lazy(() => import('@/platform/PlatformAdminPages').then((m) => ({ default: m.PlatformPlansPage })));
@@ -217,7 +226,15 @@ export function App() {
         <Routes>
           {/* Public Marketing & Auth */}
           <Route path="/" element={<LandingPage />} />
+          <Route path="/hi" element={<LandingPage initialLang="hi" />} />
           <Route path="/about" element={<AboutPage />} />
+          <Route path="/tools" element={<Suspense fallback={<PortalLoadingFallback />}><ToolsHubPage /></Suspense>} />
+          <Route path="/tools/delivery-challan-generator" element={<Suspense fallback={<PortalLoadingFallback />}><DeliveryChallanGeneratorPage /></Suspense>} />
+          <Route path="/tools/monthly-supply-billing-calculator" element={<Suspense fallback={<PortalLoadingFallback />}><MonthlySupplyBillingCalculatorPage /></Suspense>} />
+          <Route path="/tools/customer-outstanding-calculator" element={<Suspense fallback={<PortalLoadingFallback />}><CustomerOutstandingCalculatorPage /></Suspense>} />
+          <Route path="/tools/missed-billing-loss-calculator" element={<Suspense fallback={<PortalLoadingFallback />}><MissedBillingLossCalculatorPage /></Suspense>} />
+          <Route path="/compare" element={<Suspense fallback={<PortalLoadingFallback />}><CompareHubPage /></Suspense>} />
+          <Route path="/compare/:slug" element={<Suspense fallback={<PortalLoadingFallback />}><CompareDetailPage /></Suspense>} />
           <Route path="/contact" element={<ContactPage />} />
           <Route path="/features" element={<FeaturesPage />} />
           <Route path="/features/:slug" element={<FeatureDetailRoute />} />
@@ -360,6 +377,7 @@ export function App() {
             <Route index element={<PlatformOverviewPage />} />
             <Route path="tenants" element={<PlatformTenantsPage />} />
             <Route path="plans" element={<PlatformPlansPage />} />
+            <Route path="seo" element={<PlatformSeoPage />} />
             <Route path="audit" element={<PlatformAuditPage />} />
           </Route>
 

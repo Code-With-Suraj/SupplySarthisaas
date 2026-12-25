@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { SEO_ARTICLES } from '@/marketing/ResourcesPage';
+import { COMPARE_PAGES } from '@/pages/compare/compareData';
 import { FEATURE_PAGES } from '@/pages/seo/featurePagesData';
 import { INDUSTRY_PAGES } from '@/pages/seo/industryPagesData';
+import { buildCoreEntityGraph, generateLlmsTxt } from '@/config/publicSeoConfig';
+import { isProtectedRoute, sanitizeSafeUrl, sanitizeSeoText } from '@/config/seoStore';
+import { INITIAL_PLANS } from '@/services/seedData';
 
 describe('SupplySarthi — Technical SEO, Structured Data & Private Route Protection', () => {
   it('robots.txt allows public pages and AI search crawlers while protecting private SaaS routes', () => {
@@ -82,5 +86,35 @@ describe('SupplySarthi — Technical SEO, Structured Data & Private Route Protec
     expect(INDUSTRY_PAGES.length).toBe(6);
     expect(new Set(INDUSTRY_PAGES.map((i) => i.title)).size).toBe(INDUSTRY_PAGES.length);
     expect(new Set(INDUSTRY_PAGES.map((i) => i.h1)).size).toBe(INDUSTRY_PAGES.length);
+
+    expect(COMPARE_PAGES.length).toBe(5);
+    expect(new Set(COMPARE_PAGES.map((c) => c.title)).size).toBe(COMPARE_PAGES.length);
+  });
+
+  it('synchronizes JSON-LD entity graph and llms.txt from public plans with zero private data', () => {
+    const graph = buildCoreEntityGraph({ plans: INITIAL_PLANS, sameAs: ['https://linkedin.com/company/example'] });
+    expect(graph.some((n) => n['@type'] === 'Person' && n.name === 'Suraj Singh')).toBe(true);
+    expect(graph.some((n) => n['@type'] === 'Organization' && n.name === 'Suraj Automation')).toBe(true);
+
+    const llms = generateLlmsTxt(INITIAL_PLANS);
+    expect(llms).toContain('Suraj Singh');
+    expect(llms).toContain('₹499/month');
+    expect(llms).toContain('₹999/month');
+    expect(llms).toContain('₹1,999/month');
+    expect(llms).not.toContain('service_role');
+  });
+
+  it('includes Claude-SearchBot in robots.txt and protects private SEO routes & sanitizes inputs', () => {
+    const robots = fs.readFileSync(path.resolve(process.cwd(), 'public/robots.txt'), 'utf8');
+    expect(robots).toContain('User-agent: Claude-SearchBot');
+    expect(robots).toContain('Disallow: /login');
+    expect(robots).toContain('Disallow: /onboarding');
+
+    expect(isProtectedRoute('/app/orders')).toBe(true);
+    expect(isProtectedRoute('/platform/seo')).toBe(true);
+    expect(isProtectedRoute('/pricing')).toBe(false);
+    expect(sanitizeSeoText('<script>alert(1)</script>Hello <b>World</b>')).toBe('Hello World');
+    expect(sanitizeSafeUrl('javascript:alert(1)')).toBe('');
+    expect(sanitizeSafeUrl('https://supplysarthi.in/about')).toBe('https://supplysarthi.in/about');
   });
 });

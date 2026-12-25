@@ -12,10 +12,12 @@ const PRIMARY_LINKS = [
 ];
 
 const RESOURCE_LINKS = [
+  { to: '/tools', label: 'Free Tools & Templates' },
+  { to: '/compare', label: 'Comparisons' },
+  { to: '/resources', label: 'Guides & Playbooks' },
   { to: '/help-center', label: 'Help Centre' },
   { to: '/faq', label: 'FAQs' },
   { to: '/support', label: 'Support' },
-  { to: '/resources', label: 'Guides & Playbooks' },
   { to: '/about', label: 'About Us' },
   { to: '/contact', label: 'Contact Us' },
 ];

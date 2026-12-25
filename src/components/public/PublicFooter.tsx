@@ -45,12 +45,15 @@ const FOOTER_GROUPS: FooterGroup[] = [
   {
     title: 'Company',
     links: [
+      { label: 'Free Tools & Templates', to: '/tools' },
+      { label: 'Delivery Challan Generator', to: '/tools/delivery-challan-generator' },
+      { label: 'Compare SupplySarthi', to: '/compare' },
+      { label: 'Resources & Guides', to: '/resources' },
       { label: 'About Us', to: '/about' },
       { label: 'Contact Us', to: '/contact' },
       { label: 'Help Centre', to: '/help-center' },
       { label: 'Support', to: '/support' },
       { label: 'FAQs', to: '/faq' },
-      { label: 'Resources', to: '/resources' },
     ],
   },
   {

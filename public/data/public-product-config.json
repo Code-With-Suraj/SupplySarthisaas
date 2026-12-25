@@ -1,0 +1,54 @@
+{
+  "updatedAt": "2026-12-25",
+  "product": "SupplySarthi",
+  "publisher": "Suraj Automation",
+  "founder": "Suraj Singh",
+  "siteUrl": "https://supplysarthi.in",
+  "officialDefinition": "SupplySarthi is a cloud-based B2B order management, delivery challan, consolidated monthly billing, and customer receivables management software for Indian suppliers and distributors, developed by Suraj Automation.",
+  "plans": [
+    {
+      "code": "trial",
+      "name": "14-Day Free Trial",
+      "monthlyPriceInr": 0,
+      "yearlyPriceInr": 0,
+      "trialDays": 14,
+      "maxCustomers": 25,
+      "maxMonthlyOrders": 300,
+      "maxStaffSeats": 2,
+      "advancedModules": false
+    },
+    {
+      "code": "starter",
+      "name": "Starter",
+      "monthlyPriceInr": 499,
+      "yearlyPriceInr": 4999,
+      "trialDays": 14,
+      "maxCustomers": 25,
+      "maxMonthlyOrders": 300,
+      "maxStaffSeats": 3,
+      "advancedModules": false
+    },
+    {
+      "code": "growth",
+      "name": "Growth",
+      "monthlyPriceInr": 999,
+      "yearlyPriceInr": 9999,
+      "trialDays": 14,
+      "maxCustomers": 100,
+      "maxMonthlyOrders": 1500,
+      "maxStaffSeats": 5,
+      "advancedModules": true
+    },
+    {
+      "code": "business",
+      "name": "Business",
+      "monthlyPriceInr": 1999,
+      "yearlyPriceInr": 19999,
+      "trialDays": 14,
+      "maxCustomers": 500,
+      "maxMonthlyOrders": 5000,
+      "maxStaffSeats": 15,
+      "advancedModules": true
+    }
+  ]
+}

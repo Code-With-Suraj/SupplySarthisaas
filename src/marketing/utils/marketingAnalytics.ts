@@ -41,7 +41,12 @@ export type MarketingEventName =
   | 'walkthrough_interaction'
   | 'resource_click'
   | 'footer_demo_click'
-  | 'language_change';
+  | 'language_change'
+  | 'tool_usage'
+  | 'template_download'
+  | 'compare_page_view'
+  | 'pricing_interaction'
+  | 'organic_landing_page_view';
 
 export type MarketingEventPayload = Record<string, string | number | boolean>;
 

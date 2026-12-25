@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Activity, Building2, CreditCard, LayoutDashboard, LogOut, ShieldAlert } from 'lucide-react';
+import { Activity, Building2, CreditCard, Globe, LayoutDashboard, LogOut, ShieldAlert } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Badge } from '@/components/ui/primitives';
 import { MobileBottomNavigation } from '@/components/mobile';
@@ -11,6 +11,7 @@ const PLATFORM_NAV = [
   { to: '/platform', label: 'Overview', fullLabel: 'SaaS Overview', icon: LayoutDashboard, end: true },
   { to: '/platform/tenants', label: 'Tenants', fullLabel: 'Tenants & Trials', icon: Building2 },
   { to: '/platform/plans', label: 'Plans', fullLabel: 'Plans & Pricing', icon: CreditCard },
+  { to: '/platform/seo', label: 'SEO', fullLabel: 'SEO & GEO Center', icon: Globe },
   { to: '/platform/audit', label: 'Audit', fullLabel: 'Audit Logs', icon: Activity },
 ];
 

@@ -12,6 +12,10 @@ export const BRAND = {
   productName: 'SupplySarthi',
   productVersion: '2.0',
   brandAttribution: 'A Product of Suraj Automation',
+  founderName: 'Suraj Singh',
+  founderRole: 'Founder, Suraj Automation',
+  officialDefinition:
+    'SupplySarthi is a cloud-based B2B order management, delivery challan, consolidated monthly billing, and customer receivables management software for Indian suppliers and distributors, developed by Suraj Automation.',
   siteUrl: 'https://supplysarthi.in',
   logoPath: '/supplysarthi-logo.png',
   contact: {

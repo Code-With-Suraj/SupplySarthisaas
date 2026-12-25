@@ -7,35 +7,130 @@ const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const SITE_URL = 'https://supplysarthi.in';
-const LAST_MOD = '2026-12-20';
+const LAST_MOD = '2026-12-25';
+
+/**
+ * Authoritative build-time public plan config (synchronized with src/services/seedData.ts
+ * and verified against Supabase plans schema). Zero secrets or tenant data.
+ */
+const PUBLIC_PLANS = [
+  {
+    code: 'trial',
+    name: '14-Day Free Trial',
+    monthlyPriceInr: 0,
+    yearlyPriceInr: 0,
+    trialDays: 14,
+    maxCustomers: 25,
+    maxMonthlyOrders: 300,
+    maxStaffSeats: 2,
+    advancedModules: false,
+  },
+  {
+    code: 'starter',
+    name: 'Starter',
+    monthlyPriceInr: 499,
+    yearlyPriceInr: 4999,
+    trialDays: 14,
+    maxCustomers: 25,
+    maxMonthlyOrders: 300,
+    maxStaffSeats: 3,
+    advancedModules: false,
+  },
+  {
+    code: 'growth',
+    name: 'Growth',
+    monthlyPriceInr: 999,
+    yearlyPriceInr: 9999,
+    trialDays: 14,
+    maxCustomers: 100,
+    maxMonthlyOrders: 1500,
+    maxStaffSeats: 5,
+    advancedModules: true,
+  },
+  {
+    code: 'business',
+    name: 'Business',
+    monthlyPriceInr: 1999,
+    yearlyPriceInr: 19999,
+    trialDays: 14,
+    maxCustomers: 500,
+    maxMonthlyOrders: 5000,
+    maxStaffSeats: 15,
+    advancedModules: true,
+  },
+];
+
+const OFFICIAL_DEFINITION =
+  'SupplySarthi is a cloud-based B2B order management, delivery challan, consolidated monthly billing, and customer receivables management software for Indian suppliers and distributors, developed by Suraj Automation.';
 
 /**
  * Authoritative public indexable route manifest for:
  * 1. dist/sitemap.xml & public/sitemap.xml
  * 2. Route-specific prerendered HTML shells (dist/<route>/index.html)
- *
- * Keep synchronized with src/App.tsx, src/pages/seo/*, and src/marketing/ResourcesPage.tsx.
+ * 3. Synchronized public/llms.txt & public/data/public-product-config.json
  */
 const ROUTES = [
   {
     path: '/',
-    title: 'B2B Order Management & GST Billing Software | SupplySarthi',
+    lang: 'en-IN',
+    title: 'B2B Order & Monthly Billing Software | SupplySarthi',
     description:
-      'Manage B2B orders, customer-wise rates, delivery challans, monthly GST invoices and outstanding payments with SupplySarthi. Start a 14-day free trial.',
-    h1: 'B2B Order Management & GST Billing Software for Suppliers and Distributors',
-    intro:
-      'SupplySarthi is a B2B order management and GST billing software built for Indian suppliers, wholesalers and distributors. It helps businesses manage customer orders, customer-specific rates, daily deliveries, delivery challans, consolidated invoices and outstanding payments.',
+      'Manage B2B orders, delivery challans, monthly GST billing, customer rates and outstanding payments. Built for Indian suppliers. Try SupplySarthi free.',
+    h1: 'Daily Deliveries. One Monthly Invoice.',
+    intro: OFFICIAL_DEFINITION,
     bullets: [
-      'Customer Ordering Portal for self-service repeat B2B orders',
+      'Customer Ordering Portal for self-service repeat B2B orders (no app install required)',
       'Customer-wise pricing on all plans; site-wise dynamic pricing on Growth & Business',
       'Automatic item-wise order consolidation for morning procurement',
-      'Digital delivery challans and monthly consolidated GST invoicing',
-      'Customer ledger, FIFO receipt allocation, and receivables ageing',
+      'Digital delivery challans, Digital POD, and monthly consolidated GST invoicing',
+      'Customer ledger, FIFO receipt allocation, Cheque/PDC tracking (Growth+), and receivables ageing',
       'Manual Tally-compatible XML voucher export (Growth & Business plans)',
+    ],
+    sections: [
+      {
+        heading: 'Subscription Plans (INR)',
+        text: '14-Day Free Trial: ₹0 (25 customers, 300 orders/mo, 2 staff). Starter: ₹499/month or ₹4,999/year (25 customers, 300 orders/mo, 3 staff). Growth: ₹999/month or ₹9,999/year (100 customers, 1,500 orders/mo, 5 staff; includes site-wise pricing, Procurement & Stock, Inventory, Cheque & PDC tracking, Tally XML export). Business: ₹1,999/month or ₹19,999/year (500 customers, 5,000 orders/mo, 15 staff).',
+      },
+      {
+        heading: 'What Are SupplySarthi’s Limitations?',
+        text: 'No live two-way Tally sync (manual XML export only). No automatic WhatsApp order parsing or WhatsApp Business API. No automatic GSTR-1/3B return filing, e-invoicing IRP, or e-way bill generation. No GPS delivery tracking or native Android/iOS apps (responsive Web/PWA).',
+      },
     ],
     priority: '1.0',
     changefreq: 'weekly',
   },
+  {
+    path: '/hi',
+    lang: 'hi-IN',
+    title: 'B2B ऑर्डर और मासिक बिलिंग सॉफ्टवेयर | SupplySarthi',
+    description:
+      'रोज़ के ऑर्डर, डिलीवरी चालान, ग्राहक के अलग रेट, महीने की GST बिलिंग और बकाया पेमेंट एक ही जगह संभालें। 14-दिन का फ्री ट्रायल शुरू करें।',
+    h1: 'रोज़ की सप्लाई। महीने का एक बिल।',
+    intro:
+      'SupplySarthi भारतीय B2B सप्लायर, थोक व्यापारियों और डिस्ट्रीब्यूटर के लिए बनाया गया क्लाउड-आधारित ऑर्डर मैनेजमेंट, डिलीवरी चालान, मासिक GST बिलिंग और बकाया पेमेंट सॉफ्टवेयर है।',
+    bullets: [
+      'ग्राहकों के लिए सेल्फ-सर्विस ऑर्डरिंग पोर्टल (कोई ऐप इंस्टॉल करने की ज़रूरत नहीं)',
+      'ग्राहक के अलग रेट (सभी प्लान) और साइट-वाइज प्राइसिंग (Growth और Business)',
+      'सुबह की खरीद के लिए ऑटोमैटिक आइटम-वाइज ऑर्डर कंसोलिडेशन',
+      'डिजिटल डिलीवरी चालान और महीने का एक GST बिल',
+      'कस्टमर लेज़र, FIFO पेमेंट एलोकेशन और बकाया एजिंग रिपोर्ट',
+    ],
+    priority: '0.9',
+    changefreq: 'weekly',
+  },
+  // Free SEO Tools & Templates Hub
+  { path: '/tools', title: 'Free B2B Supply Tools & Excel Templates | SupplySarthi', description: 'Free Delivery Challan Generator, Monthly Supply Billing Calculator, Outstanding Ageing Calculator, and downloadable Excel templates for Indian B2B suppliers.', h1: 'Free B2B Supply Tools & Excel Templates', intro: 'Browser-based calculators and downloadable Excel formats built for daily suppliers, wholesalers, and distributors. Inputs are never stored on our servers.', priority: '0.9', changefreq: 'weekly' },
+  { path: '/tools/delivery-challan-generator', title: 'Free Delivery Challan Generator (PDF & Excel) | SupplySarthi', description: 'Create a professional B2B delivery challan online for free and download as PDF or Excel. Runs locally in your browser—no login or data storage.', h1: 'Free Delivery Challan Generator', intro: 'Generate printable delivery challans with item descriptions, HSN codes, quantities, and receiver sign-off. Export to PDF or Excel locally in your browser.', priority: '0.8', changefreq: 'monthly' },
+  { path: '/tools/monthly-supply-billing-calculator', title: 'Monthly Supply Billing Calculator (Daily Challans to Total) | SupplySarthi', description: 'Calculate consolidated monthly billing totals from daily delivery challans while preserving different daily rates and illustrative GST percentages.', h1: 'Monthly Supply Billing Calculator', intro: 'Combine multiple daily delivery entries into one consolidated monthly estimate without averaging changing daily rates.', priority: '0.8', changefreq: 'monthly' },
+  { path: '/tools/customer-outstanding-calculator', title: 'Customer Outstanding & Ageing Calculator | SupplySarthi', description: 'Calculate customer overdue balances across 0–30, 31–60, 61–90, and >90 day ageing buckets. Free browser tool with Excel export.', h1: 'Customer Outstanding & Ageing Calculator', intro: 'Quickly see total pending balances across 0–30, 31–60, 61–90, and >90 day ageing buckets and export to Excel.', priority: '0.8', changefreq: 'monthly' },
+  { path: '/tools/missed-billing-loss-calculator', title: 'Missed Billing Loss Calculator for B2B Suppliers | SupplySarthi', description: 'Estimate how much revenue may slip through missed delivery challans and unadjusted daily rates every month and year.', h1: 'Missed Billing Loss Calculator', intro: 'Estimate monthly and annual revenue exposure from missed delivery challans and unadjusted rate differences.', priority: '0.8', changefreq: 'monthly' },
+  // Competitor Comparison Pages
+  { path: '/compare', title: 'Compare SupplySarthi vs Excel, WhatsApp, Tally & More | SupplySarthi', description: 'Honest, decision-oriented comparisons of SupplySarthi against Excel, WhatsApp orders, traditional ERPs, TallyPrime daily workflows, and Biizline.', h1: 'Compare SupplySarthi with Your Current Workflow', intro: 'Side-by-side factual comparisons covering pricing, buyer portals, delivery challans, monthly consolidated GST billing, accounting export, and trade-offs.', priority: '0.8', changefreq: 'monthly' },
+  { path: '/compare/supplysarthi-vs-excel', title: 'SupplySarthi vs Excel for Daily B2B Supply & Monthly Billing', description: 'Compare SupplySarthi vs Excel spreadsheets for B2B orders, customer-wise pricing, delivery challans, monthly consolidated billing, and payment ageing.', h1: 'SupplySarthi vs Excel for B2B Suppliers', intro: 'Compare manual spreadsheets against structured B2B ordering, rate enforcement, challan locks, and automated monthly billing.', priority: '0.8', changefreq: 'monthly' },
+  { path: '/compare/supplysarthi-vs-whatsapp', title: 'SupplySarthi vs WhatsApp Order Management | SupplySarthi', description: 'Compare managing daily wholesale orders on WhatsApp versus a structured B2B ordering portal, automatic demand sheets, and consolidated monthly GST billing.', h1: 'SupplySarthi vs WhatsApp-Based Order Management', intro: 'Compare free-text WhatsApp chats against a self-service B2B ordering portal and automated morning demand consolidation.', priority: '0.8', changefreq: 'monthly' },
+  { path: '/compare/supplysarthi-vs-traditional-erp', title: 'SupplySarthi vs Traditional ERP for Indian Wholesalers', description: 'Compare lightweight cloud B2B supply software (SupplySarthi) with traditional heavy ERPs on setup time, cost, buyer portals, and daily supply workflows.', h1: 'SupplySarthi vs Traditional ERP Software', intro: 'Compare enterprise ERP complexity and cost against fast cloud B2B supply software built for Indian wholesalers.', priority: '0.8', changefreq: 'monthly' },
+  { path: '/compare/supplysarthi-vs-tally', title: 'SupplySarthi vs TallyPrime for Daily B2B Supply Workflows', description: 'See why Indian B2B suppliers pair SupplySarthi (daily orders, buyer portal, challans, consolidated billing) with TallyPrime (statutory accounting) via XML export.', h1: 'SupplySarthi vs Tally for Daily Supply Workflows', intro: 'Use SupplySarthi for daily B2B operations and buyer self-service, and export vouchers to TallyPrime via XML.', priority: '0.8', changefreq: 'monthly' },
+  { path: '/compare/supplysarthi-vs-biizline', title: 'SupplySarthi vs Biizline — B2B Order Software Comparison India', description: 'Factual comparison of SupplySarthi vs Biizline for Indian B2B suppliers: pricing, monthly consolidated GST billing, delivery challans, buyer portals, and inventory.', h1: 'SupplySarthi vs Biizline (India B2B Comparison)', intro: 'Compare SupplySarthi and Biizline objectively across ordering, pricing, monthly consolidated GST billing, godown inventory, and pricing.', priority: '0.8', changefreq: 'monthly' },
   // Core Product & Company
   { path: '/features', title: 'Features | SupplySarthi', description: 'Explore SupplySarthi modules: Customer Ordering Portal, Customer & Site-Wise Pricing, Demand Planning, Purchases, Inventory, Delivery Challans, Monthly GST Billing, Ledgers, Ageing, and Tally XML Export.', h1: 'Everything You Need to Manage Your Supply Business', intro: 'Connected B2B supply modules from customer ordering and procurement to delivery challans, GST billing, receivables, and Tally XML export.', priority: '0.9', changefreq: 'monthly' },
   { path: '/how-it-works', title: 'How It Works | SupplySarthi', description: 'See how SupplySarthi connects B2B customer ordering, procurement consolidation, deliveries, challans, GST billing, and payment tracking step by step.', h1: 'How SupplySarthi Works', intro: 'A 7-step connected workflow from customer order receipt to GST billing and outstanding payment collection.', priority: '0.9', changefreq: 'monthly' },
@@ -132,28 +227,40 @@ function renderFallbackContent(route) {
         .join('')}</ul>`
     : '';
 
+  const sectionsHtml = route.sections
+    ? route.sections
+        .map(
+          (s) =>
+            `<section style="margin-top:24px;"><h2 style="font-size:20px;margin:0 0 8px;">${escapeHtml(s.heading)}</h2><p style="font-size:15px;line-height:1.6;color:#475569;margin:0;">${escapeHtml(s.text)}</p></section>`
+        )
+        .join('')
+    : '';
+
   return `<div data-seo-prerender="true" style="max-width:960px;margin:0 auto;padding:32px 20px;font-family:Inter,system-ui,sans-serif;color:#0F172A;">
   <header style="border-bottom:1px solid #E2E8F0;padding-bottom:16px;margin-bottom:28px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-    <a href="/" style="font-weight:700;font-size:18px;color:#15803D;text-decoration:none;">SupplySarthi</a>
+    <a href="/" style="font-weight:700;font-size:18px;color:#047857;text-decoration:none;">SupplySarthi</a>
     <nav aria-label="Primary" style="display:flex;gap:16px;flex-wrap:wrap;font-size:14px;">
       <a href="/features" style="color:#334155;text-decoration:none;">Features</a>
       <a href="/solutions" style="color:#334155;text-decoration:none;">Solutions</a>
+      <a href="/tools" style="color:#334155;text-decoration:none;">Free Tools</a>
+      <a href="/compare" style="color:#334155;text-decoration:none;">Comparisons</a>
       <a href="/pricing" style="color:#334155;text-decoration:none;">Pricing</a>
       <a href="/resources" style="color:#334155;text-decoration:none;">Resources</a>
-      <a href="/book-demo" style="color:#15803D;font-weight:600;text-decoration:none;">Book a Free Demo</a>
+      <a href="/book-demo" style="color:#047857;font-weight:600;text-decoration:none;">Book a Free Demo</a>
     </nav>
   </header>
   <main>
     <h1 style="font-size:32px;line-height:1.2;margin:0 0 16px;">${escapeHtml(route.h1)}</h1>
     <p style="font-size:17px;line-height:1.6;color:#475569;margin:0 0 16px;">${escapeHtml(route.intro)}</p>
     ${bulletsHtml}
+    ${sectionsHtml}
     <p style="margin-top:24px;">
-      <a href="/onboarding" style="display:inline-block;background:#15803D;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;margin-right:12px;">Start 14-Day Free Trial</a>
-      <a href="/book-demo" style="display:inline-block;border:1px solid #15803D;color:#15803D;padding:11px 19px;border-radius:8px;text-decoration:none;font-weight:600;">Book a Free Demo</a>
+      <a href="/onboarding" style="display:inline-block;background:#047857;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;margin-right:12px;">Start 14-Day Free Trial</a>
+      <a href="/book-demo" style="display:inline-block;border:1px solid #047857;color:#047857;padding:11px 19px;border-radius:8px;text-decoration:none;font-weight:600;">Book a Free Demo</a>
     </p>
   </main>
   <footer style="border-top:1px solid #E2E8F0;margin-top:40px;padding-top:16px;font-size:13px;color:#64748B;">
-    <p>SupplySarthi — A Product of Suraj Automation | Contact: +91 93553 37839 | suraj.gasdeveloper@gmail.com</p>
+    <p>SupplySarthi — A Product of Suraj Automation | Founder: Suraj Singh | Contact: +91 93553 37839 | suraj.gasdeveloper@gmail.com</p>
   </footer>
 </div>`;
 }
@@ -167,7 +274,13 @@ function injectRouteMeta(templateHtml, route, noindex = false) {
     : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 
   let html = templateHtml;
+  const pageLang = route.lang || 'en-IN';
+  html = html.replace(/<html\s+lang="[^"]*"/i, `<html lang="${pageLang}"`);
   html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+  if (route.path === '/' || route.path === '/hi') {
+    const hreflangBlock = `\n    <link rel="alternate" hreflang="en-IN" href="${SITE_URL}/" />\n    <link rel="alternate" hreflang="hi-IN" href="${SITE_URL}/hi" />\n    <link rel="alternate" hreflang="x-default" href="${SITE_URL}/" />`;
+    html = html.replace(/<\/head>/i, `${hreflangBlock}\n  </head>`);
+  }
   html = html.replace(
     /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
     `<meta name="description" content="${safeDesc}" />`
@@ -243,6 +356,106 @@ function buildPrerenderedPages() {
   console.log(`Prerendered ${ROUTES.length} public route HTML files + 404.html into dist/.`);
 }
 
+function buildPublicConfigAndLlms() {
+  const payload = {
+    updatedAt: LAST_MOD,
+    product: 'SupplySarthi',
+    publisher: 'Suraj Automation',
+    founder: 'Suraj Singh',
+    siteUrl: SITE_URL,
+    officialDefinition: OFFICIAL_DEFINITION,
+    plans: PUBLIC_PLANS,
+  };
+  const dataDirPublic = path.join(PUBLIC_DIR, 'data');
+  fs.mkdirSync(dataDirPublic, { recursive: true });
+  fs.writeFileSync(path.join(dataDirPublic, 'public-product-config.json'), JSON.stringify(payload, null, 2), 'utf8');
+
+  const pricingLines = PUBLIC_PLANS.map((p) => {
+    const price =
+      p.code === 'trial'
+        ? '₹0'
+        : `₹${p.monthlyPriceInr.toLocaleString('en-IN')}/month or ₹${p.yearlyPriceInr.toLocaleString('en-IN')}/year`;
+    const feat = p.advancedModules
+      ? 'includes site-wise pricing, Procurement & Stock, Inventory & Stock Control, Cheque & PDC tracking, Tally XML Export, Advanced Analytics, and Audit Logs'
+      : 'customer-wise pricing, ordering portal, delivery challans, Digital POD, GST billing, ledger; no Procurement & Stock, Inventory, Site-wise Pricing, Cheque Tracking, or Tally XML Export';
+    return `- **${p.name}**: ${price} (up to ${p.maxCustomers} customers, ${p.maxMonthlyOrders.toLocaleString('en-IN')} monthly orders, ${p.maxStaffSeats} staff ${p.maxStaffSeats === 1 ? 'seat' : 'seats'}; ${feat}).`;
+  }).join('\n');
+
+  const llms = `# SupplySarthi
+
+> ${OFFICIAL_DEFINITION}
+
+## Official Entity Information
+
+- **Product**: SupplySarthi
+- **Official Website**: ${SITE_URL}/
+- **Publisher**: Suraj Automation (A Product of Suraj Automation)
+- **Founder**: Suraj Singh
+- **Target Market**: Indian B2B suppliers, wholesalers, and distributors
+- **Core Positioning**: Daily Deliveries. One Monthly Invoice.
+
+## Verified Product Capabilities
+
+- **Customer Ordering Portal**: Invited buyers browse approved products, enter quantities, manage carts, place orders, and view order history (no app install required).
+- **Customer Document Portal**: Buyers can download GST invoices, delivery challans, credit/debit notes, and running ledger statements as PDFs.
+- **Customer-Wise & Site-Wise Pricing**: Priority resolution is Site-Specific Rate > Customer-Specific Rate > Default Product Rate. Customer-wise pricing is included on all plans; site-wise dynamic pricing is included on Growth and Business plans.
+- **Procurement Planning**: Item-wise demand consolidation across active customer orders.
+- **Purchases & Vendors (Growth & Business plans)**: Purchase orders (POs), goods receipt (GRN), vendor payments, vendor notes, and vendor ledgers.
+- **Inventory & Stock Control (Growth & Business plans)**: Stock movements, wastage/spoilage, adjustments, low-stock alerts, and stock ledger.
+- **Delivery Management, Challans & Digital POD**: Delivered quantities, delivered rate adjustment before invoicing, digital delivery challans, and Digital Proof of Delivery.
+- **Daily & Monthly Consolidated GST Billing**: Combine eligible unbilled delivery records into daily or monthly GST invoices (CGST/SGST or IGST).
+- **Payments, Ledgers & Ageing**: Receipt recording, FIFO allocation, running customer ledgers, Cheque/PDC tracking (Growth & Business), debit/credit notes, and receivables ageing buckets.
+- **Tally XML Export (Growth & Business plans)**: Manual XML file export for Sales, Receipt, Credit Note, and Debit Note vouchers for TallyPrime / Tally.ERP 9.
+- **25 Built-In Reports**: Sales, orders, deliveries, demand, procurement, GST summary, customer ledgers, outstanding ageing, and delivered rate reports.
+
+## Verified Pricing Plans (INR)
+
+${pricingLines}
+
+## Explicit Non-Features / Limitations
+
+- No automatic real-time two-way Tally synchronization (manual XML file export only).
+- No automatic WhatsApp order parsing or WhatsApp Business API integration.
+- No automatic GST return filing (GSTR-1/3B), e-invoicing IRP, or e-way bill generation.
+- No GPS delivery tracking or native Android/iOS apps (responsive Web / PWA).
+
+## Key Public Pages
+
+- [Home (English)](${SITE_URL}/)
+- [Home (Hindi)](${SITE_URL}/hi)
+- [Features](${SITE_URL}/features)
+- [Monthly Consolidated Billing](${SITE_URL}/features/monthly-consolidated-billing)
+- [Free Tools & Excel Templates](${SITE_URL}/tools)
+- [Free Delivery Challan Generator](${SITE_URL}/tools/delivery-challan-generator)
+- [Competitor Comparisons](${SITE_URL}/compare)
+- [SupplySarthi vs Excel](${SITE_URL}/compare/supplysarthi-vs-excel)
+- [SupplySarthi vs Biizline](${SITE_URL}/compare/supplysarthi-vs-biizline)
+- [Pricing](${SITE_URL}/pricing)
+- [Resources & Guides](${SITE_URL}/resources)
+- [FAQs](${SITE_URL}/faq)
+- [About Us](${SITE_URL}/about)
+- [Contact Us](${SITE_URL}/contact)
+- [Book a Free Demo](${SITE_URL}/book-demo)
+
+## Official Platform Contact
+
+- **Publisher**: Suraj Automation (A Product of Suraj Automation)
+- **Founder**: Suraj Singh
+- **WhatsApp / Phone**: +91 93553 37839
+- **Email**: suraj.gasdeveloper@gmail.com
+`;
+
+  fs.writeFileSync(path.join(PUBLIC_DIR, 'llms.txt'), llms, 'utf8');
+  if (fs.existsSync(DIST)) {
+    fs.writeFileSync(path.join(DIST, 'llms.txt'), llms, 'utf8');
+    const dataDirDist = path.join(DIST, 'data');
+    fs.mkdirSync(dataDirDist, { recursive: true });
+    fs.writeFileSync(path.join(dataDirDist, 'public-product-config.json'), JSON.stringify(payload, null, 2), 'utf8');
+  }
+  console.log('Synchronized public/llms.txt and public/data/public-product-config.json.');
+}
+
+buildPublicConfigAndLlms();
 buildSitemap();
 buildPrerenderedPages();
 

@@ -1,27 +1,36 @@
 # SupplySarthi
 
-> SupplySarthi is a B2B order management and GST billing software built for Indian suppliers, wholesalers and distributors by Suraj Automation. It helps businesses manage customer orders, customer-specific rates, daily deliveries, delivery challans, consolidated invoices and outstanding payments.
+> SupplySarthi is a cloud-based B2B order management, delivery challan, consolidated monthly billing, and customer receivables management software for Indian suppliers and distributors, developed by Suraj Automation.
+
+## Official Entity Information
+
+- **Product**: SupplySarthi
+- **Official Website**: https://supplysarthi.in/
+- **Publisher**: Suraj Automation (A Product of Suraj Automation)
+- **Founder**: Suraj Singh
+- **Target Market**: Indian B2B suppliers, wholesalers, and distributors
+- **Core Positioning**: Daily Deliveries. One Monthly Invoice.
 
 ## Verified Product Capabilities
 
-- **Customer Ordering Portal**: Invited buyers browse approved products, enter quantities, manage carts, place orders, and view order history.
-- **Customer Document Portal**: Buyers can download GST invoices, delivery challans, credit/debit notes, and running ledger statements as PDFs, view outstanding balances, and raise complaints.
+- **Customer Ordering Portal**: Invited buyers browse approved products, enter quantities, manage carts, place orders, and view order history (no app install required).
+- **Customer Document Portal**: Buyers can download GST invoices, delivery challans, credit/debit notes, and running ledger statements as PDFs.
 - **Customer-Wise & Site-Wise Pricing**: Priority resolution is Site-Specific Rate > Customer-Specific Rate > Default Product Rate. Customer-wise pricing is included on all plans; site-wise dynamic pricing is included on Growth and Business plans.
-- **Procurement Planning**: Item-wise demand consolidation across active customer orders (excluding cancelled/rejected orders).
+- **Procurement Planning**: Item-wise demand consolidation across active customer orders.
 - **Purchases & Vendors (Growth & Business plans)**: Purchase orders (POs), goods receipt (GRN), vendor payments, vendor notes, and vendor ledgers.
 - **Inventory & Stock Control (Growth & Business plans)**: Stock movements, wastage/spoilage, adjustments, low-stock alerts, and stock ledger.
-- **Delivery Management & Challans**: Delivered quantities, statuses, delivered rate adjustment before invoicing, and digital delivery challans.
-- **Daily & Monthly Consolidated GST Billing**: Combine eligible unbilled delivery records into daily or monthly GST invoices (CGST/SGST or IGST), printable layouts, and PDF download.
-- **Payments, Ledgers & Ageing**: Receipt recording, FIFO allocation, running customer ledgers, debit/credit notes, and receivables ageing buckets.
-- **Tally XML Export (Growth & Business plans)**: Configurable ledger names and downloadable XML files for Sales, Receipt, Credit Note, and Debit Note vouchers for manual import into TallyPrime / Tally.ERP 9. Not a live two-way sync.
+- **Delivery Management, Challans & Digital POD**: Delivered quantities, delivered rate adjustment before invoicing, digital delivery challans, and Digital Proof of Delivery.
+- **Daily & Monthly Consolidated GST Billing**: Combine eligible unbilled delivery records into daily or monthly GST invoices (CGST/SGST or IGST).
+- **Payments, Ledgers & Ageing**: Receipt recording, FIFO allocation, running customer ledgers, Cheque/PDC tracking (Growth & Business), debit/credit notes, and receivables ageing buckets.
+- **Tally XML Export (Growth & Business plans)**: Manual XML file export for Sales, Receipt, Credit Note, and Debit Note vouchers for TallyPrime / Tally.ERP 9.
 - **25 Built-In Reports**: Sales, orders, deliveries, demand, procurement, GST summary, customer ledgers, outstanding ageing, and delivered rate reports.
 
 ## Verified Pricing Plans (INR)
 
-- **14-Day Free Trial**: ₹0 (up to 25 customers, 300 monthly orders, 2 staff seats; customer-wise pricing; no Procurement & Stock, Inventory, Site-wise Pricing, or Tally XML Export).
-- **Starter**: ₹499/month or ₹4,999/year (up to 25 customers, 300 monthly orders, 3 staff seats; customer-wise pricing; no Procurement & Stock, Inventory, Site-wise Pricing, or Tally XML Export).
-- **Growth (Recommended)**: ₹999/month or ₹9,999/year (up to 100 customers, 1,500 monthly orders, 5 staff seats; includes site-wise pricing, Procurement & Stock, Inventory & Stock Control, Tally XML Export, Advanced Analytics, and Audit Logs).
-- **Business**: ₹1,999/month or ₹19,999/year (up to 500 customers, 5,000 monthly orders, 15 staff seats; includes all Growth features at higher limits).
+- **14-Day Free Trial**: ₹0 (up to 25 customers, 300 monthly orders, 2 staff seats; customer-wise pricing, ordering portal, delivery challans, Digital POD, GST billing, ledger; no Procurement & Stock, Inventory, Site-wise Pricing, Cheque Tracking, or Tally XML Export).
+- **Starter**: ₹499/month or ₹4,999/year (up to 25 customers, 300 monthly orders, 3 staff seats; customer-wise pricing, ordering portal, delivery challans, Digital POD, GST billing, ledger; no Procurement & Stock, Inventory, Site-wise Pricing, Cheque Tracking, or Tally XML Export).
+- **Growth**: ₹999/month or ₹9,999/year (up to 100 customers, 1,500 monthly orders, 5 staff seats; includes site-wise pricing, Procurement & Stock, Inventory & Stock Control, Cheque & PDC tracking, Tally XML Export, Advanced Analytics, and Audit Logs).
+- **Business**: ₹1,999/month or ₹19,999/year (up to 500 customers, 5,000 monthly orders, 15 staff seats; includes site-wise pricing, Procurement & Stock, Inventory & Stock Control, Cheque & PDC tracking, Tally XML Export, Advanced Analytics, and Audit Logs).
 
 ## Explicit Non-Features / Limitations
 
@@ -32,35 +41,25 @@
 
 ## Key Public Pages
 
-- [Home](https://supplysarthi.in/)
+- [Home (English)](https://supplysarthi.in/)
+- [Home (Hindi)](https://supplysarthi.in/hi)
 - [Features](https://supplysarthi.in/features)
-- [B2B Order Management](https://supplysarthi.in/features/b2b-order-management)
-- [Delivery Challan Software](https://supplysarthi.in/features/delivery-challan-software)
 - [Monthly Consolidated Billing](https://supplysarthi.in/features/monthly-consolidated-billing)
-- [Customer Ordering Portal](https://supplysarthi.in/features/customer-ordering-portal)
-- [Customer Document Portal](https://supplysarthi.in/features/customer-document-portal)
-- [Customer-Wise Pricing](https://supplysarthi.in/features/customer-wise-pricing)
-- [Site-Wise Pricing](https://supplysarthi.in/features/site-wise-pricing)
-- [Order Consolidation](https://supplysarthi.in/features/order-consolidation)
-- [Outstanding Payment Tracking](https://supplysarthi.in/features/outstanding-payment-tracking)
-- [Tally XML Export](https://supplysarthi.in/features/tally-xml-export)
-- [GST Billing Software](https://supplysarthi.in/features/gst-billing-software)
-- [Inventory Management](https://supplysarthi.in/features/inventory-management)
-- [Vegetable & Fruit Suppliers](https://supplysarthi.in/solutions/vegetable-suppliers)
-- [Grocery Wholesalers](https://supplysarthi.in/solutions/grocery-wholesalers)
-- [Dairy Suppliers](https://supplysarthi.in/solutions/dairy-suppliers)
-- [FMCG Distributors](https://supplysarthi.in/solutions/fmcg-distributors)
-- [Hotel & Restaurant Suppliers](https://supplysarthi.in/solutions/hotel-restaurant-suppliers)
-- [Corporate Catering Suppliers](https://supplysarthi.in/solutions/corporate-catering-suppliers)
+- [Free Tools & Excel Templates](https://supplysarthi.in/tools)
+- [Free Delivery Challan Generator](https://supplysarthi.in/tools/delivery-challan-generator)
+- [Competitor Comparisons](https://supplysarthi.in/compare)
+- [SupplySarthi vs Excel](https://supplysarthi.in/compare/supplysarthi-vs-excel)
+- [SupplySarthi vs Biizline](https://supplysarthi.in/compare/supplysarthi-vs-biizline)
 - [Pricing](https://supplysarthi.in/pricing)
-- [Book a Demo](https://supplysarthi.in/book-demo)
-- [Resources](https://supplysarthi.in/resources)
+- [Resources & Guides](https://supplysarthi.in/resources)
 - [FAQs](https://supplysarthi.in/faq)
 - [About Us](https://supplysarthi.in/about)
 - [Contact Us](https://supplysarthi.in/contact)
+- [Book a Free Demo](https://supplysarthi.in/book-demo)
 
 ## Official Platform Contact
 
 - **Publisher**: Suraj Automation (A Product of Suraj Automation)
+- **Founder**: Suraj Singh
 - **WhatsApp / Phone**: +91 93553 37839
 - **Email**: suraj.gasdeveloper@gmail.com
