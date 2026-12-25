@@ -228,156 +228,279 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-[#F8FAFC] flex flex-col justify-center items-center p-4">
-      <div className="w-full max-w-md space-y-5">
-        <div className="text-center">
-          <Link to="/" className="inline-block">
-            <BrandLogo size={38} />
+    <div className="min-h-dvh grid grid-cols-1 lg:grid-cols-12 bg-[#F8FAFC]">
+      {/* LEFT BRAND PANEL (~48% width on desktop) — Stitch Design */}
+      <aside className="hidden lg:flex lg:col-span-5 xl:col-span-6 relative flex-col justify-between overflow-hidden bg-[#052E16] text-white p-10 xl:p-14">
+        {/* Subtle Radial Emerald Glow & Geometric Grid Texture */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-32 -right-32 h-[520px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(4,120,87,0.55)_0%,rgba(5,46,22,0)_70%)]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-40 -left-24 h-[460px] w-[460px] rounded-full bg-[radial-gradient(circle,rgba(16,185,129,0.22)_0%,rgba(5,46,22,0)_70%)]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)',
+            backgroundSize: '40px 40px',
+          }}
+        />
+
+        {/* Top: White Brand Logo */}
+        <div className="relative z-10">
+          <Link to="/" className="inline-flex items-center focus:outline-none">
+            <BrandLogo size={38} dark />
           </Link>
-          <p className="text-xs text-[#64748B] mt-2">Smart Orders. Better Distribution. Faster Collections.</p>
         </div>
 
-        <Card className="p-6">
-          <h1 className="text-lg font-bold text-[#0F172A]">Sign in to SupplySarthi</h1>
-          <p className="text-xs text-[#64748B] mt-0.5 mb-5">Access your Supplier, Buyer, or Platform workspace</p>
+        {/* Center: Headline, Subtitle & Frosted Workflow Snapshot Card */}
+        <div className="relative z-10 max-w-lg space-y-7 my-10">
+          <div className="space-y-4">
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-emerald-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+              B2B Supply &amp; GST Billing
+            </span>
+            <h2 className="font-display text-4xl xl:text-[2.75rem] font-extrabold tracking-[-0.03em] leading-[1.08] text-white">
+              Daily Deliveries.
+              <br />
+              <span className="text-emerald-300">One Monthly Invoice.</span>
+            </h2>
+            <p className="text-sm xl:text-[15px] leading-relaxed text-emerald-100/80">
+              Manage B2B customer orders, customer-wise rates, digital delivery challans, monthly GST
+              billing, and outstanding payments in one connected platform.
+            </p>
+          </div>
 
-          {error && (
-            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#DC2626]">{error}</div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <Label htmlFor="email">Email Address</Label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
-                <Input
-                  id="email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@company.in"
-                  className="pl-9"
-                />
+          {/* Frosted Glass Workflow Snapshot Card */}
+          <div className="rounded-2xl border border-white/15 bg-white/[0.06] backdrop-blur-md p-5 shadow-2xl space-y-3.5">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-200">
+                Connected Workflow Snapshot
+              </p>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                <CheckCircle2 className="h-3 w-3" /> Live Ready
+              </span>
+            </div>
+            <div className="space-y-2.5 text-xs">
+              <div className="flex items-center justify-between rounded-xl bg-white/[0.06] border border-white/10 px-3.5 py-2.5">
+                <span className="font-medium text-white">31 Delivery Challans → 1 Consolidated GST Invoice</span>
+                <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0 ml-2" />
+              </div>
+              <div className="flex items-center justify-between rounded-xl bg-white/[0.06] border border-white/10 px-3.5 py-2.5">
+                <span className="font-medium text-white">FIFO Payment Allocation &amp; Ageing Buckets</span>
+                <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0 ml-2" />
+              </div>
+              <div className="flex items-center justify-between rounded-xl bg-white/[0.06] border border-white/10 px-3.5 py-2.5">
+                <span className="font-medium text-white">Self-Service Customer Ordering Portal Active</span>
+                <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0 ml-2" />
               </div>
             </div>
+          </div>
+        </div>
 
-            <div>
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password">Password</Label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setResetEmail(email);
-                    setForgotOpen(true);
-                  }}
-                  className="text-[11px] text-[#15803D] hover:underline mb-1"
-                >
-                  Forgot password?
-                </button>
-              </div>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
-                <Input
-                  id="password"
-                  type={showPwd ? 'text' : 'password'}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="pl-9 pr-9"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPwd(!showPwd)}
-                  className="absolute right-2.5 top-2.5 text-[#94A3B8] hover:text-[#0F172A]"
-                  aria-label="Toggle password visibility"
-                >
-                  {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
+        {/* Bottom: Trust Row */}
+        <div className="relative z-10 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-emerald-100/75 border-t border-white/10 pt-5">
+          <span>14-Day Free Trial</span>
+          <span aria-hidden="true" className="text-emerald-400/50">&bull;</span>
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
+            Multi-Tenant RLS Security
+          </span>
+          <span aria-hidden="true" className="text-emerald-400/50">&bull;</span>
+          <span>Made for India</span>
+        </div>
+      </aside>
 
-            <Button type="submit" disabled={submitting} className="w-full h-10">
-              {submitting ? 'Signing in...' : 'Sign In'}
-            </Button>
-
-            <div className="relative my-3">
-              <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-[#E2E8F0]" /></div>
-              <div className="relative flex justify-center text-[11px] uppercase"><span className="bg-white px-2 text-[#94A3B8]">Or</span></div>
-            </div>
-
-            <Button type="button" variant="outline" className="w-full h-10" onClick={handleGoogleLogin}>
-              <svg className="w-4 h-4 shrink-0" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
-                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
-                <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
-                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
-              </svg>
-              Continue with Google
-            </Button>
-          </form>
-
-          <div className="mt-5 pt-4 border-t border-[#E2E8F0] space-y-2.5 text-center">
-            <Link to="/onboarding" className="block">
-              <Button variant="outline" className="w-full">Create Business Account (14-Day Free Trial)</Button>
+      {/* RIGHT AUTHENTICATION PANEL (~52% width on desktop) */}
+      <main className="lg:col-span-7 xl:col-span-6 flex flex-col justify-center items-center px-4 py-8 sm:px-8 lg:px-12">
+        <div className="w-full max-w-[440px] space-y-5">
+          {/* Mobile / Tablet Logo */}
+          <div className="text-center lg:hidden">
+            <Link to="/" className="inline-block">
+              <BrandLogo size={38} />
             </Link>
-            <button
-              type="button"
-              onClick={() => {
-                setInviteError('');
-                setShowInvite(true);
-              }}
-              className="w-full rounded-xl border border-dashed border-[#BBF7D0] bg-[#ECFDF5]/60 hover:bg-[#ECFDF5] hover:border-[#059669] px-3.5 py-2.5 transition-colors flex items-center justify-between gap-2 text-left"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white border border-[#BBF7D0] text-[#047857]">
-                  <UserPlus className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#0F172A]">Have an Invitation Token?</p>
-                  <p className="text-[11px] text-[#475569] truncate">Join as a Customer or Staff Member</p>
+            <p className="text-xs text-[#64748B] mt-2">
+              Daily Deliveries. One Monthly Invoice.
+            </p>
+          </div>
+
+          <Card className="p-6 sm:p-8 rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_12px_40px_-16px_rgba(15,23,42,0.12)]">
+            <div className="mb-6">
+              <h1 className="font-display text-2xl font-bold tracking-[-0.02em] text-[#0F172A]">
+                Welcome back
+              </h1>
+              <p className="text-xs sm:text-sm text-[#64748B] mt-1">
+                Sign in to your Supplier, Buyer, or Platform workspace
+              </p>
+            </div>
+
+            {error && (
+              <div className="mb-4 flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#DC2626]">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <Label htmlFor="email">Email Address</Label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-[#94A3B8] absolute left-3 top-3" />
+                  <Input
+                    id="email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@company.in"
+                    className="pl-9 h-10 rounded-xl"
+                  />
                 </div>
               </div>
-              <span className="shrink-0 text-[11px] font-semibold text-[#047857]">Accept &rarr;</span>
-            </button>
-          </div>
-        </Card>
 
-        {import.meta.env.DEV && (
-          <Card className="p-4 bg-white/80">
-            <p className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider mb-2">
-              Local Dev Quick-Fill (DEV Mode Only)
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {DEV_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.id}
-                  type="button"
-                  onClick={() => {
-                    setEmail(acc.email);
-                    setPassword(acc.password);
-                  }}
-                  className="text-left px-2.5 py-1.5 rounded-md border border-[#E2E8F0] hover:border-[#15803D] hover:bg-emerald-50/40 text-[11px]"
-                >
-                  <span className="font-semibold text-[#0F172A] block truncate">{acc.roleLabel}</span>
-                  <span className="text-[#64748B] block truncate">{acc.email}</span>
-                </button>
-              ))}
+              <div>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password">Password</Label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetEmail(email);
+                      setForgotOpen(true);
+                    }}
+                    className="text-[11px] font-semibold text-[#047857] hover:underline mb-1"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#94A3B8] absolute left-3 top-3" />
+                  <Input
+                    id="password"
+                    type={showPwd ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="pl-9 pr-9 h-10 rounded-xl"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPwd(!showPwd)}
+                    className="absolute right-3 top-3 text-[#94A3B8] hover:text-[#0F172A]"
+                    aria-label="Toggle password visibility"
+                  >
+                    {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <Button
+                type="submit"
+                disabled={submitting}
+                className="w-full h-11 rounded-xl bg-[#047857] hover:bg-[#065F46] text-white font-semibold shadow-sm"
+              >
+                {submitting ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Signing in...
+                  </span>
+                ) : (
+                  'Sign In'
+                )}
+              </Button>
+
+              <div className="relative my-3">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-[#E2E8F0]" />
+                </div>
+                <div className="relative flex justify-center text-[11px] uppercase">
+                  <span className="bg-white px-2.5 text-[#94A3B8] font-medium">Or</span>
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full h-10 rounded-xl"
+                onClick={handleGoogleLogin}
+              >
+                <svg className="w-4 h-4 shrink-0" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+                  <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                  <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+                </svg>
+                Continue with Google
+              </Button>
+            </form>
+
+            <div className="mt-5 pt-4 border-t border-[#E2E8F0] space-y-2.5 text-center">
+              <Link to="/onboarding" className="block">
+                <Button variant="outline" className="w-full h-10 rounded-xl">
+                  Create Business Account (14-Day Free Trial)
+                </Button>
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setInviteError('');
+                  setShowInvite(true);
+                }}
+                className="w-full rounded-xl border border-dashed border-[#BBF7D0] bg-[#ECFDF5]/60 hover:bg-[#ECFDF5] hover:border-[#059669] px-3.5 py-2.5 transition-colors flex items-center justify-between gap-2 text-left"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white border border-[#BBF7D0] text-[#047857]">
+                    <UserPlus className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#0F172A]">Have an Invitation Token?</p>
+                    <p className="text-[11px] text-[#475569] truncate">Join as a Customer or Staff Member</p>
+                  </div>
+                </div>
+                <span className="shrink-0 text-[11px] font-semibold text-[#047857]">Accept &rarr;</span>
+              </button>
             </div>
           </Card>
-        )}
 
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[#64748B]">
-          <Link to="/support" className="hover:text-[#15803D] hover:underline">Need Help?</Link>
-          <span>&middot;</span>
-          <Link to="/help-center" className="hover:text-[#15803D] hover:underline">Help Centre</Link>
-          <span>&middot;</span>
-          <Link to="/privacy-policy" className="hover:text-[#15803D] hover:underline">Privacy Policy</Link>
-          <span>&middot;</span>
-          <Link to="/terms-and-conditions" className="hover:text-[#15803D] hover:underline">Terms</Link>
+          {import.meta.env.DEV && (
+            <Card className="p-4 bg-white/90 rounded-2xl">
+              <p className="text-[11px] font-semibold text-[#64748B] uppercase tracking-wider mb-2">
+                Local Dev Quick-Fill (DEV Mode Only)
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {DEV_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.id}
+                    type="button"
+                    onClick={() => {
+                      setEmail(acc.email);
+                      setPassword(acc.password);
+                    }}
+                    className="text-left px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:border-[#047857] hover:bg-emerald-50/40 text-[11px]"
+                  >
+                    <span className="font-semibold text-[#0F172A] block truncate">{acc.roleLabel}</span>
+                    <span className="text-[#64748B] block truncate">{acc.email}</span>
+                  </button>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[#64748B]">
+            <Link to="/support" className="hover:text-[#047857] hover:underline">Need Help?</Link>
+            <span>&middot;</span>
+            <Link to="/help-center" className="hover:text-[#047857] hover:underline">Help Centre</Link>
+            <span>&middot;</span>
+            <Link to="/privacy-policy" className="hover:text-[#047857] hover:underline">Privacy Policy</Link>
+            <span>&middot;</span>
+            <Link to="/terms-and-conditions" className="hover:text-[#047857] hover:underline">Terms</Link>
+          </div>
         </div>
-      </div>
+      </main>
 
       {/* Modern Customer / Staff Invitation Modal */}
       <Modal
