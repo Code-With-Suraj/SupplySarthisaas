@@ -104,6 +104,8 @@ import { createSeedState, DEV_ACCOUNTS, DevAccount } from '@/services/seedData';
 import { createPurchaseInventorySeed } from '@/services/purchaseInventorySeed';
 import { getFinancialYearCode, round2 } from '@/utils/formatters';
 
+let activeHydratePromise: Promise<{ portal: 'platform' | 'supplier' | 'buyer' | 'onboarding' } | null> | null = null;
+
 export interface CartItemDraft {
   product_id: string;
   quantity: number;
@@ -693,8 +695,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   hydrateSupabaseSession: async () => {
     if (!supabase) return null;
-    const { data: { session: sbSession }, error } = await supabase.auth.getSession();
-    if (error || !sbSession?.user) return null;
+    if (activeHydratePromise) return activeHydratePromise;
+
+    activeHydratePromise = (async () => {
+      if (!supabase) return null;
+      const { data: { session: sbSession }, error } = await supabase.auth.getSession();
+      if (error || !sbSession?.user) return null;
 
     const sbUser = sbSession.user;
     const email = sbUser.email ?? '';
@@ -812,7 +818,10 @@ export const useAppStore = create<AppState>((set, get) => ({
         });
 
         if (!onboardErr && createdTenantId) {
-          tenantMemberships.push({ tenant_id: createdTenantId as string, role_code: 'owner' });
+          const id = createdTenantId as string;
+          if (!tenantMemberships.some((m) => m.tenant_id === id)) {
+            tenantMemberships.push({ tenant_id: id, role_code: 'owner' });
+          }
           try {
             localStorage.removeItem(storageKey);
           } catch {
@@ -860,9 +869,16 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
 
     if (!platRole && tenantMemberships.length === 0 && (!buyMembers || buyMembers.length === 0)) {
-      return { portal: 'onboarding' };
+      return { portal: 'onboarding' as const };
     }
     return { portal };
+    })();
+
+    try {
+      return await activeHydratePromise;
+    } finally {
+      activeHydratePromise = null;
+    }
   },
 
   logout: () => {
