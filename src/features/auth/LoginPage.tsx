@@ -1,6 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff, Lock, Mail, UserPlus } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ClipboardPaste,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  Lock,
+  LogIn,
+  Mail,
+  ShieldCheck,
+  User,
+  UserPlus,
+} from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Button, Card, Input, Label, Modal } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
@@ -17,6 +31,9 @@ export function LoginPage() {
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [invitePassword, setInvitePassword] = useState('');
+  const [showInvitePwd, setShowInvitePwd] = useState(false);
+  const [inviteError, setInviteError] = useState('');
+  const [inviteFromUrl, setInviteFromUrl] = useState(false);
   const [inviteSubmitting, setInviteSubmitting] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
@@ -28,10 +45,46 @@ export function LoginPage() {
   const [searchParams] = useSearchParams();
   const [submitting, setSubmitting] = useState(false);
 
+  const normalizedToken = inviteToken.trim();
+  const detectedInviteType: 'customer' | 'staff' | 'unknown' | null = !normalizedToken
+    ? null
+    : normalizedToken.startsWith('ss_inv_')
+      ? 'customer'
+      : normalizedToken.startsWith('ss_staff_')
+        ? 'staff'
+        : 'unknown';
+
+  const invitePwdStrength = (() => {
+    if (!invitePassword) return { score: 0, label: '', color: 'bg-[#E2E8F0]' };
+    let score = 0;
+    if (invitePassword.length >= 6) score += 1;
+    if (invitePassword.length >= 10) score += 1;
+    if (/[A-Z]/.test(invitePassword) && /[0-9]/.test(invitePassword)) score += 1;
+    if (/[^A-Za-z0-9]/.test(invitePassword)) score += 1;
+    if (score <= 1) return { score: 1, label: 'Weak', color: 'bg-red-500' };
+    if (score === 2) return { score: 2, label: 'Fair', color: 'bg-amber-500' };
+    if (score === 3) return { score: 3, label: 'Good', color: 'bg-emerald-500' };
+    return { score: 4, label: 'Strong', color: 'bg-[#15803D]' };
+  })();
+
+  const handlePasteToken = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text?.trim()) {
+        setInviteToken(text.trim());
+        setInviteError('');
+        toast.success('Invitation token pasted.');
+      }
+    } catch {
+      toast.error('Clipboard access blocked. Please paste manually with Ctrl+V.');
+    }
+  };
+
   useEffect(() => {
     const invParam = searchParams.get('invite');
     if (invParam) {
       setInviteToken(invParam);
+      setInviteFromUrl(true);
       setShowInvite(true);
     }
   }, [searchParams]);
@@ -65,16 +118,17 @@ export function LoginPage() {
 
   const handleInviteAccept = async (e: React.FormEvent) => {
     e.preventDefault();
+    setInviteError('');
     const token = inviteToken.trim();
     if (!token) {
-      toast.error('Please enter an invitation token.');
+      setInviteError('Please enter your invitation token.');
       return;
     }
 
     if (supabase) {
       if (inviteMode === 'signup') {
         if (!inviteName.trim() || !inviteEmail.trim() || invitePassword.length < 6) {
-          toast.error('Please enter your name, email, and a password (min 6 characters).');
+          setInviteError('Please enter your full name, valid email address, and a password of at least 6 characters.');
           return;
         }
         setInviteSubmitting(true);
@@ -97,6 +151,7 @@ export function LoginPage() {
             },
           });
           if (signUpErr) {
+            setInviteError(signUpErr.message);
             toast.error(signUpErr.message);
             return;
           }
@@ -109,6 +164,7 @@ export function LoginPage() {
           }
           const res = await acceptInvitationRemote(token);
           if (!res.ok) {
+            setInviteError(res.error ?? 'Invalid or expired invitation token.');
             toast.error(res.error ?? 'Invalid invitation token.');
             return;
           }
@@ -130,33 +186,40 @@ export function LoginPage() {
         }
       }
 
-      const { data: { session: sbSession } } = await supabase.auth.getSession();
-      if (!sbSession) {
-        try {
-          localStorage.setItem('ss_pending_invite', token);
-        } catch {
-          // ignore storage errors
+      setInviteSubmitting(true);
+      try {
+        const { data: { session: sbSession } } = await supabase.auth.getSession();
+        if (!sbSession) {
+          try {
+            localStorage.setItem('ss_pending_invite', token);
+          } catch {
+            // ignore storage errors
+          }
+          toast.info('Invitation saved! Please sign in below — your invite will be activated automatically.');
+          setShowInvite(false);
+          return;
         }
-        toast.info('Invitation saved! Please sign in below — your invite will be activated automatically.');
-        setShowInvite(false);
+        const res = await acceptInvitationRemote(token);
+        if (!res.ok) {
+          setInviteError(res.error ?? 'Invalid or expired invitation token.');
+          toast.error(res.error ?? 'Invalid invitation token.');
+          return;
+        }
+        toast.success(
+          res.type === 'staff'
+            ? 'Staff invitation accepted! Opening supplier workspace...'
+            : 'Supplier invitation accepted! Opening buyer portal...',
+        );
+        navigate(res.type === 'staff' ? '/app' : '/buyer');
         return;
+      } finally {
+        setInviteSubmitting(false);
       }
-      const res = await acceptInvitationRemote(token);
-      if (!res.ok) {
-        toast.error(res.error ?? 'Invalid invitation token.');
-        return;
-      }
-      toast.success(
-        res.type === 'staff'
-          ? 'Staff invitation accepted! Opening supplier workspace...'
-          : 'Supplier invitation accepted! Opening buyer portal...',
-      );
-      navigate(res.type === 'staff' ? '/app' : '/buyer');
-      return;
     }
 
     const res = acceptInvitation(token, 'buy-abc-catering');
     if (!res.ok) {
+      setInviteError(res.error ?? 'Invalid invitation token.');
       toast.error(res.error);
       return;
     }
@@ -255,90 +318,30 @@ export function LoginPage() {
             </Button>
           </form>
 
-          <div className="mt-5 pt-4 border-t border-[#E2E8F0] flex flex-col gap-2 text-center">
-            <Link to="/onboarding">
+          <div className="mt-5 pt-4 border-t border-[#E2E8F0] space-y-2.5 text-center">
+            <Link to="/onboarding" className="block">
               <Button variant="outline" className="w-full">Create Business Account (14-Day Free Trial)</Button>
             </Link>
             <button
               type="button"
-              onClick={() => setShowInvite(!showInvite)}
-              className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[#15803D] hover:underline py-1"
+              onClick={() => {
+                setInviteError('');
+                setShowInvite(true);
+              }}
+              className="w-full rounded-xl border border-dashed border-[#BBF7D0] bg-[#ECFDF5]/60 hover:bg-[#ECFDF5] hover:border-[#059669] px-3.5 py-2.5 transition-colors flex items-center justify-between gap-2 text-left"
             >
-              <UserPlus className="w-3.5 h-3.5" />
-              Customer / Staff Invitation Access
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white border border-[#BBF7D0] text-[#047857]">
+                  <UserPlus className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#0F172A]">Have an Invitation Token?</p>
+                  <p className="text-[11px] text-[#475569] truncate">Join as a Customer or Staff Member</p>
+                </div>
+              </div>
+              <span className="shrink-0 text-[11px] font-semibold text-[#047857]">Accept &rarr;</span>
             </button>
           </div>
-
-          {showInvite && (
-            <form onSubmit={handleInviteAccept} className="mt-3 p-3.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] space-y-2.5">
-              <div className="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-[#E2E8F0]/60 text-[11px] font-medium">
-                <button
-                  type="button"
-                  onClick={() => setInviteMode('signup')}
-                  className={`py-1 rounded ${inviteMode === 'signup' ? 'bg-white text-[#15803D] shadow-sm' : 'text-[#64748B]'}`}
-                >
-                  New Account
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInviteMode('existing')}
-                  className={`py-1 rounded ${inviteMode === 'existing' ? 'bg-white text-[#15803D] shadow-sm' : 'text-[#64748B]'}`}
-                >
-                  Existing Account
-                </button>
-              </div>
-              <div>
-                <Label>Invitation Token</Label>
-                <Input
-                  value={inviteToken}
-                  onChange={(e) => setInviteToken(e.target.value)}
-                  placeholder="ss_inv_... or ss_staff_..."
-                  required
-                />
-              </div>
-              {inviteMode === 'signup' && (
-                <>
-                  <div>
-                    <Label>Full Name</Label>
-                    <Input
-                      value={inviteName}
-                      onChange={(e) => setInviteName(e.target.value)}
-                      placeholder="Your Name"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <Label>Email Address</Label>
-                    <Input
-                      type="email"
-                      value={inviteEmail}
-                      onChange={(e) => setInviteEmail(e.target.value)}
-                      placeholder="you@company.in"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <Label>Create Password</Label>
-                    <Input
-                      type="password"
-                      value={invitePassword}
-                      onChange={(e) => setInvitePassword(e.target.value)}
-                      placeholder="Min 6 characters"
-                      minLength={6}
-                      required
-                    />
-                  </div>
-                </>
-              )}
-              <Button type="submit" size="sm" disabled={inviteSubmitting} className="w-full">
-                {inviteSubmitting
-                  ? 'Creating Account...'
-                  : inviteMode === 'signup'
-                    ? 'Create Account & Accept Invitation'
-                    : 'Accept Invitation'}
-              </Button>
-            </form>
-          )}
         </Card>
 
         {import.meta.env.DEV && (
@@ -375,6 +378,228 @@ export function LoginPage() {
           <Link to="/terms-and-conditions" className="hover:text-[#15803D] hover:underline">Terms</Link>
         </div>
       </div>
+
+      {/* Modern Customer / Staff Invitation Modal */}
+      <Modal
+        open={showInvite}
+        onClose={() => {
+          if (!inviteSubmitting) setShowInvite(false);
+        }}
+        title="Accept Customer / Staff Invitation"
+      >
+        <form onSubmit={handleInviteAccept} className="space-y-4">
+          {inviteFromUrl && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-3 text-xs text-[#065F46]">
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-[#047857]" />
+              <div>
+                <p className="font-semibold">Invitation link detected</p>
+                <p className="text-[#047857]/90 mt-0.5">
+                  Complete the details below to activate your access securely.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Segmented Mode Switcher */}
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F1F5F9] p-1 border border-[#E2E8F0]">
+            <button
+              type="button"
+              onClick={() => {
+                setInviteMode('signup');
+                setInviteError('');
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-all ${
+                inviteMode === 'signup'
+                  ? 'bg-white text-[#047857] shadow-sm'
+                  : 'text-[#64748B] hover:text-[#0F172A]'
+              }`}
+            >
+              <UserPlus className="h-3.5 w-3.5" />
+              New Account
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setInviteMode('existing');
+                setInviteError('');
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-all ${
+                inviteMode === 'existing'
+                  ? 'bg-white text-[#047857] shadow-sm'
+                  : 'text-[#64748B] hover:text-[#0F172A]'
+              }`}
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              Existing Account
+            </button>
+          </div>
+
+          {inviteError && (
+            <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-[#DC2626]">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{inviteError}</span>
+            </div>
+          )}
+
+          {/* Token Field with Paste & Auto-Detection */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="invite-token" className="mb-0">Invitation Token</Label>
+              {detectedInviteType === 'customer' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] border border-[#BBF7D0] px-2 py-0.5 text-[10px] font-bold text-[#047857]">
+                  <CheckCircle2 className="h-3 w-3" /> Customer Invite
+                </span>
+              )}
+              {detectedInviteType === 'staff' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2 py-0.5 text-[10px] font-bold text-blue-700">
+                  <ShieldCheck className="h-3 w-3" /> Staff Invite
+                </span>
+              )}
+              {detectedInviteType === 'unknown' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                  Starts with ss_inv_ or ss_staff_
+                </span>
+              )}
+            </div>
+            <div className="relative">
+              <KeyRound className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
+              <Input
+                id="invite-token"
+                value={inviteToken}
+                onChange={(e) => {
+                  setInviteToken(e.target.value);
+                  setInviteError('');
+                }}
+                placeholder="ss_inv_... or ss_staff_..."
+                className="pl-9 pr-20 font-mono text-xs"
+                required
+              />
+              <button
+                type="button"
+                onClick={handlePasteToken}
+                className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-white px-2 py-1 text-[11px] font-semibold text-[#334155] transition-colors"
+              >
+                <ClipboardPaste className="h-3 w-3" />
+                Paste
+              </button>
+            </div>
+          </div>
+
+          {inviteMode === 'signup' ? (
+            <div className="space-y-3">
+              <div>
+                <Label htmlFor="invite-name">Full Name</Label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
+                  <Input
+                    id="invite-name"
+                    value={inviteName}
+                    onChange={(e) => setInviteName(e.target.value)}
+                    placeholder="e.g. Amit Kumar"
+                    className="pl-9"
+                    required
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="invite-email">Email Address</Label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
+                  <Input
+                    id="invite-email"
+                    type="email"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="you@company.in"
+                    className="pl-9"
+                    required
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="invite-password">Create Password</Label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
+                  <Input
+                    id="invite-password"
+                    type={showInvitePwd ? 'text' : 'password'}
+                    value={invitePassword}
+                    onChange={(e) => setInvitePassword(e.target.value)}
+                    placeholder="Minimum 6 characters"
+                    className="pl-9 pr-9"
+                    minLength={6}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowInvitePwd((v) => !v)}
+                    aria-label="Toggle invitation password visibility"
+                    className="absolute right-2.5 top-2.5 text-[#94A3B8] hover:text-[#0F172A]"
+                  >
+                    {showInvitePwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                {invitePassword && (
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <div className="flex-1 grid grid-cols-4 gap-1">
+                      {[1, 2, 3, 4].map((lvl) => (
+                        <span
+                          key={lvl}
+                          className={`h-1 rounded-full transition-colors ${
+                            lvl <= invitePwdStrength.score ? invitePwdStrength.color : 'bg-[#E2E8F0]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span className="text-[10px] font-semibold text-[#64748B]">
+                      {invitePwdStrength.label}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs text-[#475569] leading-relaxed">
+              <p className="font-semibold text-[#0F172A] mb-1">Already have a SupplySarthi account?</p>
+              <p>
+                Click <strong>Continue &amp; Link Invitation</strong>. If you aren&apos;t signed in yet, we&apos;ll securely save your token and automatically link it the moment you sign in.
+              </p>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 text-[11px] text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-3 py-2">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#047857]" />
+            <span>
+              {inviteMode === 'signup'
+                ? 'Your account connects automatically once email is verified.'
+                : 'Your existing workspaces and history remain completely untouched.'}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={inviteSubmitting}
+              onClick={() => setShowInvite(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={inviteSubmitting} className="min-w-[190px]">
+              {inviteSubmitting ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  {inviteMode === 'signup' ? 'Creating Account...' : 'Verifying...'}
+                </span>
+              ) : inviteMode === 'signup' ? (
+                'Create Account & Join'
+              ) : (
+                'Continue & Link Invitation'
+              )}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal open={forgotOpen} onClose={() => setForgotOpen(false)} title="Reset Password">
         <form
