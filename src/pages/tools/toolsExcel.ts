@@ -12,6 +12,7 @@ export interface TemplateMeta {
   title: string;
   description: string;
   filename: string;
+  downloadUrl?: string;
   sheetName: string;
   headers: string[];
   sampleRows: Array<Array<string | number>>;
@@ -24,6 +25,7 @@ export const EXCEL_TEMPLATES: TemplateMeta[] = [
     title: 'Daily Supply Register Excel Template',
     description: 'Log daily customer deliveries, quantities, units, applied rates, challan numbers, and billing status.',
     filename: 'SupplySarthi-Daily-Supply-Register-Template.xlsx',
+    downloadUrl: 'https://docs.google.com/spreadsheets/d/1Z7s_Oe_sbmVBD9hWCFyQwff1J2Md9dhM0Hxwa4LVNzk/export?format=xlsx',
     sheetName: 'Daily Supply Register',
     headers: ['Date (DD-MM-YYYY)', 'Challan No.', 'Customer Name', 'Site / Branch', 'Item Name', 'Qty', 'Unit', 'Rate (INR)', 'Line Amount (INR)', 'Billed? (Yes/No)', 'Invoice No.'],
     sampleRows: [
@@ -38,6 +40,7 @@ export const EXCEL_TEMPLATES: TemplateMeta[] = [
     title: 'Delivery Challan Excel Template',
     description: 'Simple B2B delivery challan format with supplier details, buyer site, items, quantities, and receiver sign-off.',
     filename: 'SupplySarthi-Delivery-Challan-Template.xlsx',
+    downloadUrl: 'https://docs.google.com/spreadsheets/d/1OMjAjrz77zkMTAN7amugcHtHQJzIK6t_nskjMEOrhjA/export?format=xlsx',
     sheetName: 'Delivery Challan',
     headers: ['Sr. No.', 'Item Description', 'HSN Code', 'Ordered Qty', 'Delivered Qty', 'Unit', 'Rate (INR)', 'Amount (INR)', 'Remarks'],
     sampleRows: [
@@ -52,6 +55,7 @@ export const EXCEL_TEMPLATES: TemplateMeta[] = [
     title: 'Customer Outstanding Tracker',
     description: 'Track customer invoices, received payments, overdue days, ageing buckets, and follow-up dates.',
     filename: 'SupplySarthi-Customer-Outstanding-Tracker.xlsx',
+    downloadUrl: 'https://docs.google.com/spreadsheets/d/1PrAc4V7viutBEN6QTD8SLuwc1TAzaXwyLyA-yseQ_yk/export?format=xlsx',
     sheetName: 'Outstanding Tracker',
     headers: ['Customer Name', 'Invoice No.', 'Invoice Date', 'Due Date', 'Invoice Amount (INR)', 'Received (INR)', 'Balance Due (INR)', 'Overdue Days', 'Ageing Bucket', 'Next Follow-up'],
     sampleRows: [
@@ -65,6 +69,7 @@ export const EXCEL_TEMPLATES: TemplateMeta[] = [
     title: 'Monthly Billing Reconciliation Template',
     description: 'Cross-check total delivered challan value against invoiced amount before sending monthly consolidated bills.',
     filename: 'SupplySarthi-Monthly-Billing-Reconciliation.xlsx',
+    downloadUrl: 'https://docs.google.com/spreadsheets/d/1wzj2OY_Nu6iTdiAZcnOmeTLERAZQ9YYcywimceJydLY/export?format=xlsx',
     sheetName: 'Monthly Reconciliation',
     headers: ['Customer Name', 'Site / Branch', 'Month', 'Total Challans', 'Delivered Value (INR)', 'Credit Notes / Returns (INR)', 'Net Billable (INR)', 'Invoiced Value (INR)', 'Variance (INR)', 'Status'],
     sampleRows: [
@@ -78,6 +83,7 @@ export const EXCEL_TEMPLATES: TemplateMeta[] = [
     title: 'Customer-Wise Rate List Template',
     description: 'Organize default product prices, customer-specific negotiated rates, and site-wise overrides cleanly.',
     filename: 'SupplySarthi-Customer-Wise-Rate-List.xlsx',
+    downloadUrl: 'https://docs.google.com/spreadsheets/d/1SKw32exYL3nHxoE2NZlCs6lqaWBfxSjtEaWfiNcbtps/export?format=xlsx',
     sheetName: 'Rate List',
     headers: ['Product Code', 'Product Name', 'Unit', 'HSN Code', 'GST %', 'Default Rate (INR)', 'Customer Name', 'Customer Rate (INR)', 'Site Override Rate (INR)', 'Effective From'],
     sampleRows: [

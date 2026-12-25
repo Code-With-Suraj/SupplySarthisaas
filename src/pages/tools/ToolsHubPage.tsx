@@ -138,17 +138,33 @@ export function ToolsHubPage() {
                 <p className="mt-2 text-xs sm:text-sm text-[#475569] leading-relaxed flex-1">
                   {tpl.description}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    trackMarketingEvent('template_download', { template_id: tpl.id });
-                    void downloadExcelTemplate(tpl);
-                  }}
-                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#047857] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#065F46] transition-colors"
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  Download Excel Template
-                </button>
+                {tpl.downloadUrl ? (
+                  <a
+                    href={tpl.downloadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download={tpl.filename}
+                    onClick={() => {
+                      trackMarketingEvent('template_download', { template_id: tpl.id });
+                    }}
+                    className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#047857] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#065F46] transition-colors"
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    Download Excel Template
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      trackMarketingEvent('template_download', { template_id: tpl.id });
+                      void downloadExcelTemplate(tpl);
+                    }}
+                    className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#047857] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#065F46] transition-colors"
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    Download Excel Template
+                  </button>
+                )}
               </div>
             ))}
           </div>
