@@ -9,16 +9,19 @@ import {
   ClipboardList,
   Home,
   LogOut,
+  MessageCircle,
   Package,
+  Phone,
   ShoppingCart,
+  Store,
   User,
-  Wrench,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { PageSEO } from '@/components/public/PageSEO';
 import { Badge, Button, Modal } from '@/components/ui/primitives';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { MobileBottomNavigation, MobileInstallBanner } from '@/components/mobile';
+import { BRAND } from '@/config/brand';
 import { useAppStore } from '@/services/engine';
 import { useSupabaseRealtime } from '@/hooks/useSupabaseRealtime';
 import { formatDateTimeIN, formatINR } from '@/utils/formatters';
@@ -208,34 +211,98 @@ export function BuyerLayout() {
           <MobileInstallBanner />
         </div>
         {activeSupplierSubEval.isBlocked ? (
-          <div className="min-h-[60vh] flex items-center justify-center py-10 px-4">
-            <div className="max-w-md w-full bg-white rounded-2xl border border-[#E2E8F0] shadow-sm p-8 text-center space-y-4">
-              <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-[#D97706]">
-                <Wrench className="w-7 h-7" />
+          <div className="min-h-[65vh] flex items-center justify-center py-8 px-4">
+            <div className="max-w-md w-full bg-white rounded-2xl border border-[#E4E7EC] p-6 sm:p-8 text-center space-y-5 shadow-[0_4px_20px_rgba(16,24,40,0.05)]">
+              <div className="mx-auto w-14 h-14 rounded-2xl bg-[#F2F4F7] border border-[#E4E7EC] flex items-center justify-center text-[#475467]">
+                <Store className="w-6 h-6" />
               </div>
-              <h1 className="text-xl font-bold text-[#0F172A]">
-                Some Technical Work in progress
-              </h1>
-              <p className="text-sm text-[#475569] leading-relaxed">
-                The ordering portal for <strong>{activeSupplier?.name ?? 'this supplier'}</strong> is temporarily unavailable while we complete routine maintenance. Please check back shortly.
-              </p>
-              {connectedRelations.length > 1 && (
-                <p className="text-xs text-[#64748B]">
-                  You can switch to another connected supplier from the top menu.
+
+              <div className="space-y-2">
+                <span className="inline-flex items-center rounded-full bg-[#F2F4F7] border border-[#E4E7EC] px-2.5 py-0.5 text-[11px] font-medium text-[#475467]">
+                  Temporarily Unavailable
+                </span>
+                <h1 className="text-lg sm:text-xl font-semibold text-[#101828] tracking-tight">
+                  Online ordering is temporarily paused
+                </h1>
+                <p className="text-xs sm:text-sm text-[#475467] leading-relaxed">
+                  Portal ordering for <strong className="text-[#101828]">{activeSupplier?.name ?? 'this supplier'}</strong> is currently unavailable. Please reach out to the supplier directly for orders or delivery updates.
                 </p>
+              </div>
+
+              {/* Direct Supplier Contact Actions (only if available) */}
+              {activeSupplier?.mobile && (
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <a
+                    href={`tel:${activeSupplier.mobile}`}
+                    className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-lg bg-[#167A45] text-white text-xs font-semibold hover:bg-[#116338] transition-colors"
+                  >
+                    <Phone className="w-3.5 h-3.5" />
+                    Call Supplier
+                  </a>
+                  <a
+                    href={`https://wa.me/91${activeSupplier.mobile.replace(/\D/g, '').slice(-10)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-lg border border-[#E4E7EC] bg-white text-xs font-semibold text-[#101828] hover:bg-[#F7F9FB] transition-colors"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 text-[#167A45]" />
+                    WhatsApp
+                  </a>
+                </div>
               )}
-              <div className="pt-2">
+
+              {/* Switch to another active supplier if connected */}
+              {connectedRelations.length > 1 && (
+                <div className="pt-3 border-t border-[#E4E7EC] space-y-2 text-left">
+                  <p className="text-[11px] font-medium text-[#667085] text-center">
+                    Switch to another connected supplier
+                  </p>
+                  <div className="space-y-1.5">
+                    {connectedRelations
+                      .filter((r) => r.tenant_id !== activeTenantId)
+                      .map((rel) => {
+                        const sup = tenants.find((t) => t.id === rel.tenant_id);
+                        return (
+                          <button
+                            key={rel.tenant_id}
+                            type="button"
+                            onClick={() => switchBuyerSupplier(rel.tenant_id)}
+                            className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-[#E4E7EC] bg-[#F7F9FB] hover:bg-[#ECFDF3] hover:border-[#ABEFC6] transition-colors text-left"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-[#101828] truncate">
+                                {sup?.name ?? rel.tenant_id}
+                              </p>
+                              {sup?.city && (
+                                <p className="text-[11px] text-[#667085] truncate">{sup.city}</p>
+                              )}
+                            </div>
+                            <ArrowRight className="w-3.5 h-3.5 text-[#167A45] shrink-0" />
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-2 flex flex-col items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     logout();
                     navigate('/login');
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg border border-[#E2E8F0] bg-white text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg border border-[#E4E7EC] bg-white text-xs font-medium text-[#475467] hover:bg-[#F7F9FB]"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   Sign Out
                 </button>
+                <p className="text-[11px] text-[#667085]">
+                  Need assistance?{' '}
+                  <a href={BRAND.links.email} className="text-[#167A45] font-medium hover:underline">
+                    {BRAND.contact.email}
+                  </a>
+                </p>
               </div>
             </div>
           </div>
