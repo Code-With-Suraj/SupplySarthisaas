@@ -1,33 +1,20 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Check,
-  CreditCard,
   Download,
   Eye,
   MapPin,
-  Minus,
   Plus,
   Search,
-  ShieldCheck,
-  ShieldOff,
-  ShoppingCart,
   SlidersHorizontal,
-  Trash2,
   X,
 } from 'lucide-react';
-import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { Button, Card, Input, Label, Select } from '@/components/ui/primitives';
 import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { useAppStore } from '@/services/engine';
-import {
-  calculateCreditSummary,
-  calculateGSTLine,
-  canSupplierPlaceOrderOnBehalf,
-  resolveEffectiveDiscountPct,
-  resolveEffectivePrice,
-} from '@/services/businessRules';
-import { Order, Product } from '@/types/database';
-import { formatINR, formatQty } from '@/utils/formatters';
+import { Order } from '@/types/database';
+import { formatINR } from '@/utils/formatters';
 import { cn } from '@/utils/cn';
 import { toast } from 'sonner';
 import { OrderSummaryCards } from './components/OrderSummaryCards';
@@ -38,6 +25,7 @@ import { OrderFilterBottomSheet } from './components/OrderFilterBottomSheet';
 import { OrderDetailsDrawer, type ItemDecisionState } from './components/OrderDetailsDrawer';
 import { OrderDeleteDialog } from './components/OrderDeleteDialog';
 import { OrderEmptyState, OrderLoadingSkeleton } from './components/OrderEmptyState';
+import { CreateOrderWorkspace } from './components/create-order/CreateOrderWorkspace';
 import {
   countActiveFilters,
   type DatePreset,
@@ -49,14 +37,6 @@ import {
   type OrderFilterState,
   type OrderSortKey,
 } from './components/orderUiHelpers';
-
-interface QuickOrderLine {
-  prod: Product;
-  quantity: number;
-  rate: number;
-  source: 'site' | 'customer' | 'default';
-  lineTotal: number;
-}
 
 const DATE_PRESET_LABELS: Record<DatePreset, string> = {
   all: 'All Dates',
@@ -129,19 +109,6 @@ export function OrdersPage() {
   const customerNameById = useMemo(() => new Map(tCustomers.map((c) => [c.id, c.business_name])), [tCustomers]);
   const siteNameById = useMemo(() => new Map(tSites.map((s) => [s.id, s.site_name])), [tSites]);
 
-  const [newCustId, setNewCustId] = useState(tCustomers[0]?.id ?? '');
-  const custSites = useMemo(
-    () => tSites.filter((s) => s.customer_id === newCustId),
-    [tSites, newCustId]
-  );
-  const [newSiteId, setNewSiteId] = useState(custSites[0]?.id ?? '');
-  const [prodSearch, setProdSearch] = useState('');
-  const [prodCatId, setProdCatId] = useState('all');
-  const [cartQtyMap, setCartQtyMap] = useState<Record<string, number>>({});
-  const [newDelDate, setNewDelDate] = useState(getLocalDateISO(1));
-  const [newRemarks, setNewRemarks] = useState('');
-  const [creatingOrder, setCreatingOrder] = useState(false);
-
   // Debounce search input (200ms) for smooth mobile typing
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -156,20 +123,6 @@ export function OrdersPage() {
       setSearchParams({}, { replace: true });
     }
   }, [searchParams, setSearchParams, canCreate]);
-
-  useEffect(() => {
-    if (!newCustId && tCustomers.length > 0) {
-      setNewCustId(tCustomers[0].id);
-    }
-  }, [newCustId, tCustomers]);
-
-  useEffect(() => {
-    if (custSites.length > 0 && !custSites.some((s) => s.id === newSiteId)) {
-      setNewSiteId(custSites[0].id);
-    } else if (custSites.length === 0 && newSiteId) {
-      setNewSiteId('');
-    }
-  }, [custSites, newSiteId]);
 
   const tenantOrders = useMemo(
     () => orders.filter((o) => o.tenant_id === tenantId),
@@ -365,155 +318,6 @@ export function OrdersPage() {
     selectedIds.forEach((id) => updateOrderStatus(tenantId, id, 'accepted'));
     toast.success(`Accepted ${selectedIds.length} orders`);
     setSelectedIds([]);
-  };
-
-  // New Order Catalogue Logic (100% preserved)
-  const filteredCatalog = useMemo(() => {
-    return tProducts
-      .filter((p) => (prodCatId === 'all' ? true : p.category_id === prodCatId))
-      .filter((p) => `${p.name} ${p.product_code}`.toLowerCase().includes(prodSearch.toLowerCase()));
-  }, [tProducts, prodCatId, prodSearch]);
-
-  const selectedCustomer = customerMap.get(newCustId);
-  const selectedSite = siteMap.get(newSiteId);
-  const orderOnBehalfPermission = useMemo(
-    () => canSupplierPlaceOrderOnBehalf(selectedCustomer),
-    [selectedCustomer]
-  );
-
-  const effectiveDiscount = resolveEffectiveDiscountPct({
-    customerDiscountPct: selectedCustomer?.default_discount_pct ?? 0,
-    siteDiscountPct: selectedSite?.site_discount_pct,
-  });
-
-  const isInterState =
-    Boolean(activeTenant && selectedCustomer && activeTenant.state_code !== selectedCustomer.state_code);
-
-  const cartSummary = useMemo(() => {
-    let subtotal = 0;
-    let discount = 0;
-    let tax = 0;
-    let total = 0;
-    const lines: QuickOrderLine[] = [];
-
-    for (const [productId, qty] of Object.entries(cartQtyMap)) {
-      if (qty <= 0) continue;
-      const prod = tProducts.find((p) => p.id === productId);
-      if (!prod || !selectedCustomer) continue;
-      const { rate, source } = resolveEffectivePrice({
-        product: prod,
-        customerId: selectedCustomer.id,
-        siteId: newSiteId || undefined,
-        customerPrices,
-        sitePrices,
-      });
-      const calc = calculateGSTLine({
-        quantity: qty,
-        rate,
-        discountPct: effectiveDiscount.discountPct,
-        gstRatePct: prod.gst_rate_pct,
-        isInterState,
-        gstRegistered: activeTenant?.gst_registered ?? true,
-      });
-      subtotal += calc.grossAmount;
-      discount += calc.discountAmount;
-      tax += calc.taxAmount;
-      total += calc.lineTotal;
-      lines.push({ prod, quantity: qty, rate, source, lineTotal: calc.lineTotal });
-    }
-
-    return { lines, subtotal, discount, tax, total };
-  }, [
-    cartQtyMap,
-    tProducts,
-    selectedCustomer,
-    newSiteId,
-    customerPrices,
-    sitePrices,
-    effectiveDiscount.discountPct,
-    isInterState,
-    activeTenant?.gst_registered,
-  ]);
-
-  const creditSummary = useMemo(() => {
-    if (!selectedCustomer) return null;
-    return calculateCreditSummary({
-      creditLimit: selectedCustomer.credit_limit,
-      creditLimitEnabled: selectedCustomer.credit_limit_enabled,
-      ledgerEntries: ledgerEntries.filter((l) => l.tenant_id === tenantId),
-      orders: tenantOrders,
-      customerId: selectedCustomer.id,
-    });
-  }, [selectedCustomer, ledgerEntries, tenantOrders, tenantId]);
-
-  const setProductQty = (productId: string, qty: number) => {
-    const cleanQty = Math.max(0, Number.isFinite(qty) ? qty : 0);
-    setCartQtyMap((prev) => {
-      if (cleanQty === 0) {
-        const next = { ...prev };
-        delete next[productId];
-        return next;
-      }
-      return { ...prev, [productId]: cleanQty };
-    });
-  };
-
-  const resetNewOrderModal = () => {
-    setCartQtyMap({});
-    setProdSearch('');
-    setProdCatId('all');
-    setNewRemarks('');
-  };
-
-  const handleCloseNewOrder = () => {
-    if (cartSummary.lines.length > 0 && !creatingOrder) {
-      if (!window.confirm('Discard unsaved items in this order?')) return;
-    }
-    setNewOpen(false);
-  };
-
-  const handleCreateOrder = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (creatingOrder) return;
-    if (!selectedCustomer) {
-      toast.error('Please select a customer.');
-      return;
-    }
-    if (!orderOnBehalfPermission.allowed) {
-      toast.error(
-        orderOnBehalfPermission.reason ??
-          'This customer has not granted permission to place orders on their behalf.'
-      );
-      return;
-    }
-    const targetSiteId = newSiteId || custSites[0]?.id || '';
-    if (!targetSiteId) {
-      toast.error('Please add a delivery site for this customer first.');
-      return;
-    }
-    if (cartSummary.lines.length === 0) {
-      toast.error('Please add at least one product quantity.');
-      return;
-    }
-    setCreatingOrder(true);
-    const res = placeOrder({
-      tenantId,
-      customerId: selectedCustomer.id,
-      siteId: targetSiteId,
-      deliveryDate: newDelDate,
-      items: cartSummary.lines.map((l) => ({ product_id: l.prod.id, quantity: l.quantity })),
-      remarks: newRemarks.trim() || undefined,
-      source: 'supplier_admin',
-      idempotencyKey: `sup_${Date.now()}`,
-    });
-    setCreatingOrder(false);
-    if (!res.ok) {
-      toast.error(res.error);
-      return;
-    }
-    toast.success(`Order ${res.order?.order_number} created (${cartSummary.lines.length} items)`);
-    resetNewOrderModal();
-    setNewOpen(false);
   };
 
   const statusTabs = [
@@ -1128,273 +932,26 @@ export function OrdersPage() {
         onConfirm={() => void handleConfirmDelete()}
       />
 
-      {/* Create Order Modal (Desktop & Mobile responsive) */}
-      <Modal
+      {/* Redesigned Full-Screen / Two-Column Create Order Workspace */}
+      <CreateOrderWorkspace
         open={newOpen}
-        onClose={handleCloseNewOrder}
-        title="Create Order"
-        maxWidth="max-w-5xl"
-      >
-        <form onSubmit={handleCreateOrder} className="space-y-4">
-          <div className="grid sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-[#F7F9FB] border border-[#E4E7EC]">
-            <div>
-              <Label>Customer</Label>
-              <Select
-                value={newCustId}
-                onChange={(e) => {
-                  const cid = e.target.value;
-                  setNewCustId(cid);
-                  const firstSite = tSites.find((s) => s.customer_id === cid);
-                  setNewSiteId(firstSite?.id ?? '');
-                }}
-              >
-                {tCustomers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.business_name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <Label className="flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-[#167A45]" /> Delivery Site
-              </Label>
-              {custSites.length === 0 ? (
-                <p className="text-xs text-[#B42318] mt-2">
-                  No delivery site added. Add one in Customers → Sites first.
-                </p>
-              ) : (
-                <Select value={newSiteId} onChange={(e) => setNewSiteId(e.target.value)}>
-                  {custSites.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.site_name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </div>
-            <div>
-              <Label>Delivery Date</Label>
-              <Input type="date" value={newDelDate} onChange={(e) => setNewDelDate(e.target.value)} required />
-            </div>
-          </div>
-
-          {selectedCustomer && orderOnBehalfPermission.status === 'blocked' && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-[#FEDF89] bg-[#FFFAEB] p-3 text-xs text-[#93370D]">
-              <ShieldOff className="w-4 h-4 shrink-0 mt-0.5 text-[#B54708]" />
-              <div>
-                <p className="font-semibold">Order-on-Behalf Permission Not Granted</p>
-                <p className="mt-0.5">
-                  {selectedCustomer.business_name} has not allowed your business to place orders on their behalf. Ask them to enable it from <strong>Buyer Portal → Account → Supplier Order Permissions</strong>.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {selectedCustomer && orderOnBehalfPermission.status === 'allowed' && (
-            <div className="flex items-center gap-2 rounded-xl border border-[#ABEFC6] bg-[#ECFDF3] px-3 py-2 text-xs text-[#067647]">
-              <ShieldCheck className="w-4 h-4 shrink-0 text-[#167A45]" />
-              <span>
-                <strong>Permission Granted:</strong> {selectedCustomer.business_name} allows you to place orders on their behalf.
-              </span>
-            </div>
-          )}
-
-          <div className="grid lg:grid-cols-3 gap-4">
-            {/* Left: Quick Order Catalogue */}
-            <div className="lg:col-span-2 space-y-3">
-              <div className="flex flex-wrap gap-2">
-                <div className="relative flex-1 min-w-[180px]">
-                  <Search className="w-4 h-4 text-[#667085] absolute left-3 top-2.5" />
-                  <Input
-                    value={prodSearch}
-                    onChange={(e) => setProdSearch(e.target.value)}
-                    placeholder="Search products..."
-                    className="pl-9"
-                  />
-                </div>
-                <Select value={prodCatId} onChange={(e) => setProdCatId(e.target.value)} className="w-44">
-                  <option value="all">All Categories</option>
-                  {tCats.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-
-              <div className="border border-[#E4E7EC] rounded-xl divide-y divide-[#E4E7EC] max-h-[360px] overflow-y-auto bg-white">
-                {filteredCatalog.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-[#667085]">No products match your search.</div>
-                ) : (
-                  filteredCatalog.map((p) => {
-                    const { rate, source } = resolveEffectivePrice({
-                      product: p,
-                      customerId: newCustId,
-                      siteId: newSiteId || undefined,
-                      customerPrices,
-                      sitePrices,
-                    });
-                    const qty = cartQtyMap[p.id] ?? 0;
-                    return (
-                      <div
-                        key={p.id}
-                        className={cn(
-                          'p-3 flex items-center justify-between gap-3 transition-colors',
-                          qty > 0 ? 'bg-[#ECFDF3]/60' : 'hover:bg-[#F7F9FB]'
-                        )}
-                      >
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-[#101828] truncate">{p.name}</p>
-                          <p className="text-xs text-[#667085] mt-0.5">
-                            {p.unit_code} ·{' '}
-                            <span className="font-semibold text-[#167A45] tabular-nums">{formatINR(rate)}</span>
-                            {source !== 'default' && (
-                              <Badge variant="default" className="ml-1.5 text-[10px]">
-                                {source} price
-                              </Badge>
-                            )}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            aria-label={`Decrease ${p.name}`}
-                            onClick={() => setProductQty(p.id, Math.max(0, qty - p.qty_increment))}
-                            className="w-9 h-9 rounded-lg border border-[#E4E7EC] bg-white flex items-center justify-center hover:bg-[#F2F4F7]"
-                          >
-                            <Minus className="w-3.5 h-3.5" />
-                          </button>
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            step="0.5"
-                            min="0"
-                            aria-label={`Quantity for ${p.name}`}
-                            value={qty || ''}
-                            placeholder="0"
-                            onChange={(e) => setProductQty(p.id, Number(e.target.value) || 0)}
-                            className="w-16 h-9 text-center border border-[#E4E7EC] rounded-lg text-xs font-semibold tabular-nums bg-white"
-                          />
-                          <button
-                            type="button"
-                            aria-label={`Increase ${p.name}`}
-                            onClick={() => setProductQty(p.id, qty + p.qty_increment)}
-                            className="w-9 h-9 rounded-lg bg-[#167A45] text-white flex items-center justify-center hover:bg-[#116338]"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
-            {/* Right: Live Order Summary */}
-            <div className="border border-[#E4E7EC] rounded-xl p-4 bg-[#F7F9FB] flex flex-col gap-3 h-fit">
-              <div className="flex items-center justify-between">
-                <h4 className="text-sm font-semibold flex items-center gap-1.5 text-[#101828]">
-                  <ShoppingCart className="w-4 h-4 text-[#167A45]" /> Order Summary
-                </h4>
-                <Badge variant="info">{cartSummary.lines.length} items</Badge>
-              </div>
-
-              {cartSummary.lines.length > 0 ? (
-                <div className="max-h-36 overflow-y-auto divide-y divide-[#E4E7EC] bg-white rounded-lg border border-[#E4E7EC] px-2.5">
-                  {cartSummary.lines.map(({ prod, quantity, lineTotal }) => (
-                    <div key={prod.id} className="py-2 flex items-center justify-between gap-2 text-[11px]">
-                      <div className="min-w-0">
-                        <p className="font-semibold truncate text-[#101828]">{prod.name}</p>
-                        <p className="text-[#667085]">{formatQty(quantity)} {prod.unit_code}</p>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="font-semibold tabular-nums">{formatINR(lineTotal)}</span>
-                        <button
-                          type="button"
-                          onClick={() => setProductQty(prod.id, 0)}
-                          className="text-[#98A2B3] hover:text-[#B42318]"
-                          aria-label={`Remove ${prod.name}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-[11px] text-[#667085] bg-white p-3 rounded-lg border border-dashed border-[#D0D5DD] text-center">
-                  Add quantities from the catalogue to build this order.
-                </p>
-              )}
-
-              <div className="space-y-1 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-[#475467]">Subtotal</span>
-                  <span className="tabular-nums">{formatINR(cartSummary.subtotal)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#475467]">Discount ({effectiveDiscount.discountPct}%)</span>
-                  <span className="tabular-nums text-[#067647]">-{formatINR(cartSummary.discount)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#475467]">Estimated GST</span>
-                  <span className="tabular-nums">{formatINR(cartSummary.tax)}</span>
-                </div>
-                <div className="flex justify-between pt-2 border-t border-[#E4E7EC] text-sm font-semibold">
-                  <span>Estimated Total</span>
-                  <span className="tabular-nums text-[#167A45]">{formatINR(cartSummary.total)}</span>
-                </div>
-              </div>
-
-              {creditSummary && (
-                <div
-                  className={cn(
-                    'p-2.5 rounded-lg border text-[11px] flex items-center justify-between',
-                    selectedCustomer?.credit_limit_enabled && cartSummary.total > creditSummary.available
-                      ? 'bg-[#FEF3F2] border-[#FECDCA] text-[#B42318]'
-                      : 'bg-white border-[#E4E7EC] text-[#475467]'
-                  )}
-                >
-                  <span className="inline-flex items-center gap-1">
-                    <CreditCard className="w-3.5 h-3.5" /> Available Credit
-                  </span>
-                  <strong className="tabular-nums">{formatINR(creditSummary.available)}</strong>
-                </div>
-              )}
-
-              <div>
-                <Label>Order Remarks</Label>
-                <Input
-                  value={newRemarks}
-                  onChange={(e) => setNewRemarks(e.target.value)}
-                  placeholder="Morning 6 AM slot"
-                />
-              </div>
-
-              <div className="flex gap-2 pt-2 border-t border-[#E4E7EC]">
-                <Button type="button" variant="outline" className="flex-1" onClick={handleCloseNewOrder}>
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  className="flex-1 bg-[#167A45] hover:bg-[#116338]"
-                  disabled={
-                    creatingOrder ||
-                    cartSummary.lines.length === 0 ||
-                    custSites.length === 0 ||
-                    !orderOnBehalfPermission.allowed
-                  }
-                >
-                  {creatingOrder ? 'Creating...' : `Create Order (${cartSummary.lines.length})`}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </form>
-      </Modal>
+        tenantId={tenantId}
+        activeTenant={activeTenant}
+        customers={tCustomers}
+        sites={tSites}
+        categories={tCats}
+        products={tProducts}
+        customerPrices={customerPrices}
+        sitePrices={sitePrices}
+        ledgerEntries={ledgerEntries}
+        orders={tenantOrders}
+        onClose={() => setNewOpen(false)}
+        onOrderCreated={() => {
+          // Store already updated optimistically & synced
+        }}
+        onViewOrder={(order) => openReviewDrawer(order)}
+        onPlaceOrder={placeOrder}
+      />
     </div>
   );
 }
