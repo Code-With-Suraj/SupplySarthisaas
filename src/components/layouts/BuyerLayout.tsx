@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -27,12 +27,14 @@ import { useSupabaseRealtime } from '@/hooks/useSupabaseRealtime';
 import { formatDateTimeIN, formatINR } from '@/utils/formatters';
 import { resolveEffectivePrice } from '@/services/businessRules';
 import { evaluateSubscription } from '@/utils/subscriptionStatus';
+import { sbFetchBuyerSupplierAvailability } from '@/services/supabaseSync';
 import { cn } from '@/utils/cn';
 
 export function BuyerLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [supplierAvailability, setSupplierAvailability] = useState<Record<string, boolean>>({});
 
   const {
     session,
@@ -59,6 +61,26 @@ export function BuyerLayout() {
     () => Array.from(new Set(connectedRelations.map((r) => r.tenant_id))),
     [connectedRelations]
   );
+  const connectedTenantIdsKey = connectedTenantIds.join(',');
+
+  useEffect(() => {
+    if (dataSource !== 'supabase' || connectedTenantIds.length === 0) return;
+    let active = true;
+    const loadAvailability = () => {
+      void sbFetchBuyerSupplierAvailability(connectedTenantIds).then((map) => {
+        if (active && Object.keys(map).length > 0) {
+          setSupplierAvailability(map);
+        }
+      });
+    };
+    loadAvailability();
+    window.addEventListener('focus', loadAvailability);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', loadAvailability);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataSource, connectedTenantIdsKey]);
 
   useSupabaseRealtime({
     mode: 'buyer',
@@ -70,6 +92,10 @@ export function BuyerLayout() {
   const activeSupplier = tenants.find((t) => t.id === activeTenantId);
   const activeSupplierSub = subscriptions.find((s) => s.tenant_id === activeTenantId);
   const activeSupplierSubEval = evaluateSubscription(activeSupplierSub, 7);
+  const isSupplierPaused =
+    activeSupplierSubEval.isBlocked ||
+    activeSupplier?.status === 'suspended' ||
+    (activeTenantId in supplierAvailability && supplierAvailability[activeTenantId] === false);
   const activeCustomer = connectedRelations.find((c) => c.tenant_id === activeTenantId);
   const buyerDisplayName =
     activeCustomer?.contact_person?.trim() ||
@@ -210,7 +236,7 @@ export function BuyerLayout() {
         <div className="md:hidden">
           <MobileInstallBanner />
         </div>
-        {activeSupplierSubEval.isBlocked ? (
+        {isSupplierPaused ? (
           <div className="min-h-[65vh] flex items-center justify-center py-8 px-4">
             <div className="max-w-md w-full bg-white rounded-2xl border border-[#E4E7EC] p-6 sm:p-8 text-center space-y-5 shadow-[0_4px_20px_rgba(16,24,40,0.05)]">
               <div className="mx-auto w-14 h-14 rounded-2xl bg-[#F2F4F7] border border-[#E4E7EC] flex items-center justify-center text-[#475467]">
@@ -386,7 +412,7 @@ export function BuyerLayout() {
       </Modal>
 
       {/* Sticky Mobile Cart Bar (hidden on Cart page to avoid overlap) */}
-      {cartCount > 0 && !activeSupplierSubEval.isBlocked && !location.pathname.startsWith('/buyer/cart') && (
+      {cartCount > 0 && !isSupplierPaused && !location.pathname.startsWith('/buyer/cart') && (
         <div className="fixed bottom-mobile-nav md:bottom-5 left-3.5 right-3.5 md:left-auto md:right-6 md:w-80 z-30">
           <Link
             to="/buyer/cart"

@@ -1677,6 +1677,21 @@ export async function sbSubmitComplaint(params: {
   return { id: iss.id as string };
 }
 
+export async function sbFetchBuyerSupplierAvailability(
+  tenantIds: string[]
+): Promise<Record<string, boolean>> {
+  if (!supabase || tenantIds.length === 0) return {};
+  const { data, error } = await supabase.rpc('get_buyer_supplier_availability', {
+    p_tenant_ids: tenantIds,
+  });
+  if (error || !data) return {};
+  const map: Record<string, boolean> = {};
+  for (const row of data as { tenant_id: string; is_available: boolean }[]) {
+    map[row.tenant_id] = Boolean(row.is_available);
+  }
+  return map;
+}
+
 export async function sbRejectComplaint(tenantId: string, issueId: string, remarks: string) {
   if (!supabase) return;
   await supabase.from('issues').update({ status: 'rejected', supplier_remarks: remarks }).eq('tenant_id', tenantId).eq('id', issueId);
