@@ -98,37 +98,29 @@ function useBuyerContext() {
 
 export function BuyerHomePage() {
   const navigate = useNavigate();
+  const [homeSearch, setHomeSearch] = useState('');
   const {
     connected,
-    tenants,
     activeTenantId,
     activeSupplier,
     activeCustomer,
     buyerDisplayName,
     availableSites,
     selectedSiteId,
+    cart,
     orders,
     ledgerEntries,
     products,
     customerPrices,
     sitePrices,
-    switchBuyerSupplier,
     updateCartMeta,
     setCartItems,
+    updateCartItem,
   } = useBuyerContext();
 
   if (!activeCustomer || !activeSupplier) {
     return <Card className="p-8 text-center text-sm text-[#64748B]">No supplier connections found.</Card>;
   }
-
-  const supplierOptions = connected.map((c) => {
-    const sup = tenants.find((t) => t.id === c.tenant_id);
-    return {
-      value: c.tenant_id,
-      label: sup?.name ?? c.tenant_id,
-      sublabel: [sup?.business_type, sup?.city].filter(Boolean).join(' • ') || undefined,
-    };
-  });
 
   const siteOptions = availableSites.map((s) => ({
     value: s.id,
@@ -146,7 +138,11 @@ export function BuyerHomePage() {
 
   const myOrders = orders.filter((o) => o.tenant_id === activeTenantId && o.customer_id === activeCustomer.id);
   const pendingOrders = myOrders.filter((o) => ['pending', 'accepted', 'processing'].includes(o.status)).length;
+  const activeOrder = myOrders.find((o) => ['pending', 'accepted', 'processing', 'partially_delivered'].includes(o.status)) ?? myOrders[0];
   const frequentProducts = products.filter((p) => p.tenant_id === activeTenantId && !p.is_archived).slice(0, 6);
+  const selectedSiteName = availableSites.find((s) => s.id === selectedSiteId)?.site_name ?? '';
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
 
   const handleRepeatLastOrder = () => {
     const last = myOrders[0];
@@ -164,149 +160,277 @@ export function BuyerHomePage() {
     navigate('/buyer/cart');
   };
 
+  const handleHomeSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = homeSearch.trim();
+    navigate(q ? `/buyer/products?q=${encodeURIComponent(q)}` : '/buyer/products');
+  };
+
+  const getCartQty = (productId: string) =>
+    cart?.items.find((ci) => ci.product_id === productId)?.quantity ?? 0;
+
   return (
-    <div className="space-y-5">
-      <Card className="p-4 sm:p-5 bg-gradient-to-r from-[#14532D] to-[#15803D] text-white border-0 overflow-visible">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs text-emerald-100">Welcome, {buyerDisplayName}</p>
-            <h1 className="text-xl font-bold mt-0.5">{activeSupplier.name}</h1>
-            <p className="text-xs text-emerald-100 mt-1">{activeSupplier.business_type} • {activeSupplier.city}</p>
+    <div className="space-y-4 sm:space-y-5">
+      {/* Personalized Clean Header Card (no duplicate supplier switcher) */}
+      <div className="rounded-2xl border border-[#E4E7EC] bg-white p-4 sm:p-5 space-y-3.5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-semibold text-[#101828] tracking-tight">
+              {greeting}, {buyerDisplayName}
+            </h1>
+            <p className="text-xs sm:text-sm text-[#475467] mt-0.5 flex flex-wrap items-center gap-1.5">
+              <span>Ordering from <strong className="text-[#101828]">{activeSupplier.name}</strong></span>
+              {selectedSiteName && (
+                <>
+                  <span>·</span>
+                  <span className="inline-flex items-center gap-1 text-[#167A45] font-medium">
+                    <MapPin className="w-3.5 h-3.5" /> {selectedSiteName}
+                  </span>
+                </>
+              )}
+            </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <SearchableSelect
-              ariaLabel="Switch Supplier"
-              value={activeTenantId}
-              options={supplierOptions}
-              onChange={(val) => switchBuyerSupplier(val)}
-              icon={Building2}
-              variant="hero"
-              searchPlaceholder="Search supplier..."
-              emptyText="No suppliers match"
-              dropdownAlign="right"
-              className="w-48 sm:w-52"
-            />
+          {availableSites.length > 0 && (
             <SearchableSelect
               ariaLabel="Select Delivery Site"
               value={selectedSiteId}
               options={siteOptions}
               onChange={(val) => updateCartMeta(activeTenantId, activeCustomer.id, { site_id: val })}
               icon={MapPin}
-              variant="hero"
+              variant="emerald"
               searchPlaceholder="Search site name or city..."
               emptyText="No sites match"
               dropdownAlign="right"
-              className="w-48 sm:w-52"
+              className="w-full sm:w-56"
             />
-          </div>
+          )}
         </div>
-      </Card>
 
+        {/* Prominent Product Search */}
+        <form onSubmit={handleHomeSearchSubmit} className="relative">
+          <Search className="w-4 h-4 text-[#667085] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Input
+            value={homeSearch}
+            onChange={(e) => setHomeSearch(e.target.value)}
+            placeholder="Search milk, paneer, groceries..."
+            className="pl-10 pr-20 h-11 rounded-xl border-[#E4E7EC] bg-[#F7F9FB] focus:bg-white text-sm"
+          />
+          <button
+            type="submit"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 px-3 rounded-lg bg-[#167A45] text-white text-xs font-semibold hover:bg-[#116338]"
+          >
+            Search
+          </button>
+        </form>
+
+        {/* Two Primary Actions */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link to="/buyer/products" className="flex-1 sm:flex-none">
+            <Button className="w-full sm:w-auto h-10 bg-[#167A45] hover:bg-[#116338] text-white">
+              <Package className="w-4 h-4" /> Browse Catalogue
+            </Button>
+          </Link>
+          {myOrders.length > 0 && (
+            <Button
+              variant="outline"
+              onClick={handleRepeatLastOrder}
+              className="flex-1 sm:flex-none h-10 border-[#E4E7EC] text-[#101828]"
+            >
+              <RotateCcw className="w-4 h-4" /> Repeat Last Order
+            </Button>
+          )}
+          <Link
+            to="/buyer/account#order-permissions"
+            className={`sm:ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium border transition-colors ${
+              activeCustomer.allow_supplier_order_entry
+                ? 'bg-[#ECFDF3] text-[#067647] border-[#ABEFC6]'
+                : 'bg-[#F7F9FB] text-[#475467] border-[#E4E7EC] hover:bg-[#F2F4F7]'
+            }`}
+          >
+            {activeCustomer.allow_supplier_order_entry ? (
+              <ShieldCheck className="w-3.5 h-3.5 text-[#167A45]" />
+            ) : (
+              <ShieldOff className="w-3.5 h-3.5 text-[#667085]" />
+            )}
+            <span>Supplier ordering: {activeCustomer.allow_supplier_order_entry ? 'On' : 'Off'}</span>
+            <span className="text-[#167A45] font-semibold">Manage →</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* Compact 2x2 / 4-col Financial Overview */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard label="Available Credit" value={formatINR(credit.available)} tone="success" icon={<CreditCard className="w-4 h-4" />} />
         <StatCard label="Outstanding Balance" value={formatINR(credit.outstanding)} tone="warning" />
+        <StatCard
+          label="Available Credit"
+          value={credit.creditLimitEnabled ? formatINR(credit.available) : 'Unlimited'}
+          tone="success"
+          icon={<CreditCard className="w-4 h-4" />}
+        />
         <StatCard label="Pending Orders" value={pendingOrders} tone="info" icon={<ClipboardList className="w-4 h-4" />} />
         <StatCard label="Connected Suppliers" value={connected.length} icon={<Building2 className="w-4 h-4" />} />
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <Link to="/buyer/products"><Button><Package className="w-4 h-4" /> Browse Catalogue</Button></Link>
-        <Button variant="outline" onClick={handleRepeatLastOrder}><RotateCcw className="w-4 h-4" /> Repeat Last Order</Button>
-        <Link to="/buyer/orders?tab=challans"><Button variant="outline"><Truck className="w-4 h-4" /> Challans</Button></Link>
-        <Link to="/buyer/orders?tab=invoices"><Button variant="outline"><FileText className="w-4 h-4" /> Invoices</Button></Link>
-        <Link to="/buyer/orders?tab=ledger"><Button variant="outline"><BookOpen className="w-4 h-4" /> Ledger</Button></Link>
-        <Link to="/buyer/account#order-permissions">
-          <Button variant="outline">
-            {activeCustomer.allow_supplier_order_entry ? (
-              <ShieldCheck className="w-4 h-4 text-[#15803D]" />
-            ) : (
-              <ShieldOff className="w-4 h-4 text-[#B45309]" />
-            )}
-            Supplier Permissions
-          </Button>
-        </Link>
-      </div>
-
-      <Card
-        className={`p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs ${
-          activeCustomer.allow_supplier_order_entry
-            ? 'bg-[#F0FDF4] border-[#BBF7D0]'
-            : 'bg-[#FFFBEB] border-[#FDE68A]'
-        }`}
-      >
-        <div className="flex items-start gap-2.5 min-w-0">
-          {activeCustomer.allow_supplier_order_entry ? (
-            <ShieldCheck className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
-          ) : (
-            <ShieldOff className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
-          )}
-          <div>
-            <p className={`font-semibold ${activeCustomer.allow_supplier_order_entry ? 'text-[#14532D]' : 'text-[#92400E]'}`}>
-              {activeCustomer.allow_supplier_order_entry
-                ? `${activeSupplier.name} is allowed to place orders on your behalf.`
-                : `${activeSupplier.name} cannot place orders on your behalf.`}
-            </p>
-            <p className={`${activeCustomer.allow_supplier_order_entry ? 'text-[#166534]' : 'text-[#B45309]'} mt-0.5`}>
-              Only you control this permission per supplier. Change it anytime in Account settings.
-            </p>
-          </div>
-        </div>
+      {/* Compact Active / Latest Order Tracking Card */}
+      {activeOrder && (
         <Link
-          to="/buyer/account#order-permissions"
-          className="font-semibold text-[#15803D] hover:underline shrink-0"
+          to="/buyer/orders"
+          className="block rounded-xl border border-[#E4E7EC] bg-white px-4 py-3 hover:border-[#167A45]/40 transition-colors"
         >
-          Manage Permissions →
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <Truck className="w-4 h-4 text-[#167A45] shrink-0" />
+              <span className="font-mono text-xs font-semibold text-[#101828]">{activeOrder.order_number}</span>
+              <Badge
+                variant={
+                  activeOrder.status === 'delivered'
+                    ? 'success'
+                    : activeOrder.status === 'pending'
+                      ? 'warning'
+                      : activeOrder.status === 'rejected' || activeOrder.status === 'cancelled'
+                        ? 'danger'
+                        : 'info'
+                }
+              >
+                {activeOrder.status.replace('_', ' ')}
+              </Badge>
+              <span className="text-xs text-[#667085]">
+                Delivery: {formatDateIN(activeOrder.delivery_date)}
+              </span>
+            </div>
+            <span className="text-xs font-semibold text-[#167A45]">Track Order →</span>
+          </div>
         </Link>
-      </Card>
+      )}
 
+      {/* Frequently Ordered Products with direct + Add / Stepper */}
       <div>
-        <h2 className="text-sm font-bold text-[#0F172A] mb-3">Frequently Ordered Products ({availableSites.find((s) => s.id === selectedSiteId)?.site_name})</h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <h2 className="text-sm sm:text-base font-semibold text-[#101828]">Frequently Ordered</h2>
+            {selectedSiteName && (
+              <p className="text-xs text-[#667085]">Prices shown for {selectedSiteName}</p>
+            )}
+          </div>
+          <Link to="/buyer/products" className="text-xs font-semibold text-[#167A45] hover:underline">
+            View All →
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {frequentProducts.map((p) => {
-            const { rate, source } = resolveEffectivePrice({
+            const { rate } = resolveEffectivePrice({
               product: p,
               customerId: activeCustomer.id,
               siteId: selectedSiteId,
               customerPrices,
               sitePrices,
             });
+            const qty = getCartQty(p.id);
+            const step = p.qty_increment > 0 ? p.qty_increment : 1;
             return (
-              <Link key={p.id} to="/buyer/products" className="group">
-                <Card className="h-full overflow-hidden flex flex-col justify-between transition-all hover:shadow-md hover:border-[#15803D]/40">
-                  <div>
-                    <div className="h-24 w-full bg-[#F8FAFC] overflow-hidden flex items-center justify-center">
-                      {p.image_url ? (
-                        <img
-                          src={p.image_url}
-                          alt={p.name}
-                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-10 h-10 rounded-full bg-emerald-50 text-[#15803D] flex items-center justify-center">
-                          <Package className="w-5 h-5" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="p-2.5 pb-0">
-                      <p className="text-xs font-semibold text-[#0F172A] line-clamp-1">{p.name}</p>
-                      {p.description ? (
-                        <p className="text-[10px] text-[#64748B] mt-0.5 line-clamp-2 leading-snug">{p.description}</p>
-                      ) : (
-                        <p className="text-[10px] text-[#94A3B8] mt-0.5">{p.unit_code}</p>
-                      )}
-                    </div>
-                  </div>
-                  <div className="p-2.5 pt-2 flex items-baseline justify-between gap-1">
-                    <span className="text-sm font-bold text-[#15803D] tabular-nums">{formatINR(rate)}</span>
-                    <span className="text-[10px] text-[#64748B] shrink-0">/{p.unit_code}</span>
-                  </div>
-                  {source !== 'default' && (
-                    <div className="px-2.5 pb-2 -mt-1">
-                      <Badge variant="default" className="text-[9px] capitalize">{source} rate</Badge>
+              <div
+                key={p.id}
+                className={`rounded-xl border p-3 flex items-center justify-between gap-3 transition-colors ${
+                  qty > 0 ? 'bg-[#F0FDF4] border-[#ABEFC6]' : 'bg-white border-[#E4E7EC]'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {p.image_url ? (
+                    <img
+                      src={p.image_url}
+                      alt={p.name}
+                      className="w-11 h-11 rounded-lg object-cover border border-[#E4E7EC] shrink-0"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="w-11 h-11 rounded-lg bg-[#ECFDF3] text-[#167A45] flex items-center justify-center shrink-0">
+                      <Package className="w-5 h-5" />
                     </div>
                   )}
-                </Card>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#101828] truncate">{p.name}</p>
+                    <p className="text-xs text-[#667085] mt-0.5 tabular-nums">
+                      <strong className="text-[#167A45]">{formatINR(rate)}</strong> / {p.unit_code}
+                    </p>
+                  </div>
+                </div>
+
+                {qty <= 0 ? (
+                  <button
+                    type="button"
+                    aria-label={`Add ${p.name}`}
+                    onClick={() => updateCartItem(activeTenantId, activeCustomer.id, selectedSiteId, p.id, step)}
+                    className="inline-flex items-center gap-1 h-9 px-3 rounded-lg border border-[#167A45] bg-white text-[#167A45] text-xs font-semibold hover:bg-[#ECFDF3] shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add
+                  </button>
+                ) : (
+                  <div className="inline-flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      aria-label={`Decrease ${p.name}`}
+                      onClick={() =>
+                        updateCartItem(
+                          activeTenantId,
+                          activeCustomer.id,
+                          selectedSiteId,
+                          p.id,
+                          Math.max(0, Math.round((qty - step) * 1000) / 1000)
+                        )
+                      }
+                      className="w-8 h-8 rounded-lg border border-[#E4E7EC] bg-white flex items-center justify-center hover:bg-[#F2F4F7]"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="w-9 text-center text-xs font-semibold text-[#101828] tabular-nums">{qty}</span>
+                    <button
+                      type="button"
+                      aria-label={`Increase ${p.name}`}
+                      onClick={() =>
+                        updateCartItem(
+                          activeTenantId,
+                          activeCustomer.id,
+                          selectedSiteId,
+                          p.id,
+                          Math.round((qty + step) * 1000) / 1000
+                        )
+                      }
+                      className="w-8 h-8 rounded-lg bg-[#167A45] text-white flex items-center justify-center hover:bg-[#116338]"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Quick Access 3x2 / 6-col Grid */}
+      <div>
+        <h2 className="text-sm font-semibold text-[#101828] mb-2.5">Quick Access</h2>
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+          {[
+            { to: '/buyer/orders?tab=challans', label: 'Challans', icon: Truck },
+            { to: '/buyer/orders?tab=invoices', label: 'Invoices', icon: FileText },
+            { to: '/buyer/orders?tab=ledger', label: 'Ledger', icon: BookOpen },
+            { to: '/buyer/orders?tab=complaints', label: 'Complaints', icon: MessageSquareWarning },
+            { to: '/buyer/orders?tab=notes', label: 'Credit Notes', icon: FileDown },
+            { to: '/buyer/account#order-permissions', label: 'Permissions', icon: ShieldCheck },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.label}
+                to={item.to}
+                className="rounded-xl border border-[#E4E7EC] bg-white p-3 flex flex-col items-center justify-center gap-1.5 text-center hover:border-[#167A45]/40 hover:bg-[#F0FDF4]/40 transition-colors"
+              >
+                <span className="w-9 h-9 rounded-lg bg-[#ECFDF3] text-[#167A45] flex items-center justify-center">
+                  <Icon className="w-4 h-4" />
+                </span>
+                <span className="text-[11px] font-medium text-[#344054] leading-tight">{item.label}</span>
               </Link>
             );
           })}
@@ -317,6 +441,7 @@ export function BuyerHomePage() {
 }
 
 export function BuyerCataloguePage() {
+  const [searchParams] = useSearchParams();
   const {
     activeTenantId,
     activeCustomer,
@@ -331,9 +456,9 @@ export function BuyerCataloguePage() {
     updateCartMeta,
   } = useBuyerContext();
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(searchParams.get('q') ?? '');
   const [catId, setCatId] = useState('all');
-  const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [view, setView] = useState<'grid' | 'list'>('list');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
 
@@ -909,25 +1034,25 @@ export function BuyerCartPage() {
             </div>
 
             {/* Credit Limit Progress Bar */}
-            <div className={`p-3 rounded-xl border text-xs space-y-2 ${exceedsCredit ? 'bg-red-50 border-red-200' : 'bg-[#F0FDF4] border-[#BBF7D0]'}`}>
+            <div className={`p-3 rounded-xl border text-xs space-y-2 ${exceedsCredit ? 'bg-[#FEF3F2] border-[#FECDCA]' : 'bg-[#F0FDF4] border-[#ABEFC6]'}`}>
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-[#0F172A]">Available Credit</span>
+                <span className="font-semibold text-[#101828]">Available Credit</span>
                 <Badge variant={exceedsCredit ? 'danger' : 'success'} className="text-[9px]">
-                  {exceedsCredit ? 'Exceeds Limit' : 'Within Limit'}
+                  {exceedsCredit ? 'Exceeds Limit' : credit.creditLimitEnabled ? 'Within Limit' : 'No Limit Set'}
                 </Badge>
               </div>
-              <p className={`text-sm font-bold tabular-nums ${exceedsCredit ? 'text-[#DC2626]' : 'text-[#15803D]'}`}>
-                {formatINR(credit.available)}
+              <p className={`text-sm font-bold tabular-nums ${exceedsCredit ? 'text-[#B42318]' : 'text-[#167A45]'}`}>
+                {credit.creditLimitEnabled ? formatINR(credit.available) : 'Unlimited'}
               </p>
-              {credit.creditLimit > 0 && (
+              {credit.creditLimitEnabled && credit.creditLimit > 0 && (
                 <>
                   <div className="w-full h-2 rounded-full bg-white/80 overflow-hidden border border-black/5">
                     <div
-                      className={`h-full rounded-full transition-all ${exceedsCredit ? 'bg-[#DC2626]' : 'bg-[#15803D]'}`}
+                      className={`h-full rounded-full transition-all ${exceedsCredit ? 'bg-[#B42318]' : 'bg-[#167A45]'}`}
                       style={{ width: `${creditUsedPct}%` }}
                     />
                   </div>
-                  <p className="text-[10px] text-[#64748B]">
+                  <p className="text-[10px] text-[#667085]">
                     Credit limit: {formatINR(credit.creditLimit)} • Projected usage: {creditUsedPct}%
                   </p>
                 </>
@@ -2326,147 +2451,216 @@ export function BuyerAccountPage() {
   });
 
   return (
-    <div className="space-y-5 max-w-3xl">
-      <h1 className="text-lg font-bold text-[#0F172A]">Account & Credit Summary</h1>
-
-      {/* Supplier Order-on-Behalf Permission (Selected Supplier Only) */}
-      <div id="order-permissions" className="scroll-mt-20">
-      <Card className="p-5 space-y-4 border-[#BBF7D0]">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#15803D]" />
-              <h2 className="text-sm font-bold text-[#0F172A]">Supplier Order-on-Behalf Permission</h2>
-            </div>
-            <p className="text-xs text-[#64748B] mt-1">
-              Control whether <strong>{activeSupplier.name}</strong> is allowed to place orders on your behalf from their portal. Only you can change this setting — suppliers cannot enable it themselves.
-            </p>
-          </div>
-          <Badge variant={activeCustomer.allow_supplier_order_entry ? 'success' : 'warning'} className="shrink-0">
-            {activeCustomer.allow_supplier_order_entry ? 'Allowed' : 'Not Allowed'}
-          </Badge>
-        </div>
-
-        {!canManagePermissions && (
-          <div className="rounded-lg bg-[#FFFBEB] border border-[#FDE68A] px-3 py-2 text-xs text-[#92400E]">
-            Only the Customer Owner or Purchase Manager can modify supplier order permissions.
-          </div>
-        )}
-
-        {(() => {
-          const supName = activeSupplier.name;
-          const isAllowed = Boolean(activeCustomer.allow_supplier_order_entry);
-          const isBusy = updatingCustomerId === activeCustomer.id;
-          const lastUpdated = activeCustomer.supplier_order_permission_updated_at
-            ? formatDateIN(activeCustomer.supplier_order_permission_updated_at.slice(0, 10))
-            : null;
-
-          return (
-            <div className="rounded-lg border border-[#E2E8F0] bg-white p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-xs sm:text-sm font-semibold text-[#0F172A]">{supName}</p>
-                  <Badge variant={isAllowed ? 'success' : 'warning'} className="text-[10px]">
-                    {isAllowed ? 'Allowed' : 'Not Allowed'}
-                  </Badge>
-                </div>
-                <p className="text-[11px] text-[#64748B] mt-0.5">
-                  {[activeSupplier.business_type, activeSupplier.city].filter(Boolean).join(' • ') || 'Selected supplier'}
-                  {lastUpdated ? ` • Updated ${lastUpdated}` : ''}
-                </p>
-                <p className="text-[11px] text-[#475569] mt-1">
-                  {isAllowed
-                    ? 'This supplier can create orders on your behalf. Such orders are always tagged "Placed by Supplier".'
-                    : 'Blocked from creating orders on your behalf. Only you can submit orders.'}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={isAllowed}
-                aria-label={`Allow ${supName} to place orders on my behalf`}
-                disabled={!canManagePermissions || isBusy}
-                onClick={() => handleTogglePermission(activeCustomer.tenant_id, activeCustomer.id, supName, !isAllowed)}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
-                  isAllowed ? 'bg-[#15803D]' : 'bg-[#CBD5E1]'
-                }`}
-              >
-                <span
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                    isAllowed ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-          );
-        })()}
-      </Card>
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-xl sm:text-2xl font-semibold text-[#101828] tracking-tight">Account &amp; Credit Summary</h1>
+        <p className="text-xs sm:text-sm text-[#475467] mt-0.5">
+          Manage supplier permissions, view credit status, authorized delivery sites, and support contacts.
+        </p>
       </div>
 
-      <Card className="p-5 space-y-3 text-xs">
-        <div className="flex justify-between"><span className="text-[#64748B]">Buyer Organization</span><span className="font-semibold">{activeCustomer.business_name}</span></div>
-        <div className="flex justify-between"><span className="text-[#64748B]">Active Supplier</span><span className="font-semibold">{activeSupplier.name}</span></div>
-        <div className="flex justify-between"><span className="text-[#64748B]">Credit Limit</span><span className="font-semibold tabular-nums">{formatINR(credit.creditLimit)}</span></div>
-        <div className="flex justify-between"><span className="text-[#64748B]">Outstanding</span><span className="font-semibold tabular-nums">{formatINR(credit.outstanding)}</span></div>
-        <div className="flex justify-between"><span className="text-[#64748B]">Reserved (Open Orders)</span><span className="font-semibold tabular-nums">{formatINR(credit.reserved)}</span></div>
-        <div className="flex justify-between pt-2 border-t border-[#E2E8F0]"><span className="font-bold">Available Credit</span><span className="font-bold text-[#15803D] tabular-nums">{formatINR(credit.available)}</span></div>
-      </Card>
-      <Card className="p-5">
-        <h3 className="text-sm font-bold mb-3">Authorized Delivery Sites ({availableSites.length})</h3>
-        <div className="space-y-2 text-xs">
-          {availableSites.map((s) => (
-            <div key={s.id} className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
-              <p className="font-semibold">{s.site_name} ({s.site_code})</p>
-              <p className="text-[#64748B]">{s.address}</p>
+      {/* Balanced 2-Column Desktop Layout */}
+      <div className="grid lg:grid-cols-12 gap-5 items-start">
+        {/* Left Column: Account Overview, Credit Summary, Permissions */}
+        <div className="lg:col-span-7 space-y-4">
+          <Card className="p-5 space-y-3 text-xs border-[#E4E7EC]">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#F2F4F7]">
+              <h2 className="text-sm font-semibold text-[#101828]">Credit Summary</h2>
+              <Badge variant={credit.creditLimitEnabled ? 'info' : 'success'}>
+                {credit.creditLimitEnabled ? 'Credit Limit Active' : 'No Limit Set'}
+              </Badge>
             </div>
-          ))}
-        </div>
-      </Card>
+            <div className="flex justify-between"><span className="text-[#667085]">Buyer Organization</span><span className="font-semibold text-[#101828]">{activeCustomer.business_name}</span></div>
+            <div className="flex justify-between"><span className="text-[#667085]">Active Supplier</span><span className="font-semibold text-[#101828]">{activeSupplier.name}</span></div>
+            <div className="flex justify-between">
+              <span className="text-[#667085]">Credit Limit</span>
+              <span className="font-semibold text-[#101828] tabular-nums">
+                {credit.creditLimitEnabled ? formatINR(credit.creditLimit) : 'Unlimited'}
+              </span>
+            </div>
+            <div className="flex justify-between"><span className="text-[#667085]">Outstanding Balance</span><span className="font-semibold text-[#101828] tabular-nums">{formatINR(credit.outstanding)}</span></div>
+            <div className="flex justify-between"><span className="text-[#667085]">Reserved (Open Orders)</span><span className="font-semibold text-[#101828] tabular-nums">{formatINR(credit.reserved)}</span></div>
+            <div className="flex justify-between pt-2.5 border-t border-[#E4E7EC] text-sm">
+              <span className="font-semibold text-[#101828]">Available Credit</span>
+              <span className="font-bold text-[#167A45] tabular-nums">
+                {credit.creditLimitEnabled ? formatINR(credit.available) : 'Unlimited'}
+              </span>
+            </div>
+            {credit.creditLimitEnabled && credit.creditLimit > 0 && (
+              <div className="pt-1 space-y-1">
+                <div className="h-2 rounded-full bg-[#F2F4F7] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${
+                      ((credit.outstanding + credit.reserved) / credit.creditLimit) >= 0.9
+                        ? 'bg-[#B42318]'
+                        : 'bg-[#167A45]'
+                    }`}
+                    style={{
+                      width: `${Math.min(100, Math.max(0, Math.round(((credit.outstanding + credit.reserved) / credit.creditLimit) * 100)))}%`,
+                    }}
+                  />
+                </div>
+                <p className="text-[11px] text-[#667085] tabular-nums">
+                  {Math.min(100, Math.max(0, Math.round(((credit.outstanding + credit.reserved) / credit.creditLimit) * 100)))}% utilized
+                </p>
+              </div>
+            )}
+          </Card>
 
-      {/* Clearly Separated: Supplier Contact vs Platform Support */}
-      <div className="grid sm:grid-cols-2 gap-4">
-        <Card className="p-5 space-y-2 text-xs">
-          <h3 className="text-sm font-bold text-[#0F172A]">Contact Your Supplier</h3>
-          <p className="text-[#64748B]">
-            For orders, product availability, deliveries, rates, or invoices, contact{' '}
-            <strong className="text-[#0F172A]">{activeSupplier.name}</strong> directly.
-          </p>
-          {activeSupplier.mobile && (
-            <p className="font-semibold text-[#0F172A]">Phone: {activeSupplier.mobile}</p>
-          )}
-          {activeSupplier.email && (
-            <p className="text-[#475569] break-all">Email: {activeSupplier.email}</p>
-          )}
-        </Card>
+          {/* Supplier Order-on-Behalf Permission (Selected Supplier Only) */}
+          <div id="order-permissions" className="scroll-mt-20">
+            <Card className="p-5 space-y-4 border-[#E4E7EC]">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#167A45]" />
+                    <h2 className="text-sm font-semibold text-[#101828]">Supplier Order Permissions</h2>
+                  </div>
+                  <p className="text-xs text-[#667085] mt-1">
+                    Choose whether <strong>{activeSupplier.name}</strong> can place orders for your business.
+                  </p>
+                </div>
+                <Badge variant={activeCustomer.allow_supplier_order_entry ? 'success' : 'neutral'} className="shrink-0">
+                  {activeCustomer.allow_supplier_order_entry ? 'Allowed' : 'Off'}
+                </Badge>
+              </div>
 
-        <Card className="p-5 space-y-2 text-xs bg-[#F0FDF4] border-[#BBF7D0]">
-          <h3 className="text-sm font-bold text-[#052E16]">Contact {BRAND.productName} Support</h3>
-          <p className="text-[#14532D]">
-            For technical help with the software platform ({BRAND.brandAttribution}):
-          </p>
-          <p className="font-semibold text-[#052E16]">WhatsApp / Phone: {BRAND.contact.phoneDisplay}</p>
-          <p className="text-[#14532D] break-all">Email: {BRAND.contact.email}</p>
-          <div className="flex flex-wrap gap-2 pt-1">
-            <a
-              href={getSupportRequestUrl('Buyer Portal')}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-md bg-[#15803D] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#14532D]"
-            >
-              WhatsApp Support
-            </a>
-            <a
-              href={getSubjectEmailUrl('technical')}
-              className="rounded-md border border-[#BBF7D0] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#14532D] hover:bg-[#DCFCE7]"
-            >
-              Email Support
-            </a>
-            <Link to="/help-center" className="py-1.5 text-[11px] font-semibold text-[#15803D] hover:underline">
-              Help Centre
-            </Link>
+              {!canManagePermissions && (
+                <div className="rounded-lg bg-[#FFFAEB] border border-[#FEDF89] px-3 py-2 text-xs text-[#93370D]">
+                  Only the Customer Owner or Purchase Manager can modify supplier order permissions.
+                </div>
+              )}
+
+              {(() => {
+                const supName = activeSupplier.name;
+                const isAllowed = Boolean(activeCustomer.allow_supplier_order_entry);
+                const isBusy = updatingCustomerId === activeCustomer.id;
+                const lastUpdated = activeCustomer.supplier_order_permission_updated_at
+                  ? formatDateIN(activeCustomer.supplier_order_permission_updated_at.slice(0, 10))
+                  : null;
+
+                return (
+                  <div className="rounded-xl border border-[#E4E7EC] bg-[#F7F9FB] p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs sm:text-sm font-semibold text-[#101828]">
+                        Allow {supName} to place orders for me
+                      </p>
+                      <p className="text-[11px] text-[#667085] mt-0.5">
+                        {[activeSupplier.business_type, activeSupplier.city].filter(Boolean).join(' • ') || 'Selected supplier'}
+                        {lastUpdated ? ` • Updated ${lastUpdated}` : ''}
+                      </p>
+                      <p className="text-[11px] text-[#475467] mt-1">
+                        {isAllowed
+                          ? 'This supplier can create orders on your behalf. Such orders are always tagged "Placed by Supplier".'
+                          : 'Only your authorized buyer users can place orders.'}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isAllowed}
+                      aria-label={`Allow ${supName} to place orders on my behalf`}
+                      disabled={!canManagePermissions || isBusy}
+                      onClick={() => handleTogglePermission(activeCustomer.tenant_id, activeCustomer.id, supName, !isAllowed)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#167A45] focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed ${
+                        isAllowed ? 'bg-[#167A45]' : 'bg-[#CBD5E1]'
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                          isAllowed ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })()}
+            </Card>
           </div>
-        </Card>
+        </div>
+
+        {/* Right Column: Authorized Sites + Contacts */}
+        <div className="lg:col-span-5 space-y-4">
+          <Card className="p-5 border-[#E4E7EC]">
+            <h3 className="text-sm font-semibold text-[#101828] mb-3">
+              Authorized Delivery Sites ({availableSites.length})
+            </h3>
+            <div className="space-y-2 text-xs">
+              {availableSites.map((s) => (
+                <div key={s.id} className="p-3 rounded-xl bg-[#F7F9FB] border border-[#E4E7EC] flex items-start gap-2.5">
+                  <MapPin className="w-4 h-4 text-[#167A45] shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#101828]">
+                      {s.site_name} {s.site_code ? <span className="text-[#667085] font-normal">({s.site_code})</span> : null}
+                    </p>
+                    <p className="text-[#667085] mt-0.5">{s.address}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card className="p-5 space-y-2.5 text-xs border-[#E4E7EC]">
+            <h3 className="text-sm font-semibold text-[#101828]">Contact Your Supplier</h3>
+            <p className="text-[#667085]">
+              For orders, product availability, deliveries, rates, or invoices, contact{' '}
+              <strong className="text-[#101828]">{activeSupplier.name}</strong> directly.
+            </p>
+            {activeSupplier.mobile && (
+              <p className="font-semibold text-[#101828]">Phone: {activeSupplier.mobile}</p>
+            )}
+            {activeSupplier.email && (
+              <p className="text-[#475467] break-all">Email: {activeSupplier.email}</p>
+            )}
+            <div className="flex flex-wrap gap-2 pt-1">
+              {activeSupplier.mobile && (
+                <a
+                  href={`tel:${activeSupplier.mobile}`}
+                  className="rounded-lg border border-[#E4E7EC] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#101828] hover:bg-[#F7F9FB]"
+                >
+                  Call Supplier
+                </a>
+              )}
+              {activeSupplier.email && (
+                <a
+                  href={`mailto:${activeSupplier.email}`}
+                  className="rounded-lg border border-[#E4E7EC] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#101828] hover:bg-[#F7F9FB]"
+                >
+                  Email Supplier
+                </a>
+              )}
+            </div>
+          </Card>
+
+          <Card className="p-5 space-y-2.5 text-xs bg-[#F0FDF4] border-[#ABEFC6]">
+            <h3 className="text-sm font-semibold text-[#052E16]">Contact {BRAND.productName} Support</h3>
+            <p className="text-[#067647]">
+              For technical help with the software platform ({BRAND.brandAttribution}):
+            </p>
+            <p className="font-semibold text-[#052E16]">WhatsApp / Phone: {BRAND.contact.phoneDisplay}</p>
+            <p className="text-[#067647] break-all">Email: {BRAND.contact.email}</p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <a
+                href={getSupportRequestUrl('Buyer Portal')}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-lg bg-[#167A45] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#116338]"
+              >
+                WhatsApp Support
+              </a>
+              <a
+                href={getSubjectEmailUrl('technical')}
+                className="rounded-lg border border-[#ABEFC6] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#067647] hover:bg-[#ECFDF3]"
+              >
+                Email Support
+              </a>
+              <Link to="/help-center" className="py-1.5 text-[11px] font-semibold text-[#167A45] hover:underline">
+                Help Centre
+              </Link>
+            </div>
+          </Card>
+        </div>
       </div>
     </div>
   );

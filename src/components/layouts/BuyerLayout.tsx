@@ -1,5 +1,5 @@
 import { Suspense, useMemo, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Bell,
@@ -28,6 +28,7 @@ import { cn } from '@/utils/cn';
 
 export function BuyerLayout() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [notifOpen, setNotifOpen] = useState(false);
 
   const {
@@ -108,17 +109,17 @@ export function BuyerLayout() {
   }, 0);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] pb-20 md:pb-0">
+    <div className="min-h-screen flex flex-col bg-[#F7F9FB] pb-20 md:pb-0">
       <PageSEO
         title={activeSupplier?.name ? `Buyer Portal | ${activeSupplier.name} | SupplySarthi` : 'Buyer Portal | SupplySarthi'}
         description="SupplySarthi Buyer Ordering Portal"
         path="/buyer"
         noindex
       />
-      <header className="sticky top-0 z-30 bg-white border-b border-[#E2E8F0] px-4 py-2.5">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-4">
-            <Link to="/buyer">
+      <header className="sticky top-0 z-30 bg-white border-b border-[#E4E7EC] px-3.5 sm:px-4 py-2.5 pt-safe">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <Link to="/buyer" className="shrink-0">
               <BrandLogo size={28} />
             </Link>
 
@@ -131,7 +132,7 @@ export function BuyerLayout() {
               variant="emerald"
               searchPlaceholder="Search supplier name or city..."
               emptyText="No matching suppliers"
-              className="w-44 sm:w-52"
+              className="w-40 sm:w-52"
             />
           </div>
 
@@ -150,7 +151,9 @@ export function BuyerLayout() {
                 className={({ isActive }) =>
                   cn(
                     'px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
-                    isActive ? 'bg-[#15803D] text-white' : 'text-[#475569] hover:bg-[#F1F5F9]'
+                    isActive
+                      ? 'bg-[#ECFDF3] text-[#167A45] font-semibold'
+                      : 'text-[#475467] hover:bg-[#F2F4F7] hover:text-[#101828]'
                   )
                 }
               >
@@ -315,18 +318,22 @@ export function BuyerLayout() {
         </div>
       </Modal>
 
-      {/* Sticky Mobile Cart Bar */}
-      {cartCount > 0 && !activeSupplierSubEval.isBlocked && (
-        <div className="fixed bottom-mobile-nav md:bottom-4 left-3.5 right-3.5 md:left-auto md:right-6 md:w-80 z-30">
+      {/* Sticky Mobile Cart Bar (hidden on Cart page to avoid overlap) */}
+      {cartCount > 0 && !activeSupplierSubEval.isBlocked && !location.pathname.startsWith('/buyer/cart') && (
+        <div className="fixed bottom-mobile-nav md:bottom-5 left-3.5 right-3.5 md:left-auto md:right-6 md:w-80 z-30">
           <Link
             to="/buyer/cart"
-            className="flex items-center justify-between bg-[#15803D] text-white px-4 py-3 rounded-2xl shadow-lg hover:bg-[#14532D] touch-press"
+            className="flex items-center justify-between bg-[#167A45] text-white px-4 py-3 rounded-xl shadow-[0_8px_24px_rgba(16,24,40,0.18)] hover:bg-[#116338] transition-colors touch-press"
           >
             <div>
-              <p className="text-xs font-medium opacity-90">{cartCount} items in cart</p>
+              <p className="text-[11px] font-medium text-emerald-100">
+                {cartCount} {cartCount === 1 ? 'Product' : 'Products'}
+              </p>
               <p className="text-sm font-bold tabular-nums">{formatINR(cartAmount)}</p>
             </div>
-            <span className="text-xs font-semibold bg-white/20 px-3 py-1.5 rounded-xl">View Cart →</span>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold bg-white/15 px-3 py-1.5 rounded-lg">
+              View Cart <ArrowRight className="w-3.5 h-3.5" />
+            </span>
           </Link>
         </div>
       )}
@@ -336,7 +343,7 @@ export function BuyerLayout() {
         <MobileBottomNavigation
           items={[
             { to: '/buyer', label: 'Home', icon: Home, end: true },
-            { to: '/buyer/products', label: 'Products', icon: Package },
+            { to: '/buyer/products', label: 'Catalogue', icon: Package },
             { to: '/buyer/cart', label: 'Cart', icon: ShoppingCart, badge: cartCount },
             { to: '/buyer/orders', label: 'Orders', icon: ClipboardList },
             { to: '/buyer/account', label: 'Account', icon: User },
