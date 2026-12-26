@@ -103,6 +103,7 @@ import {
 import { createSeedState, DEV_ACCOUNTS, DevAccount } from '@/services/seedData';
 import { createPurchaseInventorySeed } from '@/services/purchaseInventorySeed';
 import { getFinancialYearCode, round2 } from '@/utils/formatters';
+import { roleHasPermission } from '@/utils/rbac';
 
 let activeHydratePromise: Promise<{ portal: 'platform' | 'supplier' | 'buyer' | 'onboarding' } | null> | null = null;
 
@@ -920,17 +921,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const sessionMem = s.account.tenantMemberships?.find((m) => m.tenant_id === tid);
     const roleCode = member?.role_code ?? sessionMem?.role_code;
     if (!roleCode) return false;
-    if (roleCode === 'owner' || roleCode === 'admin') return true;
-    const matrix: Record<TenantRole, string[]> = {
-      owner: ['*'],
-      admin: ['*'],
-      sales_manager: ['view_dashboard', 'manage_customers', 'manage_pricing', 'create_orders', 'approve_orders', 'cancel_orders', 'manage_deliveries', 'manage_complaints', 'view_reports'],
-      accountant: ['view_dashboard', 'generate_invoices', 'record_payments', 'view_ledger', 'manage_credit_notes', 'manage_debit_notes', 'view_reports', 'export_data'],
-      order_operator: ['view_dashboard', 'create_orders', 'approve_orders', 'manage_deliveries'],
-      delivery_staff: ['view_assigned_deliveries', 'manage_deliveries'],
-      read_only: ['view_dashboard', 'view_reports'],
-    };
-    return matrix[roleCode]?.includes(perm) ?? false;
+    return roleHasPermission(roleCode, perm);
   },
 
   onboardSupplier: (input) => {
@@ -3715,11 +3706,29 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!get().hasPermission('manage_staff')) {
       return { ok: false, error: 'Access denied: insufficient permissions to manage staff.' };
     }
+    if (role === 'owner') {
+      return { ok: false, error: 'Owner role is protected and cannot be assigned from staff management.' };
+    }
+    const target = get().tenantMembers.find((m) => m.tenant_id === tenantId && m.id === memberId);
+    if (!target) {
+      return { ok: false, error: 'Staff member not found.' };
+    }
+    if (target.role_code === 'owner') {
+      return { ok: false, error: 'Owner role cannot be changed.' };
+    }
+    const prevRole = target.role_code;
     set({
       tenantMembers: get().tenantMembers.map((m) => (m.tenant_id === tenantId && m.id === memberId ? { ...m, role_code: role } : m)),
     });
     if (get().dataSource === 'supabase') {
-      void sbUpdateStaffRole(tenantId, memberId, role).then(() => get().syncFromSupabase(tenantId));
+      void sbUpdateStaffRole(tenantId, memberId, role).then((res) => {
+        if (!res.ok) {
+          set({
+            tenantMembers: get().tenantMembers.map((m) => (m.tenant_id === tenantId && m.id === memberId ? { ...m, role_code: prevRole } : m)),
+          });
+        }
+        void get().syncFromSupabase(tenantId);
+      });
     }
     return { ok: true };
   },

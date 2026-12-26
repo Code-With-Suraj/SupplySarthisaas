@@ -66,74 +66,75 @@ interface NavItem {
   icon: LucideIcon;
   end?: boolean;
   perm?: string;
+  anyPerm?: string[];
   desc?: string;
 }
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'OVERVIEW',
-    items: [{ to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true, desc: 'Daily overview & KPIs' }],
+    items: [{ to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true, perm: 'view_dashboard', desc: 'Daily overview & KPIs' }],
   },
   {
     label: 'OPERATIONS',
     items: [
-      { to: '/app/orders', label: 'Orders', icon: ClipboardList, desc: 'Customer orders & entry' },
-      { to: '/app/demand', label: 'Demand Planning', icon: BarChart3, desc: 'Consolidated procurement' },
-      { to: '/app/deliveries', label: 'Deliveries', icon: Truck, desc: 'Dispatch & delivery tracking' },
-      { to: '/app/challans', label: 'Delivery Challans', icon: FileCheck, desc: 'Challans & billing status' },
-      { to: '/app/delivered-pricing', label: 'Delivered Pricing', icon: Tags, desc: 'Revise rates before billing' },
+      { to: '/app/orders', label: 'Orders', icon: ClipboardList, anyPerm: ['create_orders', 'approve_orders', 'cancel_orders'], desc: 'Customer orders & entry' },
+      { to: '/app/demand', label: 'Demand Planning', icon: BarChart3, anyPerm: ['create_orders', 'approve_orders', 'manage_purchases', 'view_reports'], desc: 'Consolidated procurement' },
+      { to: '/app/deliveries', label: 'Deliveries', icon: Truck, anyPerm: ['view_assigned_deliveries', 'manage_deliveries'], desc: 'Dispatch & delivery tracking' },
+      { to: '/app/challans', label: 'Delivery Challans', icon: FileCheck, anyPerm: ['view_assigned_deliveries', 'manage_deliveries', 'generate_invoices'], desc: 'Challans & billing status' },
+      { to: '/app/delivered-pricing', label: 'Delivered Pricing', icon: Tags, anyPerm: ['manage_pricing', 'generate_invoices'], desc: 'Revise rates before billing' },
     ],
   },
   {
     label: 'PROCUREMENT & STOCK',
     items: [
-      { to: '/app/purchases', label: 'Purchases & Vendors', icon: ShoppingBag, desc: 'POs, GRN & vendor ledger' },
-      { to: '/app/inventory', label: 'Inventory & Stock', icon: Boxes, desc: 'Stock movements & levels' },
+      { to: '/app/purchases', label: 'Purchases & Vendors', icon: ShoppingBag, perm: 'manage_purchases', desc: 'POs, GRN & vendor ledger' },
+      { to: '/app/inventory', label: 'Inventory & Stock', icon: Boxes, anyPerm: ['manage_inventory', 'manage_purchases'], desc: 'Stock movements & levels' },
     ],
   },
   {
     label: 'MASTERS',
     items: [
-      { to: '/app/products', label: 'Products', icon: Package, desc: 'Catalogue, units & HSN' },
-      { to: '/app/customers', label: 'Customers', icon: Users, desc: 'Accounts & credit limits' },
-      { to: '/app/sites', label: 'Customer Sites', icon: MapPin, desc: 'Delivery locations' },
-      { to: '/app/pricing', label: 'Pricing & Discounts', icon: IndianRupee, desc: 'Customer & site-wise rates' },
+      { to: '/app/products', label: 'Products', icon: Package, anyPerm: ['manage_products', 'manage_pricing'], desc: 'Catalogue, units & HSN' },
+      { to: '/app/customers', label: 'Customers', icon: Users, anyPerm: ['manage_customers', 'view_ledger'], desc: 'Accounts & credit limits' },
+      { to: '/app/sites', label: 'Customer Sites', icon: MapPin, perm: 'manage_customers', desc: 'Delivery locations' },
+      { to: '/app/pricing', label: 'Pricing & Discounts', icon: IndianRupee, perm: 'manage_pricing', desc: 'Customer & site-wise rates' },
     ],
   },
   {
     label: 'ACCOUNTING',
     items: [
-      { to: '/app/invoices', label: 'Invoices', icon: Receipt, desc: 'Daily & monthly GST invoices' },
-      { to: '/app/payments', label: 'Payments', icon: Wallet, desc: 'Collections & FIFO allocation' },
-      { to: '/app/cheques', label: 'Cheque Tracking', icon: FileCheck, desc: 'PDC register & bounce reversal' },
-      { to: '/app/ledger', label: 'Customer Ledger', icon: FileText, desc: 'Running debit/credit history' },
-      { to: '/app/outstanding', label: 'Outstanding', icon: CreditCard, desc: 'Receivables & ageing buckets' },
-      { to: '/app/notes', label: 'Credit / Debit Notes', icon: FileSpreadsheet, desc: 'GST adjustments & returns' },
+      { to: '/app/invoices', label: 'Invoices', icon: Receipt, anyPerm: ['generate_invoices', 'view_ledger', 'record_payments'], desc: 'Daily & monthly GST invoices' },
+      { to: '/app/payments', label: 'Payments', icon: Wallet, anyPerm: ['record_payments', 'view_ledger'], desc: 'Collections & FIFO allocation' },
+      { to: '/app/cheques', label: 'Cheque Tracking', icon: FileCheck, anyPerm: ['record_payments', 'view_ledger'], desc: 'PDC register & bounce reversal' },
+      { to: '/app/ledger', label: 'Customer Ledger', icon: FileText, perm: 'view_ledger', desc: 'Running debit/credit history' },
+      { to: '/app/outstanding', label: 'Outstanding', icon: CreditCard, anyPerm: ['view_ledger', 'record_payments'], desc: 'Receivables & ageing buckets' },
+      { to: '/app/notes', label: 'Credit / Debit Notes', icon: FileSpreadsheet, anyPerm: ['manage_credit_notes', 'manage_debit_notes', 'view_ledger'], desc: 'GST adjustments & returns' },
     ],
   },
   {
     label: 'CUSTOMER SERVICE',
     items: [
-      { to: '/app/complaints', label: 'Complaints', icon: MessageSquareWarning, desc: 'Issue tracking & resolution' },
+      { to: '/app/complaints', label: 'Complaints', icon: MessageSquareWarning, anyPerm: ['manage_complaints', 'create_orders'], desc: 'Issue tracking & resolution' },
       { to: '/app/notifications', label: 'Notifications', icon: Bell, desc: 'Order & payment alerts' },
     ],
   },
   {
     label: 'ANALYTICS',
     items: [
-      { to: '/app/reports', label: 'Reports', icon: BarChart3, desc: 'Sales, GST & ageing reports' },
-      { to: '/app/analytics', label: 'Advanced Analytics', icon: BarChart3, desc: 'Revenue, DSO & cohort insights' },
-      { to: '/app/tally', label: 'Tally XML Export', icon: FileSpreadsheet, desc: 'Export vouchers to Tally' },
+      { to: '/app/reports', label: 'Reports', icon: BarChart3, perm: 'view_reports', desc: 'Sales, GST & ageing reports' },
+      { to: '/app/analytics', label: 'Advanced Analytics', icon: BarChart3, perm: 'view_reports', desc: 'Revenue, DSO & cohort insights' },
+      { to: '/app/tally', label: 'Tally XML Export', icon: FileSpreadsheet, perm: 'export_data', desc: 'Export vouchers to Tally' },
     ],
   },
   {
     label: 'ADMINISTRATION',
     items: [
       { to: '/app/staff', label: 'Staff Management', icon: ShieldCheck, perm: 'manage_staff', desc: 'Roles & team access' },
-      { to: '/app/audit-logs', label: 'Audit Logs', icon: ShieldCheck, desc: 'Immutable activity & security trail' },
+      { to: '/app/audit-logs', label: 'Audit Logs', icon: ShieldCheck, perm: 'view_audit_logs', desc: 'Immutable activity & security trail' },
       { to: '/app/subscription', label: 'Subscription', icon: CreditCard, perm: 'manage_subscription', desc: 'Plan, limits & billing' },
       { to: '/app/settings', label: 'Business Settings', icon: Settings, perm: 'manage_settings', desc: 'Company, GST & bank info' },
-      { to: '/app/testimonials', label: 'Share Testimonial', icon: Star, desc: 'Get featured on landing page' },
+      { to: '/app/testimonials', label: 'Share Testimonial', icon: Star, perm: 'manage_settings', desc: 'Get featured on landing page' },
       { to: '/support', label: 'Help & Support', icon: LifeBuoy, desc: 'Contact platform support' },
     ],
   },
@@ -247,6 +248,7 @@ export function SupplierLayout() {
 
   const isNavItemVisible = (item: NavItem) => {
     if (item.perm && !hasPermission(item.perm)) return false;
+    if (item.anyPerm && !item.anyPerm.some((p) => hasPermission(p))) return false;
     if (item.to === '/app/purchases' && !planFeatures.procurementStock) return false;
     if (item.to === '/app/inventory' && (!planFeatures.procurementStock || !planFeatures.inventoryControl)) return false;
     if (item.to === '/app/tally' && !planFeatures.tallyExport) return false;

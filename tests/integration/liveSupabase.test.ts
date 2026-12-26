@@ -37,7 +37,7 @@ describe('Live Supabase Integration & RLS Verification', () => {
 
     const { data: perms, error: permsErr } = await client.from('permissions').select('key');
     expect(permsErr).toBeNull();
-    expect(perms?.length).toBe(20);
+    expect(perms?.length).toBe(23);
   });
 
   it('enforces RLS: anonymous client sees 0 rows on private tenant tables', async () => {

@@ -1,19 +1,25 @@
 import React, { useState } from 'react';
-import { Copy, MessageCircle, ShieldCheck, UserPlus } from 'lucide-react';
+import { Check, Copy, Lock, MessageCircle, Minus, ShieldCheck, UserPlus } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { TenantRole } from '@/types/database';
+import {
+  ALL_PERMISSIONS,
+  ASSIGNABLE_ROLES,
+  getRoleDefinition,
+  ROLE_DEFINITIONS,
+  ROLE_PERMISSION_MATRIX,
+} from '@/utils/rbac';
 import { toast } from 'sonner';
-
-const ROLES: TenantRole[] = ['owner', 'admin', 'sales_manager', 'accountant', 'order_operator', 'delivery_staff', 'read_only'];
-const INVITABLE_ROLES: TenantRole[] = ['admin', 'sales_manager', 'accountant', 'order_operator', 'delivery_staff', 'read_only'];
 
 export function StaffPage() {
   const { session, tenantMembers, invitations, updateStaffRole, inviteStaff, hasPermission } = useAppStore();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const members = tenantMembers.filter((m) => m.tenant_id === tenantId);
   const staffInvites = invitations.filter((i) => i.tenant_id === tenantId && !i.customer_id);
+  const currentActor = members.find((m) => m.user_id === session?.user.id);
+  const isActorOwner = currentActor?.role_code === 'owner' || session?.account.portal === 'platform';
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
@@ -21,6 +27,7 @@ export function StaffPage() {
   const [inviteRole, setInviteRole] = useState<TenantRole>('sales_manager');
   const [submitting, setSubmitting] = useState(false);
   const [lastToken, setLastToken] = useState<string | null>(null);
+  const [showMatrix, setShowMatrix] = useState(true);
 
   if (!hasPermission('manage_staff')) {
     return (
@@ -45,14 +52,34 @@ export function StaffPage() {
     toast.success(`Invitation created for ${inviteEmail}`);
   };
 
+  const handleRoleChange = (memberId: string, fullName: string, nextRole: TenantRole) => {
+    const res = updateStaffRole(tenantId, memberId, nextRole);
+    if (res.ok) {
+      const def = getRoleDefinition(nextRole);
+      toast.success(`Updated ${fullName} to ${def.label} (${ROLE_PERMISSION_MATRIX[nextRole].length} rights)`);
+    } else {
+      toast.error(res.error ?? 'Failed to update role.');
+    }
+  };
+
   const inviteLink = lastToken ? `${window.location.origin}/login?invite=${encodeURIComponent(lastToken)}` : '';
+  const inviteRoleDef = getRoleDefinition(inviteRole);
+
+  // Group permissions by module for the RBAC matrix
+  const groupedPermissions = ALL_PERMISSIONS.reduce<Record<string, typeof ALL_PERMISSIONS>>((acc, p) => {
+    if (!acc[p.module]) acc[p.module] = [];
+    acc[p.module].push(p);
+    return acc;
+  }, {});
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#0F172A]">Staff Management & RBAC</h1>
-          <p className="text-xs text-[#64748B]">Assign role-based permissions for sales, accounting, and delivery staff</p>
+          <h1 className="text-xl font-bold text-[#0F172A]">Staff Management &amp; RBAC</h1>
+          <p className="text-xs text-[#64748B]">
+            Each of the 7 roles has distinct, database-enforced permissions for sales, accounting, inventory, and delivery staff
+          </p>
         </div>
         <Button
           size="sm"
@@ -75,34 +102,45 @@ export function StaffPage() {
             No staff members found yet. Click <strong>Invite Staff</strong> to add your team.
           </Card>
         ) : (
-          members.map((m) => (
-            <MobileDataCard
-              key={m.id}
-              title={m.full_name}
-              subtitle={m.email}
-              badge={<Badge variant="success">Active</Badge>}
-              fields={[
-                { label: 'Designation', value: m.designation || '—' },
-                {
-                  label: 'Role',
-                  value: (
-                    <Select
-                      value={m.role_code}
-                      disabled={m.role_code === 'owner'}
-                      onChange={(e) => {
-                        const res = updateStaffRole(tenantId, m.id, e.target.value as TenantRole);
-                        if (res.ok) toast.success(`Updated role for ${m.full_name}`);
-                        else toast.error(res.error);
-                      }}
-                      className="w-full h-8 text-xs"
-                    >
-                      {ROLES.map((r) => <option key={r} value={r}>{r.replace('_', ' ')}</option>)}
-                    </Select>
-                  ),
-                },
-              ]}
-            />
-          ))
+          members.map((m) => {
+            const roleDef = getRoleDefinition(m.role_code);
+            const permCount = ROLE_PERMISSION_MATRIX[m.role_code]?.length ?? 0;
+            const roleLocked = m.role_code === 'owner' || (m.role_code === 'admin' && !isActorOwner);
+            return (
+              <MobileDataCard
+                key={m.id}
+                title={m.full_name}
+                subtitle={m.email || 'No email on profile'}
+                badge={<Badge variant="success">Active</Badge>}
+                fields={[
+                  { label: 'Designation', value: m.designation || '—' },
+                  {
+                    label: 'Rights',
+                    value: <span className="text-xs font-medium text-[#15803D]">{permCount} / {ALL_PERMISSIONS.length} permissions</span>,
+                  },
+                  {
+                    label: 'Role',
+                    value: roleLocked ? (
+                      <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F172A]">
+                        <Lock className="w-3 h-3 text-[#64748B]" />
+                        {roleDef.label}
+                      </div>
+                    ) : (
+                      <Select
+                        value={m.role_code}
+                        onChange={(e) => handleRoleChange(m.id, m.full_name, e.target.value as TenantRole)}
+                        className="w-full h-8 text-xs"
+                      >
+                        {ASSIGNABLE_ROLES.map((r) => (
+                          <option key={r} value={r}>{getRoleDefinition(r).label}</option>
+                        ))}
+                      </Select>
+                    ),
+                  },
+                ]}
+              />
+            );
+          })
         )}
       </div>
 
@@ -116,45 +154,66 @@ export function StaffPage() {
                 <th className="px-4 py-3 font-semibold">Email</th>
                 <th className="px-4 py-3 font-semibold">Designation</th>
                 <th className="px-4 py-3 font-semibold">Role</th>
+                <th className="px-4 py-3 font-semibold">Access Scope</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E2E8F0]">
               {members.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-[#64748B]">
+                  <td colSpan={6} className="px-4 py-8 text-center text-[#64748B]">
                     No staff members found yet. Click <strong>Invite Staff</strong> to add your team.
                   </td>
                 </tr>
               ) : (
-                members.map((m) => (
-                  <tr key={m.id}>
-                    <td className="px-4 py-3 font-medium">{m.full_name}</td>
-                    <td className="px-4 py-3 text-[#64748B]">{m.email}</td>
-                    <td className="px-4 py-3">{m.designation}</td>
-                    <td className="px-4 py-3">
-                      <Select
-                        value={m.role_code}
-                        disabled={m.role_code === 'owner'}
-                        onChange={(e) => {
-                          const res = updateStaffRole(tenantId, m.id, e.target.value as TenantRole);
-                          if (res.ok) toast.success(`Updated role for ${m.full_name}`);
-                          else toast.error(res.error);
-                        }}
-                        className="w-40"
-                      >
-                        {ROLES.map((r) => <option key={r} value={r}>{r.replace('_', ' ')}</option>)}
-                      </Select>
-                    </td>
-                    <td className="px-4 py-3"><Badge variant="success">Active</Badge></td>
-                  </tr>
-                ))
+                members.map((m) => {
+                  const roleDef = getRoleDefinition(m.role_code);
+                  const permCount = ROLE_PERMISSION_MATRIX[m.role_code]?.length ?? 0;
+                  const roleLocked = m.role_code === 'owner' || (m.role_code === 'admin' && !isActorOwner);
+                  return (
+                    <tr key={m.id}>
+                      <td className="px-4 py-3 font-medium text-[#0F172A]">{m.full_name}</td>
+                      <td className="px-4 py-3 text-[#64748B]">{m.email || '—'}</td>
+                      <td className="px-4 py-3 text-[#334155]">{m.designation || '—'}</td>
+                      <td className="px-4 py-3">
+                        {roleLocked ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-medium text-[#334155]">
+                            <Lock className="w-3 h-3 text-[#64748B]" />
+                            {roleDef.label}
+                          </span>
+                        ) : (
+                          <Select
+                            value={m.role_code}
+                            onChange={(e) => handleRoleChange(m.id, m.full_name, e.target.value as TenantRole)}
+                            className="w-44"
+                          >
+                            {ASSIGNABLE_ROLES.map((r) => (
+                              <option key={r} value={r}>{getRoleDefinition(r).label}</option>
+                            ))}
+                          </Select>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-semibold text-[#15803D]">
+                            {permCount} / {ALL_PERMISSIONS.length} rights
+                          </span>
+                          <span className="text-[11px] text-[#64748B] max-w-[260px] truncate" title={roleDef.shortDesc}>
+                            {roleDef.shortDesc}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3"><Badge variant="success">Active</Badge></td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </Card>
 
+      {/* Pending Staff Invitations */}
       {staffInvites.length > 0 && (
         <Card className="overflow-hidden">
           <div className="px-4 py-3 border-b border-[#E2E8F0] bg-[#F8FAFC]">
@@ -164,7 +223,7 @@ export function StaffPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#E2E8F0] text-[#64748B]">
                 <tr>
-                  <th className="px-4 py-2.5 font-semibold">Email</th>
+                  <th className="px-4 py-2.5 font-semibold">Email / Mobile</th>
                   <th className="px-4 py-2.5 font-semibold">Role</th>
                   <th className="px-4 py-2.5 font-semibold">Status</th>
                   <th className="px-4 py-2.5 font-semibold text-right">Share Link</th>
@@ -199,6 +258,92 @@ export function StaffPage() {
         </Card>
       )}
 
+      {/* Role Rights & Permissions Matrix */}
+      <Card className="overflow-hidden">
+        <div className="px-4 py-3 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-[#15803D]" /> Role Rights &amp; Permissions Matrix
+            </h2>
+            <p className="text-[11px] text-[#64748B] mt-0.5">
+              Synced with PostgreSQL RLS policies and RPC checks across all {ALL_PERMISSIONS.length} permissions
+            </p>
+          </div>
+          <Button type="button" size="sm" variant="outline" onClick={() => setShowMatrix((v) => !v)}>
+            {showMatrix ? 'Hide Matrix' : 'Show Matrix'}
+          </Button>
+        </div>
+
+        {showMatrix && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs min-w-[780px]">
+              <thead className="border-b border-[#E2E8F0] bg-white text-[#475569]">
+                <tr>
+                  <th className="px-4 py-2.5 font-semibold w-56 sticky left-0 bg-white z-10 border-r border-[#F1F5F9]">
+                    Permission / Module
+                  </th>
+                  {ROLE_DEFINITIONS.map((role) => (
+                    <th key={role.code} className="px-2.5 py-2.5 font-semibold text-center whitespace-nowrap">
+                      <div className="flex flex-col items-center gap-0.5">
+                        <span className="text-[#0F172A]">{role.label}</span>
+                        <span className="text-[10px] font-medium text-[#15803D]">
+                          {ROLE_PERMISSION_MATRIX[role.code].length} rights
+                        </span>
+                      </div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {Object.entries(groupedPermissions).map(([moduleName, perms]) => (
+                  <React.Fragment key={moduleName}>
+                    <tr className="bg-[#F8FAFC]">
+                      <td
+                        colSpan={ROLE_DEFINITIONS.length + 1}
+                        className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B]"
+                      >
+                        {moduleName}
+                      </td>
+                    </tr>
+                    {perms.map((perm) => (
+                      <tr key={perm.key} className="hover:bg-[#F8FAFC]/60">
+                        <td className="px-4 py-2 sticky left-0 bg-white border-r border-[#F1F5F9]">
+                          <p className="font-medium text-[#0F172A]">{perm.label}</p>
+                          <p className="text-[10px] text-[#64748B]">{perm.description}</p>
+                        </td>
+                        {ROLE_DEFINITIONS.map((role) => {
+                          const allowed = ROLE_PERMISSION_MATRIX[role.code].includes(perm.key);
+                          return (
+                            <td key={role.code} className="px-2.5 py-2 text-center">
+                              {allowed ? (
+                                <span
+                                  className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-50 text-[#15803D] border border-emerald-200"
+                                  title={`${role.label} can ${perm.label.toLowerCase()}`}
+                                >
+                                  <Check className="w-3 h-3" />
+                                </span>
+                              ) : (
+                                <span
+                                  className="inline-flex items-center justify-center w-5 h-5 rounded-full text-[#CBD5E1]"
+                                  title={`${role.label} does not have this right`}
+                                >
+                                  <Minus className="w-3 h-3" />
+                                </span>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {/* Invite Staff Modal */}
       <Modal open={inviteOpen} onClose={() => setInviteOpen(false)} title="Invite Staff Member">
         {!lastToken ? (
           <form onSubmit={handleInviteSubmit} className="space-y-3">
@@ -216,10 +361,16 @@ export function StaffPage() {
             <div>
               <Label>Assigned Role</Label>
               <Select value={inviteRole} onChange={(e) => setInviteRole(e.target.value as TenantRole)}>
-                {INVITABLE_ROLES.map((r) => (
-                  <option key={r} value={r}>{r.replace('_', ' ')}</option>
+                {ASSIGNABLE_ROLES.map((r) => (
+                  <option key={r} value={r}>{getRoleDefinition(r).label}</option>
                 ))}
               </Select>
+              <div className="mt-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 text-[11px] text-[#475569]">
+                <span className="font-semibold text-[#0F172A]">{inviteRoleDef.label}</span>
+                {' · '}
+                <span className="font-semibold text-[#15803D]">{ROLE_PERMISSION_MATRIX[inviteRole].length} rights</span>
+                <p className="mt-0.5 text-[#64748B]">{inviteRoleDef.shortDesc}</p>
+              </div>
             </div>
             <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
               <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>Cancel</Button>
@@ -245,7 +396,7 @@ export function StaffPage() {
                 <Copy className="w-3.5 h-3.5" /> Copy Link
               </Button>
               <a
-                href={`https://wa.me/${inviteMobile ? `91${inviteMobile.replace(/\D/g, '')}` : ''}?text=${encodeURIComponent(`You're invited to join our team on SupplySarthi as ${inviteRole.replace('_', ' ')}: ${inviteLink}`)}`}
+                href={`https://wa.me/${inviteMobile ? `91${inviteMobile.replace(/\D/g, '')}` : ''}?text=${encodeURIComponent(`You're invited to join our team on SupplySarthi as ${inviteRoleDef.label}: ${inviteLink}`)}`}
                 target="_blank"
                 rel="noreferrer"
               >

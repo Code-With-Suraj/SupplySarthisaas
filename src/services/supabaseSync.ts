@@ -1559,9 +1559,25 @@ export async function sbAdminUpdatePlan(
   return { ok: true };
 }
 
-export async function sbUpdateStaffRole(tenantId: string, memberId: string, roleCode: TenantMember['role_code']) {
-  if (!supabase) return;
-  await supabase.from('tenant_members').update({ role_code: roleCode }).eq('tenant_id', tenantId).eq('id', memberId);
+export async function sbUpdateStaffRole(
+  tenantId: string,
+  memberId: string,
+  roleCode: TenantMember['role_code']
+): Promise<{ ok: boolean; error?: string }> {
+  if (!supabase) return { ok: true };
+  const { data, error } = await supabase.rpc('update_staff_role', {
+    p_tenant_id: tenantId,
+    p_member_id: memberId,
+    p_role_code: roleCode,
+  });
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  const result = data as { ok?: boolean; error?: string } | null;
+  if (result && result.ok === false) {
+    return { ok: false, error: result.error ?? 'Failed to update staff role.' };
+  }
+  return { ok: true };
 }
 
 export async function sbSubmitComplaint(params: {
