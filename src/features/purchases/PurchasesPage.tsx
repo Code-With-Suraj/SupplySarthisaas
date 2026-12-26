@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { ProductThumbnail } from '@/components/ui/ProductThumbnail';
 import { PlanUpgradeGate } from '@/components/ui/PlanUpgradeGate';
 import { useAppStore } from '@/services/engine';
 import { formatDateIN, formatINR, formatQty, round2 } from '@/utils/formatters';
@@ -525,8 +526,36 @@ export function PurchasesPage() {
               <tbody className="divide-y divide-[#E2E8F0]">
                 {filteredPOs.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-10 text-center text-[#64748B]">
-                      No purchase orders found. Click <strong>New Purchase Order</strong> to start procuring.
+                    <td colSpan={8} className="px-4 py-12 text-center">
+                      {tVendors.length === 0 ? (
+                        <div className="space-y-2.5 max-w-sm mx-auto">
+                          <p className="text-sm font-semibold text-[#101828]">Add your first vendor</p>
+                          <p className="text-xs text-[#667085]">
+                            Add a vendor to start creating purchase orders and tracking payables.
+                          </p>
+                          <Button
+                            size="sm"
+                            onClick={openAddVendor}
+                            className="bg-[#167A45] hover:bg-[#116338] text-white"
+                          >
+                            <Building2 className="w-3.5 h-3.5" /> Add Vendor
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5 max-w-sm mx-auto">
+                          <p className="text-sm font-semibold text-[#101828]">Create your first purchase order</p>
+                          <p className="text-xs text-[#667085]">
+                            Start procuring from your connected vendors and track goods receipt.
+                          </p>
+                          <Button
+                            size="sm"
+                            onClick={() => openCreatePO()}
+                            className="bg-[#167A45] hover:bg-[#116338] text-white"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> New Purchase Order
+                          </Button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ) : (
@@ -766,32 +795,42 @@ export function PurchasesPage() {
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]">
                   {poLines.map((line, idx) => {
+                    const selectedProd = tProducts.find((x) => x.id === line.product_id);
                     const lineSub = round2((Number(line.ordered_qty) || 0) * (Number(line.unit_rate) || 0));
                     const lineTax = selectedVendor?.gstin ? round2((lineSub * (Number(line.gst_rate_pct) || 0)) / 100) : 0;
                     return (
                       <tr key={idx}>
                         <td className="p-2">
-                          <Select
-                            value={line.product_id}
-                            onChange={(e) => {
-                              const p = tProducts.find((x) => x.id === e.target.value);
-                              const inv = p ? inventoryItems.find((i) => i.tenant_id === tenantId && i.product_id === p.id) : undefined;
-                              const next = [...poLines];
-                              next[idx] = {
-                                ...next[idx],
-                                product_id: e.target.value,
-                                unit_rate: String(inv?.avg_cost ?? round2((p?.default_selling_price ?? 0) * 0.75)),
-                                gst_rate_pct: String(p?.gst_rate_pct ?? 0),
-                              };
-                              setPoLines(next);
-                            }}
-                          >
-                            {tProducts.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name} ({p.unit_code})
-                              </option>
-                            ))}
-                          </Select>
+                          <div className="flex items-center gap-2">
+                            <ProductThumbnail
+                              src={selectedProd?.image_url}
+                              alt={selectedProd?.name ?? 'Product'}
+                              size="sm"
+                              previewable
+                            />
+                            <Select
+                              className="flex-1 min-w-0"
+                              value={line.product_id}
+                              onChange={(e) => {
+                                const p = tProducts.find((x) => x.id === e.target.value);
+                                const inv = p ? inventoryItems.find((i) => i.tenant_id === tenantId && i.product_id === p.id) : undefined;
+                                const next = [...poLines];
+                                next[idx] = {
+                                  ...next[idx],
+                                  product_id: e.target.value,
+                                  unit_rate: String(inv?.avg_cost ?? round2((p?.default_selling_price ?? 0) * 0.75)),
+                                  gst_rate_pct: String(p?.gst_rate_pct ?? 0),
+                                };
+                                setPoLines(next);
+                              }}
+                            >
+                              {tProducts.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name} ({p.unit_code})
+                                </option>
+                              ))}
+                            </Select>
+                          </div>
                         </td>
                         <td className="p-2">
                           <Input

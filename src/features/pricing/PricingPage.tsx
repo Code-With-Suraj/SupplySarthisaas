@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, Layers, Lock, MapPin, Search } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Select } from '@/components/ui/primitives';
+import { ProductThumbnail } from '@/components/ui/ProductThumbnail';
 import { useAppStore } from '@/services/engine';
 import { resolveEffectivePrice } from '@/services/businessRules';
 import { formatDateIN, formatINR } from '@/utils/formatters';
@@ -36,7 +37,7 @@ export function PricingPage() {
 
   const [customerId, setCustomerId] = useState(tCustomers[0]?.id ?? '');
   const [mode, setMode] = useState<PricingMode>('all_sites');
-  const [applyUniformToSites, setApplyUniformToSites] = useState(true);
+  const [applyUniformToSites, setApplyUniformToSites] = useState(false);
   const [prodSearch, setProdSearch] = useState('');
   const [bulkPct, setBulkPct] = useState('5');
 
@@ -91,6 +92,20 @@ export function PricingPage() {
   const applyBulkIncrease = (sign: 1 | -1) => {
     const pct = Number(bulkPct) || 0;
     if (!customerId || pct <= 0) return;
+    if (visibleProducts.length === 0) {
+      toast.info('No products match the current filter.');
+      return;
+    }
+    const direction = sign === 1 ? 'increase' : 'decrease';
+    const scopeText =
+      mode === 'all_sites'
+        ? applyUniformToSites && canUseSitePricing && custSites.length > 0
+          ? `${visibleProducts.length} product(s) across all ${custSites.length} site(s)`
+          : `${visibleProducts.length} product(s) (customer rate)`
+        : `${visibleProducts.length} product(s) across ${visibleSites.length} site(s)`;
+    if (!window.confirm(`Confirm bulk ${direction} of ${pct}% for ${scopeText}?`)) {
+      return;
+    }
 
     visibleProducts.forEach((p) => {
       if (mode === 'all_sites') {
@@ -345,8 +360,16 @@ export function PricingPage() {
                   }).length;
 
                   return (
-                    <tr key={p.id} className="hover:bg-[#F8FAFC]">
-                      <td className="px-4 py-2.5 font-medium text-[#0F172A]">{p.name}</td>
+                    <tr key={p.id} className="hover:bg-[#F7F9FB]">
+                      <td className="px-4 py-2.5 font-medium text-[#101828]">
+                        <div className="flex items-center gap-2.5">
+                          <ProductThumbnail src={p.image_url} alt={p.name} size="sm" previewable />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-[#101828]">{p.name}</p>
+                            {p.sku && <p className="text-[10px] font-mono text-[#667085]">{p.sku}</p>}
+                          </div>
+                        </div>
+                      </td>
                       <td className="px-4 py-2.5">{p.unit_code}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums text-[#64748B]">
                         {formatINR(p.default_selling_price)}
@@ -432,9 +455,15 @@ export function PricingPage() {
                     );
                     const baseRate = cp?.rate ?? p.default_selling_price;
                     return (
-                      <tr key={p.id} className="hover:bg-[#F8FAFC]">
-                        <td className="px-4 py-2.5 font-medium text-[#0F172A] sticky left-0 bg-white">
-                          {p.name}
+                      <tr key={p.id} className="hover:bg-[#F7F9FB]">
+                        <td className="px-4 py-2.5 font-medium text-[#101828] sticky left-0 bg-white z-10 border-r border-[#F2F4F7]">
+                          <div className="flex items-center gap-2.5 min-w-[180px]">
+                            <ProductThumbnail src={p.image_url} alt={p.name} size="sm" previewable />
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-[#101828]">{p.name}</p>
+                              {p.sku && <p className="text-[10px] font-mono text-[#667085]">{p.sku}</p>}
+                            </div>
+                          </div>
                         </td>
                         <td className="px-4 py-2.5">{p.unit_code}</td>
                         <td className="px-4 py-2.5 text-right tabular-nums text-[#64748B]">

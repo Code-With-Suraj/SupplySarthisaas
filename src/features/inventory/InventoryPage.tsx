@@ -15,6 +15,7 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { ProductThumbnail } from '@/components/ui/ProductThumbnail';
 import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { formatDateIN, formatINR, formatQty, round2, sanitizeSpreadsheetCell } from '@/utils/formatters';
@@ -29,6 +30,19 @@ function getStockStatus(qty: number, reorder: number, target: number): StockStat
   if (qty <= reorder) return 'low_stock';
   if (target > 0 && qty > target * 1.2) return 'overstock';
   return 'in_stock';
+}
+
+function getStockStatusLabel(status: StockStatus): string {
+  switch (status) {
+    case 'in_stock':
+      return 'In Stock';
+    case 'low_stock':
+      return 'Low Stock';
+    case 'out_of_stock':
+      return 'Out of Stock';
+    case 'overstock':
+      return 'Overstock';
+  }
 }
 
 function stockBadgeVariant(s: StockStatus): 'success' | 'warning' | 'danger' | 'info' {
@@ -300,26 +314,44 @@ export function InventoryPage() {
         </div>
       </div>
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-4">
-          <p className="text-[11px] font-medium text-[#64748B]">SKUs Tracked</p>
-          <p className="text-xl font-bold text-[#0F172A] mt-1 tabular-nums">{rows.length}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-[11px] font-medium text-[#64748B]">Total Stock Valuation</p>
-          <p className="text-xl font-bold text-[#15803D] mt-1 tabular-nums">{formatINR(totalValuation)}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-[11px] font-medium text-[#64748B] flex items-center gap-1">
-            <AlertTriangle className="w-3.5 h-3.5 text-[#D97706]" /> Low Stock Alerts
+      {/* KPI Strip (interactive filters) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <button
+          type="button"
+          onClick={() => { setTab('stock'); setStatusFilter('all'); }}
+          className={`text-left rounded-xl border bg-white p-4 transition-all hover:border-[#D0D5DD] ${
+            statusFilter === 'all' && tab === 'stock' ? 'border-[#167A45] ring-1 ring-[#167A45]/20' : 'border-[#E4E7EC]'
+          }`}
+        >
+          <p className="text-[11px] font-medium text-[#667085]">Products Tracked</p>
+          <p className="text-xl font-bold text-[#101828] mt-1 tabular-nums">{rows.length}</p>
+        </button>
+        <div className="rounded-xl border border-[#E4E7EC] bg-white p-4">
+          <p className="text-[11px] font-medium text-[#667085]">Total Stock Value</p>
+          <p className="text-xl font-bold text-[#167A45] mt-1 tabular-nums">{formatINR(totalValuation)}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => { setTab('stock'); setStatusFilter('low_stock'); }}
+          className={`text-left rounded-xl border bg-white p-4 transition-all hover:border-[#D0D5DD] ${
+            statusFilter === 'low_stock' ? 'border-[#F79009] ring-1 ring-[#F79009]/25' : 'border-[#E4E7EC]'
+          }`}
+        >
+          <p className="text-[11px] font-medium text-[#667085] flex items-center gap-1">
+            <AlertTriangle className="w-3.5 h-3.5 text-[#B54708]" /> Low Stock
           </p>
-          <p className="text-xl font-bold text-[#D97706] mt-1 tabular-nums">{lowStockCount}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-[11px] font-medium text-[#64748B]">Out of Stock</p>
-          <p className="text-xl font-bold text-[#DC2626] mt-1 tabular-nums">{outOfStockCount}</p>
-        </Card>
+          <p className="text-xl font-bold text-[#B54708] mt-1 tabular-nums">{lowStockCount}</p>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setTab('stock'); setStatusFilter('out_of_stock'); }}
+          className={`text-left rounded-xl border bg-white p-4 transition-all hover:border-[#D0D5DD] ${
+            statusFilter === 'out_of_stock' ? 'border-[#F04438] ring-1 ring-[#F04438]/25' : 'border-[#E4E7EC]'
+          }`}
+        >
+          <p className="text-[11px] font-medium text-[#667085]">Out of Stock</p>
+          <p className="text-xl font-bold text-[#B42318] mt-1 tabular-nums">{outOfStockCount}</p>
+        </button>
       </div>
 
       {/* Tabs + Filters */}
@@ -392,9 +424,14 @@ export function InventoryPage() {
             {filteredRows.map((row) => (
               <MobileDataCard
                 key={row.product.id}
-                title={row.product.name}
+                title={
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <ProductThumbnail src={row.product.image_url} alt={row.product.name} size="md" previewable />
+                    <span className="truncate">{row.product.name}</span>
+                  </span>
+                }
                 subtitle={`${row.product.sku} • ${row.inv.warehouse_location}`}
-                badge={<Badge variant={stockBadgeVariant(row.status)}>{row.status.replace('_', ' ')}</Badge>}
+                badge={<Badge variant={stockBadgeVariant(row.status)}>{getStockStatusLabel(row.status)}</Badge>}
                 amount={`${formatQty(row.inv.stock_qty)} ${row.product.unit_code}`}
                 amountLabel="On Hand"
                 fields={[
@@ -403,7 +440,7 @@ export function InventoryPage() {
                   { label: 'Valuation', value: formatINR(row.valuation) },
                   {
                     label: 'Margin',
-                    value: <span className={row.marginPct >= 15 ? 'text-[#15803D] font-semibold' : 'text-[#D97706] font-semibold'}>{row.marginPct}%</span>,
+                    value: <span className={row.marginPct >= 15 ? 'text-[#067647] font-semibold' : 'text-[#B54708] font-semibold'}>{row.marginPct}%</span>,
                   },
                 ]}
                 actions={
@@ -411,7 +448,8 @@ export function InventoryPage() {
                     {(row.status === 'low_stock' || row.status === 'out_of_stock') && (
                       <Button
                         size="sm"
-                        className="flex-1 h-9"
+                        variant="outline"
+                        className="flex-1 h-9 border-[#167A45] text-[#167A45] hover:bg-[#ECFDF3]"
                         onClick={() => navigate(`/app/purchases?product=${row.product.id}`)}
                       >
                         <ShoppingCart className="w-3.5 h-3.5" /> Reorder
@@ -446,31 +484,38 @@ export function InventoryPage() {
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
                 {filteredRows.map((row) => (
-                  <tr key={row.product.id} className="hover:bg-[#F8FAFC]">
+                  <tr key={row.product.id} className="hover:bg-[#F7F9FB]">
                     <td className="px-4 py-3">
-                      <span className="font-semibold text-[#0F172A]">{row.product.name}</span>
-                      <span className="block font-mono text-[11px] text-[#64748B]">
-                        {row.product.sku} • {row.product.unit_code}
-                      </span>
+                      <div className="flex items-center gap-2.5">
+                        <ProductThumbnail src={row.product.image_url} alt={row.product.name} size="md" previewable />
+                        <div className="min-w-0">
+                          <span className="font-semibold text-[#101828] block truncate">{row.product.name}</span>
+                          <span className="block font-mono text-[11px] text-[#667085]">
+                            {row.product.sku} • {row.product.unit_code}
+                          </span>
+                        </div>
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-[#475569]">{row.inv.warehouse_location}</td>
-                    <td className="px-4 py-3 text-right font-bold tabular-nums text-[#0F172A]">
-                      {formatQty(row.inv.stock_qty)} <span className="font-normal text-[#64748B]">{row.product.unit_code}</span>
+                    <td className="px-4 py-3 text-[#475467]">{row.inv.warehouse_location}</td>
+                    <td className="px-4 py-3 text-right font-bold tabular-nums text-[#101828]">
+                      {formatQty(row.inv.stock_qty)} <span className="font-normal text-[#667085]">{row.product.unit_code}</span>
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums text-[#64748B]">{formatQty(row.inv.reorder_level)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-[#667085]">{formatQty(row.inv.reorder_level)}</td>
                     <td className="px-4 py-3 text-right tabular-nums">{formatINR(row.inv.avg_cost)}</td>
                     <td className="px-4 py-3 text-right tabular-nums font-medium">{formatINR(row.valuation)}</td>
                     <td className="px-4 py-3 text-right tabular-nums">
-                      <span className={row.marginPct >= 15 ? 'text-[#15803D] font-medium' : 'text-[#D97706]'}>{row.marginPct}%</span>
+                      <span className={row.marginPct >= 15 ? 'text-[#067647] font-medium' : 'text-[#B54708]'}>{row.marginPct}%</span>
                     </td>
                     <td className="px-4 py-3">
-                      <Badge variant={stockBadgeVariant(row.status)}>{row.status.replace('_', ' ')}</Badge>
+                      <Badge variant={stockBadgeVariant(row.status)}>{getStockStatusLabel(row.status)}</Badge>
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-1.5">
                         {(row.status === 'low_stock' || row.status === 'out_of_stock') && (
                           <Button
                             size="sm"
+                            variant="outline"
+                            className="border-[#167A45] text-[#167A45] hover:bg-[#ECFDF3]"
                             onClick={() => navigate(`/app/purchases?product=${row.product.id}`)}
                             title="Create Purchase Order for this item"
                           >
