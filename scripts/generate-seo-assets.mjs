@@ -138,7 +138,7 @@ const ROUTES = [
   { path: '/pricing', title: 'Pricing Plans | SupplySarthi', description: 'Compare SupplySarthi Starter (₹499/mo), Growth (₹999/mo), and Business (₹1,999/mo) plans in INR. Every plan begins with a 14-day free trial.', h1: 'Simple Pricing for Growing Supply Businesses', intro: 'Transparent INR pricing: 14-day free trial (₹0), Starter ₹499/mo, Growth ₹999/mo (includes site-wise pricing, Procurement/Inventory & Tally XML), and Business ₹1,999/mo.', priority: '0.9', changefreq: 'weekly' },
   { path: '/book-demo', title: 'Book a Free Demo | SupplySarthi', description: 'Schedule a live SupplySarthi walkthrough tailored to your B2B ordering, delivery challan, pricing, and GST billing workflow.', h1: 'Book a Free SupplySarthi Demo', intro: 'Request a personalized walkthrough of SupplySarthi for your wholesale, distribution, or supply business.', priority: '0.8', changefreq: 'monthly' },
   { path: '/about', title: 'About Us | SupplySarthi', description: 'Learn about SupplySarthi, a B2B supply management and GST billing SaaS platform built for Indian businesses by Suraj Automation.', h1: 'About SupplySarthi', intro: 'SupplySarthi is built by Suraj Automation to help Indian B2B suppliers move from scattered WhatsApp orders and spreadsheets to one connected platform.', priority: '0.8', changefreq: 'monthly' },
-  { path: '/contact', title: 'Contact Us | SupplySarthi', description: 'Contact SupplySarthi by phone, WhatsApp (+91 93553 37839), or email for product demos, onboarding help, and support.', h1: 'Contact SupplySarthi', intro: 'Reach the Suraj Automation team via phone, WhatsApp (+91 93553 37839), or email (suraj.gasdeveloper@gmail.com).', priority: '0.8', changefreq: 'monthly' },
+  { path: '/contact', title: 'Contact Us | SupplySarthi', description: 'Contact SupplySarthi by phone, WhatsApp (+91 93553 37839), or email for product demos, onboarding help, and support.', h1: 'Contact SupplySarthi', intro: 'Reach the Suraj Automation team via phone, WhatsApp (+91 93553 37839), or email (notifications@supplysarthi.in).', priority: '0.8', changefreq: 'monthly' },
   { path: '/support', title: 'Support | SupplySarthi', description: 'Get product support, onboarding guidance, and technical assistance for your SupplySarthi supplier or buyer account.', h1: 'SupplySarthi Support', intro: 'Direct assistance for suppliers, accountants, staff, and buyers using SupplySarthi.', priority: '0.7', changefreq: 'monthly' },
   { path: '/help-center', title: 'Help Centre | SupplySarthi', description: 'Browse SupplySarthi guides covering orders, pricing, delivery challans, GST billing, payments, buyer portal setup, and Tally XML export.', h1: 'SupplySarthi Help Centre', intro: 'Practical step-by-step guidance for setting up and running your SupplySarthi workspace.', priority: '0.8', changefreq: 'monthly' },
   { path: '/faq', title: 'Frequently Asked Questions | SupplySarthi', description: 'Answers to common questions about SupplySarthi features, pricing, site-wise rates, monthly consolidated GST invoicing, buyer portal, and Tally XML export.', h1: 'Frequently Asked Questions', intro: 'Clear answers about what SupplySarthi does, plan limits, pricing, and supported integrations.', priority: '0.7', changefreq: 'monthly' },
@@ -260,7 +260,7 @@ function renderFallbackContent(route) {
     </p>
   </main>
   <footer style="border-top:1px solid #E2E8F0;margin-top:40px;padding-top:16px;font-size:13px;color:#64748B;">
-    <p>SupplySarthi — A Product of Suraj Automation | Founder: Suraj Singh | Contact: +91 93553 37839 | suraj.gasdeveloper@gmail.com</p>
+    <p>SupplySarthi — A Product of Suraj Automation | Founder: Suraj Singh | Contact: +91 93553 37839 | notifications@supplysarthi.in</p>
   </footer>
 </div>`;
 }
@@ -442,7 +442,7 @@ ${pricingLines}
 - **Publisher**: Suraj Automation (A Product of Suraj Automation)
 - **Founder**: Suraj Singh
 - **WhatsApp / Phone**: +91 93553 37839
-- **Email**: suraj.gasdeveloper@gmail.com
+- **Email**: notifications@supplysarthi.in
 `;
 
   fs.writeFileSync(path.join(PUBLIC_DIR, 'llms.txt'), llms, 'utf8');

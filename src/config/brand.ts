@@ -22,11 +22,11 @@ export const BRAND = {
     phoneDisplay: '+91 93553 37839',
     phoneE164: '+919355337839',
     whatsappNumber: '919355337839',
-    email: 'suraj.gasdeveloper@gmail.com',
+    email: 'notifications@supplysarthi.in',
   },
   links: {
     phone: 'tel:+919355337839',
-    email: 'mailto:suraj.gasdeveloper@gmail.com',
+    email: 'mailto:notifications@supplysarthi.in',
     whatsapp: 'https://wa.me/919355337839',
   },
   market: 'India',

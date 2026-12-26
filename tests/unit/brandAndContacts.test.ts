@@ -22,9 +22,9 @@ describe('Centralized Brand & Contact Configuration', () => {
     expect(BRAND.contact.phoneDisplay).toBe('+91 93553 37839');
     expect(BRAND.contact.phoneE164).toBe('+919355337839');
     expect(BRAND.contact.whatsappNumber).toBe('919355337839');
-    expect(BRAND.contact.email).toBe('suraj.gasdeveloper@gmail.com');
+    expect(BRAND.contact.email).toBe('notifications@supplysarthi.in');
     expect(BRAND.links.phone).toBe('tel:+919355337839');
-    expect(BRAND.links.email).toBe('mailto:suraj.gasdeveloper@gmail.com');
+    expect(BRAND.links.email).toBe('mailto:notifications@supplysarthi.in');
     expect(BRAND.links.whatsapp).toBe('https://wa.me/919355337839');
   });
 
@@ -52,9 +52,9 @@ describe('Centralized Brand & Contact Configuration', () => {
 
   it('generates click-to-call and encoded mailto URLs', () => {
     expect(getCallUrl()).toBe('tel:+919355337839');
-    expect(getSupportEmailUrl()).toBe('mailto:suraj.gasdeveloper@gmail.com');
+    expect(getSupportEmailUrl()).toBe('mailto:notifications@supplysarthi.in');
     const mail = getSubjectEmailUrl('data_deletion', 'Request body');
-    expect(mail).toContain('mailto:suraj.gasdeveloper@gmail.com?');
+    expect(mail).toContain('mailto:notifications@supplysarthi.in?');
     expect(mail).toContain(encodeURIComponent(EMAIL_SUBJECTS.data_deletion));
     expect(mail).not.toContain('+');
   });
