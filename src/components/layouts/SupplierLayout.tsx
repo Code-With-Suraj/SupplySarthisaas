@@ -420,7 +420,7 @@ export function SupplierLayout() {
   );
 
   // Show FAB on primary supplier screens where quick creation helps
-  const hideFab = ['/app/settings', '/app/subscription', '/app/staff', '/app/tally', '/app/notifications'].some((p) =>
+  const hideFab = ['/app/orders', '/app/settings', '/app/subscription', '/app/staff', '/app/tally', '/app/notifications'].some((p) =>
     location.pathname.startsWith(p)
   );
 
