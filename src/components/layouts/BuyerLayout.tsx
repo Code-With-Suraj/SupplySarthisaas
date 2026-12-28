@@ -34,6 +34,7 @@ export function BuyerLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [supplierAvailability, setSupplierAvailability] = useState<Record<string, boolean>>({});
 
   const {
@@ -102,6 +103,32 @@ export function BuyerLayout() {
     session?.user.full_name?.trim() ||
     activeCustomer?.business_name?.trim() ||
     'Customer';
+
+  const welcomeSessionKey = session?.user.id ? `ss_buyer_welcome_${session.user.id}` : '';
+
+  useEffect(() => {
+    if (!welcomeSessionKey || !activeCustomer?.business_name) return;
+    try {
+      if (sessionStorage.getItem(welcomeSessionKey) === '1') return;
+      sessionStorage.setItem(welcomeSessionKey, '1');
+      setWelcomeOpen(true);
+    } catch {
+      setWelcomeOpen(true);
+    }
+  }, [welcomeSessionKey, activeCustomer?.business_name]);
+
+  const handleLogout = () => {
+    if (welcomeSessionKey) {
+      try {
+        sessionStorage.removeItem(welcomeSessionKey);
+      } catch {
+        // ignore storage errors
+      }
+    }
+    setWelcomeOpen(false);
+    logout();
+    navigate('/login');
+  };
 
   const supplierOptions = useMemo(
     () =>
@@ -219,10 +246,7 @@ export function BuyerLayout() {
               {buyerDisplayName} • {activeSupplier?.city}
             </span>
             <button
-              onClick={() => {
-                logout();
-                navigate('/login');
-              }}
+              onClick={handleLogout}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#DC2626] hover:bg-red-50"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -314,10 +338,7 @@ export function BuyerLayout() {
               <div className="pt-2 flex flex-col items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    logout();
-                    navigate('/login');
-                  }}
+                  onClick={handleLogout}
                   className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg border border-[#E4E7EC] bg-white text-xs font-medium text-[#475467] hover:bg-[#F7F9FB]"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -345,6 +366,48 @@ export function BuyerLayout() {
           </Suspense>
         )}
       </main>
+
+      {/* Buyer Login Welcome Pop-up */}
+      <Modal
+        open={welcomeOpen && Boolean(activeCustomer)}
+        onClose={() => setWelcomeOpen(false)}
+        title="Welcome Back"
+        maxWidth="max-w-md"
+      >
+        <div className="text-center space-y-4 py-2">
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-[#ECFDF3] border border-[#ABEFC6] flex items-center justify-center text-[#167A45]">
+            <Check className="w-7 h-7" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg sm:text-xl font-semibold text-[#101828]">
+              Welcome, {activeCustomer?.business_name || buyerDisplayName}!
+            </h2>
+            {activeCustomer?.business_name &&
+              buyerDisplayName &&
+              buyerDisplayName.toLowerCase() !== activeCustomer.business_name.toLowerCase() && (
+                <p className="text-xs font-medium text-[#167A45]">
+                  Signed in as {buyerDisplayName}
+                </p>
+              )}
+            <p className="text-xs sm:text-sm text-[#475467]">
+              You have logged in to the Buyer Portal
+              {activeSupplier?.name ? (
+                <>
+                  {' '}for <strong className="text-[#101828]">{activeSupplier.name}</strong>
+                </>
+              ) : null}
+              .
+            </p>
+          </div>
+          <Button
+            type="button"
+            onClick={() => setWelcomeOpen(false)}
+            className="w-full h-11 bg-[#167A45] hover:bg-[#116338] text-white font-semibold"
+          >
+            Continue to Portal
+          </Button>
+        </div>
+      </Modal>
 
       {/* Buyer Real-time Notifications Modal */}
       <Modal

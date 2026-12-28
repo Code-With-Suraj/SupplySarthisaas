@@ -1258,6 +1258,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     const created: SupplierCustomer = {
       ...cust,
+      allow_supplier_order_entry: cust.allow_supplier_order_entry ?? true,
       id: `cust-${crypto.randomUUID().slice(0, 8)}`,
       tenant_id: tenantId,
       created_at: new Date().toISOString().slice(0, 10),

@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { Button, Input, Label, Select } from '@/components/ui/primitives';
+import { ProductThumbnail } from '@/components/ui/ProductThumbnail';
 import {
   calculateCreditSummary,
   calculateGSTLine,
@@ -240,6 +241,11 @@ export function CreateOrderWorkspace({
     });
   }, [selectedCustomer, ledgerEntries, orders, tenantId]);
 
+  const categoryMap = useMemo(
+    () => new Map(categories.map((c) => [c.id, c.name])),
+    [categories]
+  );
+
   const filteredCatalog = useMemo(() => {
     const q = prodSearch.trim().toLowerCase();
     return products
@@ -248,7 +254,13 @@ export function CreateOrderWorkspace({
         if (prodCatId !== 'all') return p.category_id === prodCatId;
         return true;
       })
-      .filter((p) => (!q ? true : `${p.name} ${p.product_code}`.toLowerCase().includes(q)));
+      .filter((p) =>
+        !q
+          ? true
+          : `${p.name} ${p.product_code} ${p.id} ${p.sku ?? ''} ${p.brand ?? ''}`
+              .toLowerCase()
+              .includes(q)
+      );
   }, [products, prodCatId, prodSearch, cartQtyMap]);
 
   if (!open) return null;
@@ -465,11 +477,20 @@ export function CreateOrderWorkspace({
                 {cartSummary.lines.map(({ prod, quantity, rate, lineTotal }) => (
                   <div key={prod.id} className="p-3.5 space-y-2">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[#101828]">{prod.name}</p>
-                        <p className="text-xs text-[#667085] tabular-nums">
-                          {formatQty(quantity)} {prod.unit_code} × {formatINR(rate)}
-                        </p>
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <ProductThumbnail
+                          src={prod.image_url}
+                          alt={prod.name}
+                          categoryName={prod.category_name ?? categoryMap.get(prod.category_id)}
+                          size="sm"
+                          previewable
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[#101828]">{prod.name}</p>
+                          <p className="text-xs text-[#667085] tabular-nums">
+                            {formatQty(quantity)} {prod.unit_code} × {formatINR(rate)}
+                          </p>
+                        </div>
                       </div>
                       <button
                         type="button"
@@ -748,7 +769,7 @@ export function CreateOrderWorkspace({
                       type="text"
                       value={prodSearch}
                       onChange={(e) => setProdSearch(e.target.value)}
-                      placeholder="Search products by name or code..."
+                      placeholder="Search products by name, code, SKU, or ID..."
                       className="w-full pl-9 pr-8 h-10 bg-white border border-[#E4E7EC] rounded-xl text-sm text-[#101828] placeholder:text-[#667085] focus:outline-none focus:border-[#167A45] focus:ring-2 focus:ring-[#ECFDF3]"
                     />
                     {prodSearch && (
@@ -818,17 +839,31 @@ export function CreateOrderWorkspace({
                             isSelected ? 'bg-[#F0FDF4]' : 'hover:bg-[#F7F9FB]'
                           )}
                         >
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold text-[#101828] truncate">{p.name}</p>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-xs text-[#667085]">
-                              <span className="font-semibold text-[#101828] tabular-nums">
-                                {formatINR(rate)} <span className="font-normal text-[#667085]">/ {p.unit_code}</span>
-                              </span>
-                              {source !== 'default' && (
-                                <span className="text-[10px] font-medium text-[#067647] bg-[#ECFDF3] border border-[#ABEFC6] rounded-full px-1.5 py-0.2 capitalize">
-                                  {source} price
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <ProductThumbnail
+                              src={p.image_url}
+                              alt={p.name}
+                              categoryName={p.category_name ?? categoryMap.get(p.category_id)}
+                              size="md"
+                              previewable
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-semibold text-[#101828] truncate">{p.name}</p>
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-xs text-[#667085]">
+                                <span className="font-semibold text-[#101828] tabular-nums">
+                                  {formatINR(rate)} <span className="font-normal text-[#667085]">/ {p.unit_code}</span>
                                 </span>
-                              )}
+                                {p.product_code && (
+                                  <span className="font-mono text-[10px] text-[#667085] bg-[#F2F4F7] rounded px-1.5 py-0.5">
+                                    {p.product_code}
+                                  </span>
+                                )}
+                                {source !== 'default' && (
+                                  <span className="text-[10px] font-medium text-[#067647] bg-[#ECFDF3] border border-[#ABEFC6] rounded-full px-1.5 py-0.2 capitalize">
+                                    {source} price
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
 
@@ -884,11 +919,20 @@ export function CreateOrderWorkspace({
                     <div className="max-h-56 overflow-y-auto divide-y divide-[#F2F4F7] -mx-1 px-1">
                       {cartSummary.lines.map(({ prod, quantity, rate, lineTotal }) => (
                         <div key={prod.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                          <div className="min-w-0">
-                            <p className="font-medium text-[#101828] truncate">{prod.name}</p>
-                            <p className="text-[11px] text-[#667085] tabular-nums">
-                              {formatQty(quantity)} {prod.unit_code} × {formatINR(rate)}
-                            </p>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <ProductThumbnail
+                              src={prod.image_url}
+                              alt={prod.name}
+                              categoryName={prod.category_name ?? categoryMap.get(prod.category_id)}
+                              size="xs"
+                              previewable
+                            />
+                            <div className="min-w-0">
+                              <p className="font-medium text-[#101828] truncate">{prod.name}</p>
+                              <p className="text-[11px] text-[#667085] tabular-nums">
+                                {formatQty(quantity)} {prod.unit_code} × {formatINR(rate)}
+                              </p>
+                            </div>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <span className="font-semibold text-[#101828] tabular-nums">{formatINR(lineTotal)}</span>

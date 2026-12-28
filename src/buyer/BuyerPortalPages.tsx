@@ -242,17 +242,17 @@ export function BuyerHomePage() {
           <Link
             to="/buyer/account#order-permissions"
             className={`sm:ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium border transition-colors ${
-              activeCustomer.allow_supplier_order_entry
+              activeCustomer.allow_supplier_order_entry !== false
                 ? 'bg-[#ECFDF3] text-[#067647] border-[#ABEFC6]'
                 : 'bg-[#F7F9FB] text-[#475467] border-[#E4E7EC] hover:bg-[#F2F4F7]'
             }`}
           >
-            {activeCustomer.allow_supplier_order_entry ? (
+            {activeCustomer.allow_supplier_order_entry !== false ? (
               <ShieldCheck className="w-3.5 h-3.5 text-[#167A45]" />
             ) : (
               <ShieldOff className="w-3.5 h-3.5 text-[#667085]" />
             )}
-            <span>Supplier ordering: {activeCustomer.allow_supplier_order_entry ? 'On' : 'Off'}</span>
+            <span>Supplier ordering: {activeCustomer.allow_supplier_order_entry !== false ? 'On' : 'Off'}</span>
             <span className="text-[#167A45] font-semibold">Manage →</span>
           </Link>
         </div>
@@ -2520,8 +2520,8 @@ export function BuyerAccountPage() {
                     Choose whether <strong>{activeSupplier.name}</strong> can place orders for your business.
                   </p>
                 </div>
-                <Badge variant={activeCustomer.allow_supplier_order_entry ? 'success' : 'neutral'} className="shrink-0">
-                  {activeCustomer.allow_supplier_order_entry ? 'Allowed' : 'Off'}
+                <Badge variant={activeCustomer.allow_supplier_order_entry !== false ? 'success' : 'neutral'} className="shrink-0">
+                  {activeCustomer.allow_supplier_order_entry !== false ? 'Allowed' : 'Off'}
                 </Badge>
               </div>
 
@@ -2533,7 +2533,7 @@ export function BuyerAccountPage() {
 
               {(() => {
                 const supName = activeSupplier.name;
-                const isAllowed = Boolean(activeCustomer.allow_supplier_order_entry);
+                const isAllowed = activeCustomer.allow_supplier_order_entry !== false;
                 const isBusy = updatingCustomerId === activeCustomer.id;
                 const lastUpdated = activeCustomer.supplier_order_permission_updated_at
                   ? formatDateIN(activeCustomer.supplier_order_permission_updated_at.slice(0, 10))

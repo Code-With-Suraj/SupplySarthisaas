@@ -642,7 +642,7 @@ export function createSeedState() {
       payment_terms: 'Net 15 Days',
       billing_frequency: 'monthly',
       status: 'active',
-      allow_supplier_order_entry: false,
+      allow_supplier_order_entry: true,
       created_at: twoDaysAgo,
     },
     {
@@ -692,7 +692,7 @@ export function createSeedState() {
       payment_terms: 'Net 7 Days',
       billing_frequency: 'daily',
       status: 'active',
-      allow_supplier_order_entry: false,
+      allow_supplier_order_entry: true,
       created_at: twoDaysAgo,
     },
     {

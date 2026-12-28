@@ -537,10 +537,12 @@ describe('SupplySarthi 2.0 — 25 Mandatory Business & Security Tests', () => {
     expect(susp.isBlocked).toBe(true);
   });
 
-  it('SUPPLIER ORDER-ON-BEHALF PERMISSION: Only buyer controls consent; supplier is blocked when revoked', async () => {
-    // Pure helper checks
+  it('SUPPLIER ORDER-ON-BEHALF PERMISSION: Default is ON; only buyer can revoke/re-enable consent', async () => {
+    // Pure helper checks (default ON when null/undefined/true; blocked only when explicitly false)
     expect(canSupplierPlaceOrderOnBehalf({ buyer_org_id: null, allow_supplier_order_entry: false }).status).toBe('no_portal');
     expect(canSupplierPlaceOrderOnBehalf({ buyer_org_id: null, allow_supplier_order_entry: false }).allowed).toBe(true);
+    expect(canSupplierPlaceOrderOnBehalf({ buyer_org_id: 'buy-1', allow_supplier_order_entry: undefined }).status).toBe('allowed');
+    expect(canSupplierPlaceOrderOnBehalf({ buyer_org_id: 'buy-1', allow_supplier_order_entry: undefined }).allowed).toBe(true);
     expect(canSupplierPlaceOrderOnBehalf({ buyer_org_id: 'buy-1', allow_supplier_order_entry: false }).status).toBe('blocked');
     expect(canSupplierPlaceOrderOnBehalf({ buyer_org_id: 'buy-1', allow_supplier_order_entry: false }).allowed).toBe(false);
     expect(canSupplierPlaceOrderOnBehalf({ buyer_org_id: 'buy-1', allow_supplier_order_entry: true }).status).toBe('allowed');
@@ -551,17 +553,31 @@ describe('SupplySarthi 2.0 — 25 Mandatory Business & Security Tests', () => {
     store.login('admin@surajautomation.in', 'DevPassword@2026!');
     store.adminUpdateSubscription('ten-sharma-grocery', 'trial');
 
+    // Default is ON for cust-sh-abc
+    expect(
+      useAppStore.getState().customers.find((c) => c.id === 'cust-sh-abc')?.allow_supplier_order_entry
+    ).toBe(true);
+
     // Supplier cannot toggle permission via setSupplierOrderPermission or updateCustomer
     store.login('owner@freshbasket.in', 'DevPassword@2026!');
-    const supToggle = await useAppStore.getState().setSupplierOrderPermission('ten-sharma-grocery', 'cust-sh-abc', true);
+    const supToggle = await useAppStore.getState().setSupplierOrderPermission('ten-sharma-grocery', 'cust-sh-abc', false);
     expect(supToggle.ok).toBe(false);
 
-    useAppStore.getState().updateCustomer('ten-sharma-grocery', 'cust-sh-abc', { allow_supplier_order_entry: true });
+    useAppStore.getState().updateCustomer('ten-sharma-grocery', 'cust-sh-abc', { allow_supplier_order_entry: false });
+    expect(
+      useAppStore.getState().customers.find((c) => c.id === 'cust-sh-abc')?.allow_supplier_order_entry
+    ).toBe(true);
+
+    // Buyer owner revokes permission from Buyer Portal
+    useAppStore.getState().login('procurement@abccatering.in', 'DevPassword@2026!');
+    const revokeRes = await useAppStore.getState().setSupplierOrderPermission('ten-sharma-grocery', 'cust-sh-abc', false);
+    expect(revokeRes.ok).toBe(true);
     expect(
       useAppStore.getState().customers.find((c) => c.id === 'cust-sh-abc')?.allow_supplier_order_entry
     ).toBe(false);
 
-    // Supplier is blocked from placing order when customer has not granted permission
+    // Supplier is blocked from placing order when customer has disabled permission
+    useAppStore.getState().login('owner@freshbasket.in', 'DevPassword@2026!');
     const shSite = useAppStore.getState().sites.find((s) => s.tenant_id === 'ten-sharma-grocery' && s.customer_id === 'cust-sh-abc')!;
     const shProd = useAppStore.getState().products.find((p) => p.tenant_id === 'ten-sharma-grocery' && !p.is_archived)!;
     const blockedOrd = useAppStore.getState().placeOrder({
@@ -580,7 +596,7 @@ describe('SupplySarthi 2.0 — 25 Mandatory Business & Security Tests', () => {
     const siteMgrToggle = await useAppStore.getState().setSupplierOrderPermission('ten-sharma-grocery', 'cust-sh-abc', true);
     expect(siteMgrToggle.ok).toBe(false);
 
-    // Buyer owner grants permission from Buyer Portal
+    // Buyer owner re-enables permission from Buyer Portal
     useAppStore.getState().login('procurement@abccatering.in', 'DevPassword@2026!');
     const grantRes = await useAppStore.getState().setSupplierOrderPermission('ten-sharma-grocery', 'cust-sh-abc', true);
     expect(grantRes.ok).toBe(true);
@@ -601,10 +617,6 @@ describe('SupplySarthi 2.0 — 25 Mandatory Business & Security Tests', () => {
     expect(allowedOrd.error).toBeUndefined();
     expect(allowedOrd.ok).toBe(true);
     expect(allowedOrd.order?.source).toBe('supplier_admin');
-
-    // Clean up toggle back to false for test isolation
-    useAppStore.getState().login('procurement@abccatering.in', 'DevPassword@2026!');
-    await useAppStore.getState().setSupplierOrderPermission('ten-sharma-grocery', 'cust-sh-abc', false);
   });
 
   it('TEST 32 — BUYER ORDER EDIT/DELETE WINDOW: Same-day 30m default, next-day+ 2h default, custom settings & store actions', async () => {
