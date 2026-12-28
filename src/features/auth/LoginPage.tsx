@@ -109,7 +109,9 @@ export function LoginPage() {
       return;
     }
     const session = useAppStore.getState().session;
-    toast.success(`Welcome back, ${session?.user.full_name}`);
+    if (res.portal !== 'buyer') {
+      toast.success(`Welcome back, ${session?.user.full_name}`);
+    }
     if (res.portal === 'platform') navigate('/platform');
     else if (res.portal === 'buyer') navigate('/buyer');
     else if (res.portal === 'onboarding') navigate('/onboarding');
