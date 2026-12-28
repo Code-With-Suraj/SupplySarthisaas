@@ -89,7 +89,7 @@ export function LandingPage({ initialLang }: { initialLang?: 'en' | 'hi' } = {})
         ]}
         jsonLd={coreGraph}
       />
-      <div className="min-h-screen bg-white text-[#0F172A] font-sans pb-16 md:pb-0">
+      <div className="ss-landing-editorial min-h-screen bg-white text-[#0F172A] font-sans pb-16 md:pb-0">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-[#047857] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"

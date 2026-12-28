@@ -220,6 +220,34 @@
   background-size: 40px 40px;
 }
 
+/* Landing page editorial display typography (Playfair Display for section/hero headings,
+   crisp sans-serif for card titles, body copy, eyebrows, buttons, and numeric data) */
+.ss-landing-editorial main h1,
+.ss-landing-editorial main h2 {
+  font-family: 'Playfair Display', 'Noto Sans Devanagari', Georgia, serif;
+  letter-spacing: -0.012em;
+  font-optical-sizing: auto;
+}
+
+.ss-landing-editorial main h1 {
+  font-weight: 800;
+  line-height: 1.08;
+}
+
+.ss-landing-editorial main h2 {
+  font-weight: 800;
+  line-height: 1.14;
+}
+
+.ss-landing-editorial main h3,
+.ss-landing-editorial main h4 {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Inter', system-ui, sans-serif;
+}
+
+.ss-landing-editorial main p.uppercase.tracking-wider {
+  letter-spacing: 0.14em;
+}
+
 .ss-dark-grid {
   background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
