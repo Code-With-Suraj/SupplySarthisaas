@@ -12,6 +12,7 @@ export type MarketingEventName =
   | 'demo_booking_success'
   | 'demo_booking_complete'
   | 'whatsapp_click'
+  | 'instagram_click'
   | 'pricing_plan_select'
   | 'pricing_cycle_change'
   | 'plan_recommendation_complete'

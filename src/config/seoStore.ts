@@ -106,7 +106,9 @@ export const useSeoStore = create<SeoStoreState>()(
   persist(
     (set) => ({
       overrides: {},
-      socialProfiles: {},
+      socialProfiles: {
+        instagram: BRAND.links.instagram,
+      },
       verification: {},
       authorName: BRAND.founderName,
       authorBio:

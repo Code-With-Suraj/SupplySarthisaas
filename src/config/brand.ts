@@ -28,6 +28,10 @@ export const BRAND = {
     phone: 'tel:+919355337839',
     email: 'mailto:notifications@supplysarthi.in',
     whatsapp: 'https://wa.me/919355337839',
+    instagram: 'https://www.instagram.com/supplysarthi',
+  },
+  social: {
+    instagramHandle: '@supplysarthi',
   },
   market: 'India',
   currency: 'INR',

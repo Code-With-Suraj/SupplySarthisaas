@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, Mail, MessageCircle, Phone } from 'lucide-react';
+import { ChevronDown, Instagram, Mail, MessageCircle, Phone } from 'lucide-react';
 import { BRAND } from '@/config/brand';
 import { getCopyrightText } from '@/utils/brandUtils';
 import { getBusinessEnquiryUrl, getCallUrl, getSubjectEmailUrl } from '@/utils/contactLinks';
@@ -130,6 +130,16 @@ export function PublicFooter() {
                 >
                   <Mail className="h-3.5 w-3.5 text-[#86EFAC]" aria-hidden="true" />
                   <span>Email</span>
+                </a>
+                <a
+                  href={BRAND.links.instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Follow ${BRAND.productName} on Instagram (${BRAND.social.instagramHandle})`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-950/60 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-900 transition-colors"
+                >
+                  <Instagram className="h-3.5 w-3.5 text-[#86EFAC]" aria-hidden="true" />
+                  <span>Instagram</span>
                 </a>
               </div>
             </div>

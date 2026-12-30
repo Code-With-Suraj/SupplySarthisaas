@@ -1,4 +1,4 @@
-import { ArrowRight, Mail, MessageCircle, Phone } from 'lucide-react';
+import { ArrowRight, Instagram, Mail, MessageCircle, Phone } from 'lucide-react';
 import { BRAND } from '@/config/brand';
 import { trackMarketingEvent } from '../utils/marketingAnalytics';
 
@@ -83,6 +83,16 @@ export function FounderSection({ onOpenDemo }: FounderSectionProps) {
                 <a href={BRAND.links.email} className="inline-flex items-center gap-1.5 hover:text-[#047857]">
                   <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                   {BRAND.contact.email}
+                </a>
+                <a
+                  href={BRAND.links.instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => trackMarketingEvent('instagram_click', { location: 'founder_section' })}
+                  className="inline-flex items-center gap-1.5 hover:text-[#047857]"
+                >
+                  <Instagram className="h-3.5 w-3.5" aria-hidden="true" />
+                  {BRAND.social.instagramHandle}
                 </a>
               </div>
             </div>
