@@ -78,7 +78,7 @@ export function StaffPage() {
         <div>
           <h1 className="text-xl font-bold text-[#0F172A]">Staff Management &amp; RBAC</h1>
           <p className="text-xs text-[#64748B]">
-            Each of the 7 roles has distinct, database-enforced permissions for sales, accounting, inventory, and delivery staff
+            Each of the {ROLE_DEFINITIONS.length} roles has distinct, database-enforced permissions for sales, accounting, inventory, dispatch, and delivery staff
           </p>
         </div>
         <Button
