@@ -701,6 +701,9 @@ export interface PurchaseOrder {
   grand_total: number;
   remarks?: string;
   items: PurchaseOrderItem[];
+  pdf_download_count?: number;
+  last_printed_at?: string;
+  shared_with_vendor_at?: string;
   created_at: string;
 }
 

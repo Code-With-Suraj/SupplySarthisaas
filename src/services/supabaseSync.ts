@@ -799,6 +799,9 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
         grand_total: num(po.grand_total),
         remarks: po.remarks ?? undefined,
         items: itemsByPo.get(po.id) ?? [],
+        pdf_download_count: num(po.pdf_download_count),
+        last_printed_at: po.last_printed_at ?? undefined,
+        shared_with_vendor_at: po.shared_with_vendor_at ?? undefined,
         created_at: String(po.created_at ?? '').slice(0, 10),
       }));
     })(),
@@ -1353,6 +1356,27 @@ export async function sbUpdatePurchaseOrderStatus(
     .eq('tenant_id', tenantId)
     .eq('id', poId);
   return { error: error?.message };
+}
+
+export async function sbMarkPOPrinted(tenantId: string, poId: string, currentCount: number) {
+  if (!supabase) return;
+  await supabase
+    .from('purchase_orders')
+    .update({
+      pdf_download_count: (currentCount || 0) + 1,
+      last_printed_at: new Date().toISOString(),
+    })
+    .eq('tenant_id', tenantId)
+    .eq('id', poId);
+}
+
+export async function sbMarkPOShared(tenantId: string, poId: string) {
+  if (!supabase) return;
+  await supabase
+    .from('purchase_orders')
+    .update({ shared_with_vendor_at: new Date().toISOString() })
+    .eq('tenant_id', tenantId)
+    .eq('id', poId);
 }
 
 export async function sbRecordGoodsReceipt(params: {

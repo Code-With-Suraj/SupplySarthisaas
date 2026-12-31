@@ -11,8 +11,10 @@ import {
   LedgerEntry,
   Order,
   Payment,
+  PurchaseOrder,
   SupplierCustomer,
   Tenant,
+  Vendor,
 } from '@/types/database';
 import {
   amountToWordsINR,
@@ -841,6 +843,208 @@ export function downloadInvoicePDF(params: {
  * Generate accounting-standard, B&W print-friendly A4 Delivery Challan PDF
  * with BILL TO (Customer), SHIP TO (Customer Site), and Digital Authorized Signatory.
  */
+export function downloadPurchaseOrderPDF(params: {
+  po: PurchaseOrder;
+  tenant: Tenant;
+  vendor?: Vendor;
+  settings?: BusinessSettings;
+}) {
+  const { po, tenant, vendor, settings } = params;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+  let y = drawAccountingHeader(doc, {
+    tenant,
+    settings,
+    title: 'PURCHASE ORDER',
+    copyLabel: 'VENDOR COPY',
+    metaRows: [
+      ['PO Number', po.po_number],
+      ['PO Date', formatDateIN(po.po_date)],
+      ['Expected Delivery', formatDateIN(po.expected_date)],
+      ['Status', po.status.replace('_', ' ').toUpperCase()],
+      ['Payment Terms', vendor?.payment_terms ?? 'As agreed'],
+      ['Tax Type', po.is_inter_state ? 'Inter-State (IGST)' : 'Intra-State (CGST/SGST)'],
+    ],
+  });
+
+  // Vendor (To) + Ship To (Warehouse) side-by-side box
+  const halfW = CONTENT_W / 2;
+  const boxH = 26;
+  doc.setDrawColor(...BORDER_DARK);
+  doc.setLineWidth(0.25);
+  doc.rect(MARGIN_X, y, CONTENT_W, boxH);
+  doc.line(MARGIN_X + halfW, y, MARGIN_X + halfW, y + boxH);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7);
+  doc.setTextColor(...INK_MUTED);
+  doc.text('VENDOR (TO):', MARGIN_X + 2.5, y + 4.5);
+  doc.text('DELIVER / BILL TO:', MARGIN_X + halfW + 2.5, y + 4.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...INK_BLACK);
+  doc.text(vendor?.business_name ?? 'Vendor', MARGIN_X + 2.5, y + 9);
+  doc.text(tenant.name, MARGIN_X + halfW + 2.5, y + 9);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  doc.setTextColor(...INK_DARK);
+  const vendorAddr = [
+    vendor?.address,
+    [vendor?.city, vendor?.state, vendor?.pin_code].filter(Boolean).join(', '),
+  ].filter(Boolean).join(' | ');
+  doc.text(doc.splitTextToSize(vendorAddr || '—', halfW - 5), MARGIN_X + 2.5, y + 13);
+  doc.text(`Contact: ${vendor?.contact_person || '—'}  |  ${vendor?.mobile || '—'}`, MARGIN_X + 2.5, y + 20);
+  doc.text(`GSTIN: ${vendor?.gstin || 'Unregistered'}  |  State: ${vendor?.state_code || '—'}`, MARGIN_X + 2.5, y + 24);
+
+  const shipAddr = [
+    tenant.address,
+    [tenant.city, tenant.state, tenant.pin_code].filter(Boolean).join(', '),
+  ].filter(Boolean).join(' | ');
+  doc.text(doc.splitTextToSize(shipAddr || '—', halfW - 5), MARGIN_X + halfW + 2.5, y + 13);
+  doc.text(`Phone: ${tenant.mobile || '—'}  |  Email: ${tenant.email || '—'}`, MARGIN_X + halfW + 2.5, y + 20);
+  doc.text(`GSTIN: ${tenant.gstin || 'Unregistered'}  |  State: ${tenant.state_code || '—'}`, MARGIN_X + halfW + 2.5, y + 24);
+
+  y += boxH + 4;
+
+  // Items Table
+  const body = po.items.map((it, idx) => {
+    const gstAmt = it.cgst_amount + it.sgst_amount + it.igst_amount;
+    return [
+      String(idx + 1),
+      it.product_name,
+      it.hsn_sac_code || '—',
+      formatQty(it.ordered_qty),
+      it.unit_code,
+      formatINR(it.unit_rate).replace('₹', '').trim(),
+      formatINR(it.taxable_amount).replace('₹', '').trim(),
+      `${it.gst_rate_pct}%`,
+      formatINR(gstAmt).replace('₹', '').trim(),
+      formatINR(it.line_total).replace('₹', '').trim(),
+    ];
+  });
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: MARGIN_X, right: MARGIN_X },
+    head: [['#', 'Item Description', 'HSN', 'Qty', 'Unit', 'Rate (₹)', 'Taxable', 'GST %', 'GST Amt', 'Total (₹)']],
+    body,
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 7.2,
+      textColor: INK_BLACK,
+      lineColor: BORDER_LIGHT,
+      lineWidth: 0.2,
+      cellPadding: 2,
+    },
+    headStyles: {
+      fillColor: HEAD_BG,
+      textColor: INK_BLACK,
+      fontStyle: 'bold',
+      lineColor: BORDER_DARK,
+      lineWidth: 0.25,
+    },
+    alternateRowStyles: { fillColor: ALT_ROW_BG },
+    columnStyles: {
+      0: { halign: 'center', cellWidth: 7 },
+      1: { cellWidth: 52 },
+      2: { halign: 'center', cellWidth: 16 },
+      3: { halign: 'right', cellWidth: 15 },
+      4: { halign: 'center', cellWidth: 12 },
+      5: { halign: 'right', cellWidth: 18 },
+      6: { halign: 'right', cellWidth: 19 },
+      7: { halign: 'right', cellWidth: 13 },
+      8: { halign: 'right', cellWidth: 18 },
+      9: { halign: 'right', fontStyle: 'bold', cellWidth: 22 },
+    },
+  });
+
+  const finalY = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 30) + 4;
+
+  // Tax Summary & Grand Total (Right) + Amount in Words (Left)
+  const summaryW = 72;
+  const wordsW = CONTENT_W - summaryW;
+  const sumH = po.is_inter_state ? 24 : 28;
+
+  doc.setDrawColor(...BORDER_DARK);
+  doc.setLineWidth(0.25);
+  doc.rect(MARGIN_X, finalY, CONTENT_W, sumH);
+  doc.line(MARGIN_X + wordsW, finalY, MARGIN_X + wordsW, finalY + sumH);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7);
+  doc.setTextColor(...INK_MUTED);
+  doc.text('AMOUNT IN WORDS (INR):', MARGIN_X + 2.5, finalY + 5);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.6);
+  doc.setTextColor(...INK_BLACK);
+  doc.text(doc.splitTextToSize(amountToWordsINR(po.grand_total), wordsW - 5), MARGIN_X + 2.5, finalY + 9.5);
+
+  if (po.remarks) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.8);
+    doc.setTextColor(...INK_MUTED);
+    doc.text('REMARKS / INSTRUCTIONS:', MARGIN_X + 2.5, finalY + 18);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(...INK_DARK);
+    doc.text(doc.splitTextToSize(po.remarks, wordsW - 5), MARGIN_X + 2.5, finalY + 21.5);
+  }
+
+  let sy = finalY + 5;
+  const sxLabel = MARGIN_X + wordsW + 2.5;
+  const sxVal = PAGE_W - MARGIN_X - 2.5;
+  const drawSumRow = (lbl: string, val: string, bold = false) => {
+    doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    doc.setFontSize(bold ? 8.5 : 7.2);
+    doc.setTextColor(...(bold ? INK_BLACK : INK_DARK));
+    doc.text(lbl, sxLabel, sy);
+    doc.text(val, sxVal, sy, { align: 'right' });
+    sy += bold ? 5 : 4.5;
+  };
+  drawSumRow('Taxable Subtotal', formatINR(po.subtotal_amount));
+  if (po.is_inter_state) {
+    drawSumRow('IGST', formatINR(po.igst_amount));
+  } else {
+    drawSumRow('CGST', formatINR(po.cgst_amount));
+    drawSumRow('SGST', formatINR(po.sgst_amount));
+  }
+  doc.setFillColor(...FOOT_BG);
+  doc.rect(MARGIN_X + wordsW, finalY + sumH - 7.5, summaryW, 7.5, 'F');
+  doc.line(MARGIN_X + wordsW, finalY + sumH - 7.5, PAGE_W - MARGIN_X, finalY + sumH - 7.5);
+  sy = finalY + sumH - 2.5;
+  drawSumRow('GRAND TOTAL', formatINR(po.grand_total), true);
+
+  // Authorized Signatory Box
+  const sigY = finalY + sumH + 5;
+  doc.setDrawColor(...BORDER_LIGHT);
+  doc.rect(MARGIN_X, sigY, CONTENT_W, 20);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7);
+  doc.setTextColor(...INK_MUTED);
+  doc.text('TERMS & CONDITIONS:', MARGIN_X + 2.5, sigY + 4.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.6);
+  doc.setTextColor(...INK_DARK);
+  doc.text('1. Supply strictly as per ordered quantity, quality, and specifications.', MARGIN_X + 2.5, sigY + 8.5);
+  doc.text('2. Mention this PO Number on your delivery challan and GST tax invoice.', MARGIN_X + 2.5, sigY + 12);
+  doc.text('3. Goods are subject to quality inspection upon receipt (GRN).', MARGIN_X + 2.5, sigY + 15.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.2);
+  doc.setTextColor(...INK_BLACK);
+  doc.text(`For ${tenant.name}`, PAGE_W - MARGIN_X - 3, sigY + 5, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.8);
+  doc.setTextColor(...INK_MUTED);
+  doc.text('Authorized Signatory', PAGE_W - MARGIN_X - 3, sigY + 17.5, { align: 'right' });
+
+  drawPageFooters(doc, `Purchase Order ${po.po_number}  |  Please acknowledge receipt`);
+  doc.save(`${po.po_number.replace(/[^a-zA-Z0-9-_]/g, '_')}.pdf`);
+}
+
 export function downloadChallanPDF(params: {
   delivery: Delivery;
   tenant: Tenant;

@@ -5,8 +5,10 @@ import {
   ClipboardCheck,
   Edit3,
   Eye,
+  FileDown,
   FileSpreadsheet,
   FileText,
+  MessageCircle,
   PackageCheck,
   Plus,
   Search,
@@ -21,6 +23,8 @@ import { SearchableSelect, type SearchableOption } from '@/components/ui/Searcha
 import { PlanUpgradeGate } from '@/components/ui/PlanUpgradeGate';
 import { useAppStore } from '@/services/engine';
 import { formatDateIN, formatINR, formatQty, round2 } from '@/utils/formatters';
+import { downloadPurchaseOrderPDF } from '@/services/documents';
+import { sbMarkPOPrinted, sbMarkPOShared } from '@/services/supabaseSync';
 import { INDIAN_STATES, getStateCodeByName } from '@/utils/indiaStates';
 import { getPlanFeatures } from '@/utils/planFeatures';
 import { PurchaseOrder, PurchaseOrderStatus, Vendor } from '@/types/database';
@@ -298,6 +302,27 @@ export function PurchasesPage() {
       gst_rate_pct: String(p?.gst_rate_pct ?? 0),
     };
     setPoLines(next);
+  };
+
+  const handleDownloadPOPdf = (po: PurchaseOrder) => {
+    const vendor = tVendors.find((v) => v.id === po.vendor_id);
+    if (!tenant) return;
+    const settings = useAppStore.getState().businessSettings.find((b) => b.tenant_id === tenantId);
+    downloadPurchaseOrderPDF({ po, tenant, vendor, settings });
+    if (useAppStore.getState().dataSource === 'supabase') {
+      void sbMarkPOPrinted(tenantId, po.id, po.pdf_download_count ?? 0);
+    }
+    toast.success(`Downloaded ${po.po_number}.pdf`);
+  };
+
+  const handleSharePOWhatsApp = (po: PurchaseOrder) => {
+    const vendor = tVendors.find((v) => v.id === po.vendor_id);
+    const phone = vendor?.mobile ? `91${vendor.mobile.replace(/\D/g, '').slice(-10)}` : '';
+    const msg = `Purchase Order ${po.po_number} from ${tenant?.name ?? 'SupplySarthi'}\nDate: ${formatDateIN(po.po_date)}\nExpected Delivery: ${formatDateIN(po.expected_date)}\nTotal Amount: ${formatINR(po.grand_total)}\nItems: ${po.items.length}\n\nPlease find the PO PDF attached and confirm delivery schedule.`;
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+    if (useAppStore.getState().dataSource === 'supabase') {
+      void sbMarkPOShared(tenantId, po.id);
+    }
   };
 
   const handleAddPOLine = () => {
@@ -630,6 +655,9 @@ export function PurchasesPage() {
                                 <ClipboardCheck className="w-3.5 h-3.5" /> Receive GRN
                               </Button>
                             )}
+                            <Button size="sm" variant="outline" onClick={() => handleDownloadPOPdf(po)} title="Download / Print PO PDF">
+                              <FileDown className="w-3.5 h-3.5" /> PDF
+                            </Button>
                             <Button size="sm" variant="outline" onClick={() => setViewPo(po)} title="View PO">
                               <Eye className="w-3.5 h-3.5" />
                             </Button>
@@ -1138,9 +1166,31 @@ export function PurchasesPage() {
                 ))}
               </tbody>
             </table>
-            <div className="flex justify-between items-center pt-2 border-t border-[#E2E8F0]">
-              <p className="text-[#64748B]">{viewPo.remarks || 'No remarks'}</p>
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-2 border-t border-[#E2E8F0]">
+              <div className="space-y-0.5">
+                <p className="text-[#64748B]">{viewPo.remarks || 'No remarks'}</p>
+                <div className="flex flex-wrap gap-2">
+                  {(viewPo.pdf_download_count ?? 0) > 0 && (
+                    <span className="text-[10px] font-medium text-[#047857]">
+                      Printed {viewPo.pdf_download_count}x
+                    </span>
+                  )}
+                  {viewPo.shared_with_vendor_at && (
+                    <span className="text-[10px] font-medium text-blue-700">
+                      Shared with Vendor
+                    </span>
+                  )}
+                </div>
+              </div>
               <p className="text-sm font-bold text-[#0F172A]">Total: {formatINR(viewPo.grand_total)}</p>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+              <Button size="sm" variant="outline" onClick={() => handleDownloadPOPdf(viewPo)}>
+                <FileDown className="w-3.5 h-3.5" /> Download / Print PDF
+              </Button>
+              <Button size="sm" onClick={() => handleSharePOWhatsApp(viewPo)} className="bg-[#047857] hover:bg-[#065F46]">
+                <MessageCircle className="w-3.5 h-3.5" /> Share on WhatsApp
+              </Button>
             </div>
           </div>
         )}
