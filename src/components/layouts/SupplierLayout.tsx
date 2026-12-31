@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -272,21 +272,93 @@ export function SupplierLayout() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasPermission, planFeatures.procurementStock, planFeatures.inventoryControl, planFeatures.tallyExport, planFeatures.advancedAnalytics, planFeatures.auditLogs]);
 
-  const quickActions = useMemo<QuickActionItem[]>(
-    () => [
-      { label: 'New Order', description: 'Create customer order', icon: ClipboardList, to: '/app/orders?new=1' },
-      { label: 'Deliveries', description: 'Record dispatch & qty', icon: Truck, to: '/app/deliveries' },
-      { label: 'Receive Payment', description: 'Record collection', icon: Wallet, to: '/app/payments' },
-      { label: 'New Invoice', description: 'Daily / monthly GST', icon: Receipt, to: '/app/invoices' },
-      ...(planFeatures.procurementStock
-        ? [{ label: 'Purchases', description: 'POs & vendor bills', icon: ShoppingBag, to: '/app/purchases' }]
-        : []),
-      { label: 'Add Customer', description: 'Manage buyer accounts', icon: Users, to: '/app/customers' },
-      { label: 'Add Product', description: 'Catalogue & pricing', icon: Package, to: '/app/products' },
-      { label: 'Demand Sheet', description: 'Procurement totals', icon: BarChart3, to: '/app/demand' },
-    ],
-    [planFeatures.procurementStock]
-  );
+  const quickActions = useMemo<QuickActionItem[]>(() => {
+    const actions: QuickActionItem[] = [];
+    if (hasPermission('create_orders')) {
+      actions.push({ label: 'New Order', description: 'Create customer order', icon: ClipboardList, to: '/app/orders?new=1' });
+    }
+    if (hasPermission('manage_deliveries') || hasPermission('manage_dispatch') || hasPermission('view_assigned_deliveries')) {
+      actions.push({ label: 'Deliveries', description: 'Dispatch, returns & POD', icon: Truck, to: '/app/deliveries' });
+    }
+    if (hasPermission('manage_inventory') || hasPermission('manage_dispatch')) {
+      actions.push({ label: 'Inventory', description: 'Warehouse stock & moves', icon: Boxes, to: '/app/inventory' });
+    }
+    if (hasPermission('record_payments')) {
+      actions.push({ label: 'Receive Payment', description: 'Record collection', icon: Wallet, to: '/app/payments' });
+    }
+    if (hasPermission('generate_invoices')) {
+      actions.push({ label: 'New Invoice', description: 'Daily / monthly GST', icon: Receipt, to: '/app/invoices' });
+    }
+    if (planFeatures.procurementStock && hasPermission('manage_purchases')) {
+      actions.push({ label: 'Purchases', description: 'POs & vendor bills', icon: ShoppingBag, to: '/app/purchases' });
+    }
+    if (hasPermission('manage_customers')) {
+      actions.push({ label: 'Add Customer', description: 'Manage buyer accounts', icon: Users, to: '/app/customers' });
+    }
+    if (hasPermission('manage_products')) {
+      actions.push({ label: 'Add Product', description: 'Catalogue & pricing', icon: Package, to: '/app/products' });
+    }
+    if (hasPermission('create_orders') || hasPermission('approve_orders') || hasPermission('manage_purchases') || hasPermission('view_reports')) {
+      actions.push({ label: 'Demand Sheet', description: 'Procurement totals', icon: BarChart3, to: '/app/demand' });
+    }
+    return actions;
+  }, [hasPermission, planFeatures.procurementStock]);
+
+  const mobileBottomItems = useMemo(() => {
+    const candidates = [
+      { to: '/app', label: 'Home', icon: Home, end: true, allowed: hasPermission('view_dashboard') },
+      { to: '/app/orders', label: 'Orders', icon: ClipboardList, allowed: hasPermission('create_orders') || hasPermission('approve_orders') || hasPermission('cancel_orders') },
+      { to: '/app/deliveries', label: 'Deliveries', icon: Truck, allowed: hasPermission('view_assigned_deliveries') || hasPermission('manage_deliveries') || hasPermission('manage_dispatch') },
+      { to: '/app/inventory', label: 'Stock', icon: Boxes, allowed: (hasPermission('manage_inventory') || hasPermission('manage_dispatch')) && planFeatures.procurementStock && planFeatures.inventoryControl },
+      { to: '/app/invoices', label: 'Invoices', icon: Receipt, allowed: hasPermission('generate_invoices') || hasPermission('record_payments') || hasPermission('view_ledger') },
+      { to: '/app/payments', label: 'Payments', icon: Wallet, allowed: hasPermission('record_payments') || hasPermission('view_ledger') },
+      { to: '/app/reports', label: 'Reports', icon: BarChart3, allowed: hasPermission('view_reports') },
+    ];
+    return [
+      ...candidates.filter((c) => c.allowed).slice(0, 4).map(({ allowed: _a, ...item }) => item),
+      { label: 'More', icon: Grid, onClick: () => setMoreOpen(true), active: moreOpen },
+    ];
+  }, [hasPermission, moreOpen, planFeatures.inventoryControl, planFeatures.procurementStock]);
+
+  const currentNavItem = useMemo(() => {
+    const pathname = location.pathname;
+    if (pathname === '/app' || pathname === '/app/') {
+      return NAV_GROUPS[0].items[0];
+    }
+    for (const group of NAV_GROUPS) {
+      for (const item of group.items) {
+        if (!item.end && item.to.startsWith('/app/') && pathname.startsWith(item.to)) {
+          return item;
+        }
+      }
+    }
+    return null;
+  }, [location.pathname]);
+
+  const firstAllowedRoute = useMemo(() => {
+    for (const group of NAV_GROUPS) {
+      for (const item of group.items) {
+        if (item.to.startsWith('/app') && isNavItemVisible(item)) {
+          return item.to;
+        }
+      }
+    }
+    return '/app/notifications';
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasPermission, planFeatures.procurementStock, planFeatures.inventoryControl, planFeatures.tallyExport, planFeatures.advancedAnalytics, planFeatures.auditLogs]);
+
+  const isRouteAllowed = useMemo(() => {
+    if (!currentNavItem) return true;
+    if (currentNavItem.perm && !hasPermission(currentNavItem.perm)) return false;
+    if (currentNavItem.anyPerm && !currentNavItem.anyPerm.some((p) => hasPermission(p))) return false;
+    return true;
+  }, [currentNavItem, hasPermission]);
+
+  useEffect(() => {
+    if ((location.pathname === '/app' || location.pathname === '/app/') && !hasPermission('view_dashboard') && firstAllowedRoute !== '/app') {
+      navigate(firstAllowedRoute, { replace: true });
+    }
+  }, [firstAllowedRoute, hasPermission, location.pathname, navigate]);
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-white border-r border-[#E2E8F0]">
@@ -520,15 +592,17 @@ export function SupplierLayout() {
                 />
               </div>
 
-              <Link
-                to="/app/orders?new=1"
-                className="hidden sm:inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-[#15803D] text-white text-xs font-medium hover:bg-[#14532D]"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                New Order
-              </Link>
+              {hasPermission('create_orders') && (
+                <Link
+                  to="/app/orders?new=1"
+                  className="hidden sm:inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-[#15803D] text-white text-xs font-medium hover:bg-[#14532D]"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  New Order
+                </Link>
+              )}
 
-              {activeSub && (
+              {activeSub && hasPermission('manage_subscription') && (
                 <Link to="/app/subscription" className="hidden xl:inline-flex">
                   <Badge
                     variant={
@@ -714,20 +788,40 @@ export function SupplierLayout() {
                 </div>
               }
             >
-              <Outlet />
+              {isRouteAllowed ? (
+                <Outlet />
+              ) : (
+                <div className="max-w-md mx-auto my-16 rounded-2xl border border-[#E2E8F0] bg-white p-8 text-center shadow-sm space-y-3">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-[#DC2626]">
+                    <ShieldCheck className="h-6 w-6" />
+                  </div>
+                  <h2 className="text-base font-bold text-[#0F172A]">Access Restricted</h2>
+                  <p className="text-xs text-[#64748B]">
+                    Your current role does not have permission to open <strong>{currentNavItem?.label ?? 'this page'}</strong>.
+                  </p>
+                  <Link
+                    to={firstAllowedRoute}
+                    className="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-[#047857] text-white text-xs font-semibold hover:bg-[#065F46]"
+                  >
+                    Go to My Workspace
+                  </Link>
+                </div>
+              )}
             </Suspense>
           )}
         </main>
       </div>
 
       {/* Contextual Mobile Floating Action Button */}
-      {!hideFab && !isPortalLocked && (
+      {!hideFab && !isPortalLocked && quickActions.length > 0 && (
         <div className="lg:hidden">
           <MobileFloatingAction
             actions={quickActions}
             label="Quick create"
             directAction={
-              location.pathname === '/app/orders' ? () => navigate('/app/orders?new=1') : undefined
+              location.pathname === '/app/orders' && hasPermission('create_orders')
+                ? () => navigate('/app/orders?new=1')
+                : undefined
             }
           />
         </div>
@@ -735,15 +829,7 @@ export function SupplierLayout() {
 
       {/* Dedicated Mobile Bottom Navigation */}
       <div className="lg:hidden">
-        <MobileBottomNavigation
-          items={[
-            { to: '/app', label: 'Home', icon: Home, end: true },
-            { to: '/app/orders', label: 'Orders', icon: ClipboardList },
-            { to: '/app/deliveries', label: 'Deliveries', icon: Truck },
-            { to: '/app/payments', label: 'Payments', icon: Wallet },
-            { label: 'More', icon: Grid, onClick: () => setMoreOpen(true), active: moreOpen },
-          ]}
-        />
+        <MobileBottomNavigation items={mobileBottomItems} />
       </div>
 
       {/* Searchable Grouped More Modules Sheet */}
