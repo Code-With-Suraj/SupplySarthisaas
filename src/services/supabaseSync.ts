@@ -10,6 +10,8 @@ import type {
   CustomerSite,
   DebitNote,
   Delivery,
+  GoodsReceipt,
+  InventoryItem,
   Invoice,
   Issue,
   LedgerEntry,
@@ -21,11 +23,20 @@ import type {
   PlanFeatureFlags,
   PlanFeatureKey,
   Product,
+  PurchaseOrder,
+  PurchaseOrderStatus,
   SitePrice,
+  StockMovement,
+  StockMovementType,
   Subscription,
   SupplierCustomer,
   Tenant,
   TenantMember,
+  Vendor,
+  VendorCreditNote,
+  VendorDebitNote,
+  VendorLedgerEntry,
+  VendorPayment,
 } from '@/types/database';
 
 function num(v: unknown, fallback = 0): number {
@@ -88,6 +99,15 @@ export interface LiveWorkspaceSnapshot {
   invoices: Invoice[];
   payments: Payment[];
   ledgerEntries: LedgerEntry[];
+  vendors: Vendor[];
+  purchaseOrders: PurchaseOrder[];
+  goodsReceipts: GoodsReceipt[];
+  inventoryItems: InventoryItem[];
+  stockMovements: StockMovement[];
+  vendorPayments: VendorPayment[];
+  vendorCreditNotes: VendorCreditNote[];
+  vendorDebitNotes: VendorDebitNote[];
+  vendorLedgerEntries: VendorLedgerEntry[];
   creditNotes: CreditNote[];
   debitNotes: DebitNote[];
   issues: Issue[];
@@ -126,6 +146,17 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
     issueItemsRes,
     notifsRes,
     auditsRes,
+    vendorsRes,
+    poRes,
+    poItemsRes,
+    grnRes,
+    grnItemsRes,
+    invStockRes,
+    stockMovRes,
+    vpRes,
+    vcnRes,
+    vdnRes,
+    vLedRes,
   ] = await Promise.all([
     supabase.from('tenants').select('*').eq('id', tenantId),
     supabase.from('tenant_members').select('*, profiles!tenant_members_user_id_fkey(full_name, email)').eq('tenant_id', tenantId),
@@ -154,6 +185,17 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
     supabase.from('issue_items').select('*').eq('tenant_id', tenantId),
     supabase.from('notifications').select('*').eq('tenant_id', tenantId).order('created_at', { ascending: false }),
     supabase.from('audit_logs').select('*').eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(50),
+    supabase.from('vendors').select('*').eq('tenant_id', tenantId).order('created_at', { ascending: false }),
+    supabase.from('purchase_orders').select('*').eq('tenant_id', tenantId).order('created_at', { ascending: false }),
+    supabase.from('purchase_order_items').select('*').eq('tenant_id', tenantId),
+    supabase.from('goods_receipts').select('*').eq('tenant_id', tenantId).order('created_at', { ascending: false }),
+    supabase.from('goods_receipt_items').select('*').eq('tenant_id', tenantId),
+    supabase.from('inventory_items').select('*').eq('tenant_id', tenantId),
+    supabase.from('stock_movements').select('*').eq('tenant_id', tenantId).order('created_at', { ascending: false }).limit(200),
+    supabase.from('vendor_payments').select('*').eq('tenant_id', tenantId).order('created_at', { ascending: false }),
+    supabase.from('vendor_credit_notes').select('*').eq('tenant_id', tenantId).order('created_at', { ascending: false }),
+    supabase.from('vendor_debit_notes').select('*').eq('tenant_id', tenantId).order('created_at', { ascending: false }),
+    supabase.from('vendor_ledger_entries').select('*').eq('tenant_id', tenantId).order('entry_date', { ascending: true }),
   ]);
 
   const catMap = new Map<string, string>();
@@ -698,6 +740,192 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
       created_at: String(dn.created_at ?? '').slice(0, 10),
     })),
     issues,
+    vendors: (vendorsRes.data ?? []).map((v) => ({
+      id: v.id,
+      tenant_id: v.tenant_id,
+      vendor_code: v.vendor_code,
+      business_name: v.business_name,
+      contact_person: v.contact_person ?? '',
+      mobile: v.mobile ?? '',
+      email: v.email ?? undefined,
+      gstin: v.gstin ?? undefined,
+      address: v.address ?? '',
+      city: v.city ?? '',
+      state: v.state ?? 'Delhi',
+      state_code: v.state_code ?? '07',
+      pin_code: v.pin_code ?? '',
+      payment_terms: v.payment_terms ?? 'Net 15 Days',
+      credit_period_days: num(v.credit_period_days, 15),
+      bank_details: v.bank_details ?? undefined,
+      status: (v.status as 'active' | 'inactive') ?? 'active',
+      created_at: String(v.created_at ?? '').slice(0, 10),
+    })),
+    purchaseOrders: (() => {
+      const itemsByPo = new Map<string, PurchaseOrder['items']>();
+      for (const it of poItemsRes.data ?? []) {
+        const arr = itemsByPo.get(it.po_id) ?? [];
+        arr.push({
+          id: it.id,
+          product_id: it.product_id,
+          product_name: it.product_name,
+          unit_code: it.unit_code,
+          hsn_sac_code: it.hsn_sac_code ?? undefined,
+          ordered_qty: num(it.ordered_qty),
+          received_qty: num(it.received_qty),
+          unit_rate: num(it.unit_rate),
+          gst_rate_pct: num(it.gst_rate_pct),
+          taxable_amount: num(it.taxable_amount),
+          cgst_amount: num(it.cgst_amount),
+          sgst_amount: num(it.sgst_amount),
+          igst_amount: num(it.igst_amount),
+          line_total: num(it.line_total),
+        });
+        itemsByPo.set(it.po_id, arr);
+      }
+      return (poRes.data ?? []).map((po) => ({
+        id: po.id,
+        tenant_id: po.tenant_id,
+        po_number: po.po_number,
+        vendor_id: po.vendor_id,
+        po_date: po.po_date,
+        expected_date: po.expected_date,
+        status: po.status as PurchaseOrderStatus,
+        is_inter_state: Boolean(po.is_inter_state),
+        subtotal_amount: num(po.subtotal_amount),
+        cgst_amount: num(po.cgst_amount),
+        sgst_amount: num(po.sgst_amount),
+        igst_amount: num(po.igst_amount),
+        tax_amount: num(po.tax_amount),
+        grand_total: num(po.grand_total),
+        remarks: po.remarks ?? undefined,
+        items: itemsByPo.get(po.id) ?? [],
+        created_at: String(po.created_at ?? '').slice(0, 10),
+      }));
+    })(),
+    goodsReceipts: (() => {
+      const itemsByGrn = new Map<string, GoodsReceipt['items']>();
+      for (const it of grnItemsRes.data ?? []) {
+        const arr = itemsByGrn.get(it.grn_id) ?? [];
+        arr.push({
+          id: it.id,
+          po_item_id: it.po_item_id ?? '',
+          product_id: it.product_id,
+          product_name: it.product_name,
+          unit_code: it.unit_code,
+          received_qty: num(it.received_qty),
+          unit_rate: num(it.unit_rate),
+          batch_number: it.batch_number ?? undefined,
+          expiry_date: it.expiry_date ?? undefined,
+        });
+        itemsByGrn.set(it.grn_id, arr);
+      }
+      return (grnRes.data ?? []).map((g) => ({
+        id: g.id,
+        tenant_id: g.tenant_id,
+        grn_number: g.grn_number,
+        po_id: g.po_id,
+        po_number: g.po_number,
+        vendor_id: g.vendor_id,
+        vendor_bill_number: g.vendor_bill_number ?? undefined,
+        received_date: g.received_date,
+        warehouse_location: g.warehouse_location ?? 'Main Store',
+        remarks: g.remarks ?? undefined,
+        total_value: num(g.total_value),
+        items: itemsByGrn.get(g.id) ?? [],
+        created_at: String(g.created_at ?? '').slice(0, 10),
+      }));
+    })(),
+    inventoryItems: (invStockRes.data ?? []).map((i) => ({
+      id: i.id,
+      tenant_id: i.tenant_id,
+      product_id: i.product_id,
+      stock_qty: num(i.on_hand_qty),
+      reorder_level: num(i.reorder_level, 10),
+      target_level: num(i.target_stock_qty, 100),
+      avg_cost: num(i.avg_cost),
+      warehouse_location: i.warehouse_bin ?? 'Main Store',
+      updated_at: String(i.updated_at ?? ''),
+    })),
+    stockMovements: (stockMovRes.data ?? []).map((m) => {
+      const prod = prodNameMap.get(m.product_id);
+      const q = num(m.qty);
+      return {
+        id: m.id,
+        tenant_id: m.tenant_id,
+        product_id: m.product_id,
+        product_name: prod?.name ?? 'Product',
+        unit_code: prod?.unit ?? 'KG',
+        movement_type: m.movement_type as StockMovementType,
+        qty_in: q > 0 ? q : 0,
+        qty_out: q < 0 ? Math.abs(q) : 0,
+        balance_after: num(m.balance_after),
+        unit_cost: num(m.unit_cost),
+        reference_doc: m.reference_number ?? undefined,
+        remarks: m.remarks ?? undefined,
+        created_by: m.actor_user_id ?? 'System',
+        created_at: String(m.created_at ?? ''),
+      };
+    }),
+    vendorPayments: (vpRes.data ?? []).map((vp) => ({
+      id: vp.id,
+      tenant_id: vp.tenant_id,
+      voucher_number: vp.voucher_number,
+      vendor_id: vp.vendor_id,
+      po_id: vp.po_id ?? undefined,
+      payment_date: vp.payment_date,
+      payment_mode: vp.payment_mode,
+      amount: num(vp.amount),
+      reference_number: vp.reference_number ?? undefined,
+      bank_name: vp.bank_name ?? undefined,
+      remarks: vp.remarks ?? undefined,
+      status: vp.status,
+      reversed_at: vp.reversed_at ?? undefined,
+      reversal_reason: vp.reversal_reason ?? undefined,
+      created_at: String(vp.created_at ?? '').slice(0, 10),
+    })),
+    vendorCreditNotes: (vcnRes.data ?? []).map((cn) => ({
+      id: cn.id,
+      tenant_id: cn.tenant_id,
+      note_number: cn.note_number,
+      vendor_id: cn.vendor_id,
+      po_id: cn.po_id ?? undefined,
+      note_date: cn.note_date,
+      reason: cn.reason,
+      subtotal_amount: num(cn.subtotal_amount),
+      tax_amount: num(cn.tax_amount),
+      total_amount: num(cn.total_amount),
+      status: cn.status,
+      remarks: cn.remarks ?? undefined,
+      created_at: String(cn.created_at ?? '').slice(0, 10),
+    })),
+    vendorDebitNotes: (vdnRes.data ?? []).map((dn) => ({
+      id: dn.id,
+      tenant_id: dn.tenant_id,
+      note_number: dn.note_number,
+      vendor_id: dn.vendor_id,
+      po_id: dn.po_id ?? undefined,
+      note_date: dn.note_date,
+      reason: dn.reason,
+      subtotal_amount: num(dn.subtotal_amount),
+      tax_amount: num(dn.tax_amount),
+      total_amount: num(dn.total_amount),
+      status: dn.status,
+      remarks: dn.remarks ?? undefined,
+      created_at: String(dn.created_at ?? '').slice(0, 10),
+    })),
+    vendorLedgerEntries: (vLedRes.data ?? []).map((l) => ({
+      id: l.id,
+      tenant_id: l.tenant_id,
+      vendor_id: l.vendor_id,
+      entry_date: l.entry_date,
+      doc_type: l.doc_type,
+      doc_id: l.doc_id ?? undefined,
+      doc_number: l.doc_number,
+      particulars: l.particulars,
+      debit: num(l.debit),
+      credit: num(l.credit),
+      created_at: String(l.created_at ?? ''),
+    })),
     notifications: (notifsRes.data ?? []).map((n) => ({
       id: n.id,
       tenant_id: n.tenant_id ?? undefined,
@@ -1001,6 +1229,382 @@ export async function sbLinkBuyerAccessByEmail(): Promise<{
     linked_sites: row.linked_sites ?? 0,
     has_buyer_access: Boolean(row.has_buyer_access),
   };
+}
+
+export async function sbCreateVendor(
+  tenantId: string,
+  v: Omit<Vendor, 'id' | 'tenant_id' | 'created_at'>
+): Promise<{ id?: string; error?: string }> {
+  if (!supabase) return { error: 'Supabase not configured' };
+  const { data, error } = await supabase
+    .from('vendors')
+    .insert({
+      tenant_id: tenantId,
+      vendor_code: v.vendor_code,
+      business_name: v.business_name,
+      contact_person: v.contact_person ?? '',
+      mobile: v.mobile ?? '',
+      email: v.email?.trim() ? v.email.trim().toLowerCase() : null,
+      gstin: v.gstin?.trim() ? v.gstin.trim().toUpperCase() : null,
+      address: v.address ?? '',
+      city: v.city ?? '',
+      state: v.state ?? 'Delhi',
+      state_code: v.state_code ?? '07',
+      pin_code: v.pin_code ?? '',
+      payment_terms: v.payment_terms ?? 'Net 15 Days',
+      credit_period_days: v.credit_period_days ?? 15,
+      bank_details: v.bank_details ?? null,
+      status: v.status ?? 'active',
+    })
+    .select('id')
+    .single();
+  return { id: data?.id as string | undefined, error: error?.message };
+}
+
+export async function sbUpdateVendor(
+  tenantId: string,
+  vendorId: string,
+  patch: Partial<Omit<Vendor, 'id' | 'tenant_id' | 'created_at'>>
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: 'Supabase not configured' };
+  const payload: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (patch.vendor_code !== undefined) payload.vendor_code = patch.vendor_code;
+  if (patch.business_name !== undefined) payload.business_name = patch.business_name;
+  if (patch.contact_person !== undefined) payload.contact_person = patch.contact_person;
+  if (patch.mobile !== undefined) payload.mobile = patch.mobile;
+  if (patch.email !== undefined) payload.email = patch.email?.trim() ? patch.email.trim().toLowerCase() : null;
+  if (patch.gstin !== undefined) payload.gstin = patch.gstin?.trim() ? patch.gstin.trim().toUpperCase() : null;
+  if (patch.address !== undefined) payload.address = patch.address;
+  if (patch.city !== undefined) payload.city = patch.city;
+  if (patch.state !== undefined) payload.state = patch.state;
+  if (patch.state_code !== undefined) payload.state_code = patch.state_code;
+  if (patch.pin_code !== undefined) payload.pin_code = patch.pin_code;
+  if (patch.payment_terms !== undefined) payload.payment_terms = patch.payment_terms;
+  if (patch.credit_period_days !== undefined) payload.credit_period_days = patch.credit_period_days;
+  if (patch.bank_details !== undefined) payload.bank_details = patch.bank_details ?? null;
+  if (patch.status !== undefined) payload.status = patch.status;
+  const { error } = await supabase
+    .from('vendors')
+    .update(payload)
+    .eq('tenant_id', tenantId)
+    .eq('id', vendorId);
+  return { error: error?.message };
+}
+
+export async function sbCreatePurchaseOrder(po: PurchaseOrder): Promise<{ id?: string; error?: string }> {
+  if (!supabase) return { error: 'Supabase not configured' };
+  const { data: poRow, error: poErr } = await supabase
+    .from('purchase_orders')
+    .insert({
+      tenant_id: po.tenant_id,
+      po_number: po.po_number,
+      vendor_id: po.vendor_id,
+      po_date: po.po_date,
+      expected_date: po.expected_date,
+      status: po.status,
+      is_inter_state: po.is_inter_state,
+      subtotal_amount: po.subtotal_amount,
+      cgst_amount: po.cgst_amount,
+      sgst_amount: po.sgst_amount,
+      igst_amount: po.igst_amount,
+      tax_amount: po.tax_amount,
+      grand_total: po.grand_total,
+      remarks: po.remarks ?? null,
+    })
+    .select('id')
+    .single();
+  if (poErr || !poRow) return { error: poErr?.message ?? 'Failed to insert PO' };
+
+  const poId = poRow.id as string;
+  if (po.items.length > 0) {
+    const { error: itemsErr } = await supabase.from('purchase_order_items').insert(
+      po.items.map((it) => ({
+        tenant_id: po.tenant_id,
+        po_id: poId,
+        product_id: it.product_id,
+        product_name: it.product_name,
+        unit_code: it.unit_code,
+        hsn_sac_code: it.hsn_sac_code ?? null,
+        ordered_qty: it.ordered_qty,
+        received_qty: it.received_qty,
+        unit_rate: it.unit_rate,
+        gst_rate_pct: it.gst_rate_pct,
+        taxable_amount: it.taxable_amount,
+        cgst_amount: it.cgst_amount,
+        sgst_amount: it.sgst_amount,
+        igst_amount: it.igst_amount,
+        line_total: it.line_total,
+      }))
+    );
+    if (itemsErr) return { id: poId, error: itemsErr.message };
+  }
+  return { id: poId };
+}
+
+export async function sbUpdatePurchaseOrderStatus(
+  tenantId: string,
+  poId: string,
+  status: PurchaseOrderStatus
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: 'Supabase not configured' };
+  const { error } = await supabase
+    .from('purchase_orders')
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq('tenant_id', tenantId)
+    .eq('id', poId);
+  return { error: error?.message };
+}
+
+export async function sbRecordGoodsReceipt(params: {
+  grn: GoodsReceipt;
+  poStatus: PurchaseOrderStatus;
+  poItemUpdates: { id: string; received_qty: number }[];
+  ledgerEntry?: Omit<VendorLedgerEntry, 'id' | 'created_at'>;
+}): Promise<{ error?: string }> {
+  if (!supabase) return { error: 'Supabase not configured' };
+  const { grn } = params;
+  const { data: grnRow, error: grnErr } = await supabase
+    .from('goods_receipts')
+    .insert({
+      tenant_id: grn.tenant_id,
+      grn_number: grn.grn_number,
+      po_id: grn.po_id,
+      po_number: grn.po_number,
+      vendor_id: grn.vendor_id,
+      vendor_bill_number: grn.vendor_bill_number ?? null,
+      received_date: grn.received_date,
+      warehouse_location: grn.warehouse_location,
+      remarks: grn.remarks ?? null,
+      total_value: grn.total_value,
+    })
+    .select('id')
+    .single();
+  if (grnErr || !grnRow) return { error: grnErr?.message ?? 'Failed to insert GRN' };
+
+  const grnId = grnRow.id as string;
+  if (grn.items.length > 0) {
+    await supabase.from('goods_receipt_items').insert(
+      grn.items.map((it) => ({
+        tenant_id: grn.tenant_id,
+        grn_id: grnId,
+        po_item_id: it.po_item_id || null,
+        product_id: it.product_id,
+        product_name: it.product_name,
+        unit_code: it.unit_code,
+        received_qty: it.received_qty,
+        unit_rate: it.unit_rate,
+        batch_number: it.batch_number ?? null,
+        expiry_date: it.expiry_date ?? null,
+      }))
+    );
+
+    // Update inventory_items & log purchase_inward movement in stock_movements
+    for (const it of grn.items) {
+      await sbRecordStockAdjustment({
+        tenantId: grn.tenant_id,
+        productId: it.product_id,
+        movementType: 'purchase_inward',
+        qty: it.received_qty,
+        unitCost: it.unit_rate,
+        referenceNumber: grn.grn_number,
+        remarks: `GRN ${grn.grn_number} against ${grn.po_number}`,
+      });
+    }
+  }
+
+  for (const upd of params.poItemUpdates) {
+    await supabase
+      .from('purchase_order_items')
+      .update({ received_qty: upd.received_qty })
+      .eq('tenant_id', grn.tenant_id)
+      .eq('id', upd.id);
+  }
+  await supabase
+    .from('purchase_orders')
+    .update({ status: params.poStatus, updated_at: new Date().toISOString() })
+    .eq('tenant_id', grn.tenant_id)
+    .eq('id', grn.po_id);
+
+  if (params.ledgerEntry) {
+    await supabase.from('vendor_ledger_entries').insert({
+      tenant_id: params.ledgerEntry.tenant_id,
+      vendor_id: params.ledgerEntry.vendor_id,
+      entry_date: params.ledgerEntry.entry_date,
+      doc_type: params.ledgerEntry.doc_type,
+      doc_id: grnId,
+      doc_number: params.ledgerEntry.doc_number,
+      particulars: params.ledgerEntry.particulars,
+      debit: params.ledgerEntry.debit,
+      credit: params.ledgerEntry.credit,
+    });
+  }
+  return {};
+}
+
+export async function sbUpdateInventoryConfig(
+  tenantId: string,
+  productId: string,
+  patch: { reorder_level?: number; target_level?: number; warehouse_location?: string }
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: 'Supabase not configured' };
+  const payload: Record<string, unknown> = {
+    tenant_id: tenantId,
+    product_id: productId,
+    updated_at: new Date().toISOString(),
+  };
+  if (patch.reorder_level !== undefined) payload.reorder_level = patch.reorder_level;
+  if (patch.target_level !== undefined) payload.target_stock_qty = patch.target_level;
+  if (patch.warehouse_location !== undefined) payload.warehouse_bin = patch.warehouse_location;
+  const { error } = await supabase
+    .from('inventory_items')
+    .upsert(payload, { onConflict: 'tenant_id,product_id' });
+  return { error: error?.message };
+}
+
+export async function sbRecordVendorPayment(
+  vp: VendorPayment,
+  ledgerEntry?: Omit<VendorLedgerEntry, 'id' | 'created_at'>
+): Promise<{ id?: string; error?: string }> {
+  if (!supabase) return { error: 'Supabase not configured' };
+  const { data, error } = await supabase
+    .from('vendor_payments')
+    .insert({
+      tenant_id: vp.tenant_id,
+      voucher_number: vp.voucher_number,
+      vendor_id: vp.vendor_id,
+      po_id: vp.po_id ?? null,
+      payment_date: vp.payment_date,
+      payment_mode: vp.payment_mode,
+      amount: vp.amount,
+      reference_number: vp.reference_number ?? null,
+      bank_name: vp.bank_name ?? null,
+      remarks: vp.remarks ?? null,
+      status: vp.status,
+    })
+    .select('id')
+    .single();
+  if (error || !data) return { error: error?.message };
+  if (ledgerEntry) {
+    await supabase.from('vendor_ledger_entries').insert({
+      tenant_id: ledgerEntry.tenant_id,
+      vendor_id: ledgerEntry.vendor_id,
+      entry_date: ledgerEntry.entry_date,
+      doc_type: ledgerEntry.doc_type,
+      doc_id: data.id,
+      doc_number: ledgerEntry.doc_number,
+      particulars: ledgerEntry.particulars,
+      debit: ledgerEntry.debit,
+      credit: ledgerEntry.credit,
+    });
+  }
+  return { id: data.id as string };
+}
+
+export async function sbReverseVendorPayment(
+  tenantId: string,
+  paymentId: string,
+  reason: string,
+  reversalEntry?: Omit<VendorLedgerEntry, 'id' | 'created_at'>
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: 'Supabase not configured' };
+  const { error } = await supabase
+    .from('vendor_payments')
+    .update({ status: 'reversed', reversed_at: new Date().toISOString(), reversal_reason: reason })
+    .eq('tenant_id', tenantId)
+    .eq('id', paymentId);
+  if (error) return { error: error.message };
+  if (reversalEntry) {
+    await supabase.from('vendor_ledger_entries').insert({
+      tenant_id: reversalEntry.tenant_id,
+      vendor_id: reversalEntry.vendor_id,
+      entry_date: reversalEntry.entry_date,
+      doc_type: reversalEntry.doc_type,
+      doc_id: paymentId,
+      doc_number: reversalEntry.doc_number,
+      particulars: reversalEntry.particulars,
+      debit: reversalEntry.debit,
+      credit: reversalEntry.credit,
+    });
+  }
+  return {};
+}
+
+export async function sbCreateVendorCreditNote(
+  note: VendorCreditNote,
+  ledgerEntry?: Omit<VendorLedgerEntry, 'id' | 'created_at'>
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: 'Supabase not configured' };
+  const { data, error } = await supabase
+    .from('vendor_credit_notes')
+    .insert({
+      tenant_id: note.tenant_id,
+      note_number: note.note_number,
+      vendor_id: note.vendor_id,
+      po_id: note.po_id ?? null,
+      note_date: note.note_date,
+      reason: note.reason,
+      subtotal_amount: note.subtotal_amount,
+      tax_amount: note.tax_amount,
+      total_amount: note.total_amount,
+      status: note.status,
+      remarks: note.remarks ?? null,
+    })
+    .select('id')
+    .single();
+  if (error || !data) return { error: error?.message };
+  if (ledgerEntry) {
+    await supabase.from('vendor_ledger_entries').insert({
+      tenant_id: ledgerEntry.tenant_id,
+      vendor_id: ledgerEntry.vendor_id,
+      entry_date: ledgerEntry.entry_date,
+      doc_type: ledgerEntry.doc_type,
+      doc_id: data.id,
+      doc_number: ledgerEntry.doc_number,
+      particulars: ledgerEntry.particulars,
+      debit: ledgerEntry.debit,
+      credit: ledgerEntry.credit,
+    });
+  }
+  return {};
+}
+
+export async function sbCreateVendorDebitNote(
+  note: VendorDebitNote,
+  ledgerEntry?: Omit<VendorLedgerEntry, 'id' | 'created_at'>
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: 'Supabase not configured' };
+  const { data, error } = await supabase
+    .from('vendor_debit_notes')
+    .insert({
+      tenant_id: note.tenant_id,
+      note_number: note.note_number,
+      vendor_id: note.vendor_id,
+      po_id: note.po_id ?? null,
+      note_date: note.note_date,
+      reason: note.reason,
+      subtotal_amount: note.subtotal_amount,
+      tax_amount: note.tax_amount,
+      total_amount: note.total_amount,
+      status: note.status,
+      remarks: note.remarks ?? null,
+    })
+    .select('id')
+    .single();
+  if (error || !data) return { error: error?.message };
+  if (ledgerEntry) {
+    await supabase.from('vendor_ledger_entries').insert({
+      tenant_id: ledgerEntry.tenant_id,
+      vendor_id: ledgerEntry.vendor_id,
+      entry_date: ledgerEntry.entry_date,
+      doc_type: ledgerEntry.doc_type,
+      doc_id: data.id,
+      doc_number: ledgerEntry.doc_number,
+      particulars: ledgerEntry.particulars,
+      debit: ledgerEntry.debit,
+      credit: ledgerEntry.credit,
+    });
+  }
+  return {};
 }
 
 export async function sbCreateSite(tenantId: string, s: Omit<CustomerSite, 'id' | 'tenant_id'>) {

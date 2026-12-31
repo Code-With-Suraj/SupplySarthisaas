@@ -73,6 +73,17 @@ import {
   sbCreateCustomerInvitation,
   sbCreateDebitNote,
   sbCreateSite,
+  sbCreateVendor,
+  sbUpdateVendor,
+  sbCreatePurchaseOrder,
+  sbUpdatePurchaseOrderStatus,
+  sbRecordGoodsReceipt,
+  sbRecordStockAdjustment,
+  sbUpdateInventoryConfig,
+  sbRecordVendorPayment,
+  sbReverseVendorPayment,
+  sbCreateVendorCreditNote,
+  sbCreateVendorDebitNote,
   sbCreateStaffInvitation,
   sbCreateManualInvoice,
   sbGenerateInvoice,
@@ -1468,6 +1479,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({
         vendors: state.vendors.map((v) => (v.id === existing.id ? updated : v)),
       });
+      if (state.dataSource === 'supabase') {
+        void sbUpdateVendor(tenantId, existing.id, vendor).then(() => get().syncFromSupabase(tenantId));
+      }
       return { ok: true, vendor: updated };
     }
     const created: Vendor = {
@@ -1478,6 +1492,25 @@ export const useAppStore = create<AppState>((set, get) => ({
       created_at: new Date().toISOString().slice(0, 10),
     };
     set({ vendors: [created, ...state.vendors] });
+    if (state.dataSource === 'supabase') {
+      void sbCreateVendor(tenantId, {
+        vendor_code: created.vendor_code,
+        business_name: created.business_name,
+        contact_person: created.contact_person,
+        mobile: created.mobile,
+        email: created.email,
+        gstin: created.gstin,
+        address: created.address,
+        city: created.city,
+        state: created.state,
+        state_code: created.state_code,
+        pin_code: created.pin_code,
+        payment_terms: created.payment_terms,
+        credit_period_days: created.credit_period_days,
+        bank_details: created.bank_details,
+        status: created.status,
+      }).then(() => get().syncFromSupabase(tenantId));
+    }
     return { ok: true, vendor: created };
   },
 
@@ -1485,6 +1518,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       vendors: get().vendors.map((v) => (v.tenant_id === tenantId && v.id === vendorId ? { ...v, status } : v)),
     });
+    if (get().dataSource === 'supabase') {
+      void sbUpdateVendor(tenantId, vendorId, { status }).then(() => get().syncFromSupabase(tenantId));
+    }
   },
 
   createPurchaseOrder: (params) => {
@@ -1576,6 +1612,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...state.auditLogs,
       ],
     });
+    if (state.dataSource === 'supabase') {
+      void sbCreatePurchaseOrder(created).then(() => get().syncFromSupabase(params.tenantId));
+    }
     return { ok: true, po: created };
   },
 
@@ -1589,6 +1628,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       purchaseOrders: state.purchaseOrders.map((p) => (p.id === poId ? { ...p, status } : p)),
     });
+    if (state.dataSource === 'supabase') {
+      void sbUpdatePurchaseOrderStatus(tenantId, poId, status).then(() => get().syncFromSupabase(tenantId));
+    }
     return { ok: true };
   },
 
@@ -1750,6 +1792,24 @@ export const useAppStore = create<AppState>((set, get) => ({
       vendorLedgerEntries: [...state.vendorLedgerEntries, vendorBillLedgerEntry],
       docCounters: nextCounters,
     });
+    if (state.dataSource === 'supabase') {
+      const updatedPo = updatedPOs.find((p) => p.id === po.id);
+      void sbRecordGoodsReceipt({
+        grn,
+        poStatus: updatedPo?.status ?? 'partially_received',
+        poItemUpdates: (updatedPo?.items ?? []).map((it) => ({ id: it.id, received_qty: it.received_qty })),
+        ledgerEntry: {
+          tenant_id: vendorBillLedgerEntry.tenant_id,
+          vendor_id: vendorBillLedgerEntry.vendor_id,
+          entry_date: vendorBillLedgerEntry.entry_date,
+          doc_type: vendorBillLedgerEntry.doc_type,
+          doc_number: vendorBillLedgerEntry.doc_number,
+          particulars: vendorBillLedgerEntry.particulars,
+          debit: vendorBillLedgerEntry.debit,
+          credit: vendorBillLedgerEntry.credit,
+        },
+      }).then(() => get().syncFromSupabase(params.tenantId));
+    }
     return { ok: true, grn };
   },
 
@@ -1816,6 +1876,17 @@ export const useAppStore = create<AppState>((set, get) => ({
       inventoryItems: nextInv,
       stockMovements: [movement, ...state.stockMovements],
     });
+    if (state.dataSource === 'supabase') {
+      void sbRecordStockAdjustment({
+        tenantId: params.tenantId,
+        productId: params.productId,
+        movementType: params.movementType,
+        qty: params.quantity,
+        unitCost: params.unitCost,
+        referenceNumber: movement.reference_doc,
+        remarks: movement.remarks,
+      }).then(() => get().syncFromSupabase(params.tenantId));
+    }
     return { ok: true, item: updatedItem };
   },
 
@@ -1848,6 +1919,9 @@ export const useAppStore = create<AppState>((set, get) => ({
           },
         ],
       });
+    }
+    if (state.dataSource === 'supabase') {
+      void sbUpdateInventoryConfig(tenantId, productId, patch).then(() => get().syncFromSupabase(tenantId));
     }
   },
 
@@ -1898,6 +1972,18 @@ export const useAppStore = create<AppState>((set, get) => ({
       vendorLedgerEntries: [...state.vendorLedgerEntries, ledgerEntry],
       docCounters: nextCounters,
     });
+    if (state.dataSource === 'supabase') {
+      void sbRecordVendorPayment(payment, {
+        tenant_id: ledgerEntry.tenant_id,
+        vendor_id: ledgerEntry.vendor_id,
+        entry_date: ledgerEntry.entry_date,
+        doc_type: ledgerEntry.doc_type,
+        doc_number: ledgerEntry.doc_number,
+        particulars: ledgerEntry.particulars,
+        debit: ledgerEntry.debit,
+        credit: ledgerEntry.credit,
+      }).then(() => get().syncFromSupabase(params.tenantId));
+    }
     return { ok: true, payment };
   },
 
@@ -1928,6 +2014,18 @@ export const useAppStore = create<AppState>((set, get) => ({
       ),
       vendorLedgerEntries: [...state.vendorLedgerEntries, revEntry],
     });
+    if (state.dataSource === 'supabase') {
+      void sbReverseVendorPayment(tenantId, paymentId, reason.trim() || 'Reversed', {
+        tenant_id: revEntry.tenant_id,
+        vendor_id: revEntry.vendor_id,
+        entry_date: revEntry.entry_date,
+        doc_type: revEntry.doc_type,
+        doc_number: revEntry.doc_number,
+        particulars: revEntry.particulars,
+        debit: revEntry.debit,
+        credit: revEntry.credit,
+      }).then(() => get().syncFromSupabase(tenantId));
+    }
     return { ok: true };
   },
 
@@ -1976,6 +2074,18 @@ export const useAppStore = create<AppState>((set, get) => ({
       vendorLedgerEntries: [...state.vendorLedgerEntries, ledgerEntry],
       docCounters: nextCounters,
     });
+    if (state.dataSource === 'supabase') {
+      void sbCreateVendorCreditNote(note, {
+        tenant_id: ledgerEntry.tenant_id,
+        vendor_id: ledgerEntry.vendor_id,
+        entry_date: ledgerEntry.entry_date,
+        doc_type: ledgerEntry.doc_type,
+        doc_number: ledgerEntry.doc_number,
+        particulars: ledgerEntry.particulars,
+        debit: ledgerEntry.debit,
+        credit: ledgerEntry.credit,
+      }).then(() => get().syncFromSupabase(params.tenantId));
+    }
     return { ok: true, note };
   },
 
@@ -2024,6 +2134,18 @@ export const useAppStore = create<AppState>((set, get) => ({
       vendorLedgerEntries: [...state.vendorLedgerEntries, ledgerEntry],
       docCounters: nextCounters,
     });
+    if (state.dataSource === 'supabase') {
+      void sbCreateVendorDebitNote(note, {
+        tenant_id: ledgerEntry.tenant_id,
+        vendor_id: ledgerEntry.vendor_id,
+        entry_date: ledgerEntry.entry_date,
+        doc_type: ledgerEntry.doc_type,
+        doc_number: ledgerEntry.doc_number,
+        particulars: ledgerEntry.particulars,
+        debit: ledgerEntry.debit,
+        credit: ledgerEntry.credit,
+      }).then(() => get().syncFromSupabase(params.tenantId));
+    }
     return { ok: true, note };
   },
 
