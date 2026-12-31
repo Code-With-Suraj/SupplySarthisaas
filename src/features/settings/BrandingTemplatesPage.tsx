@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  Eye,
   ImagePlus,
   Lock,
   Palette,
@@ -12,6 +13,10 @@ import {
 } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal } from '@/components/ui/primitives';
 import { PlanUpgradeGate } from '@/components/ui/PlanUpgradeGate';
+import {
+  DocumentTemplatePreview,
+  type PreviewBrandingProps,
+} from '@/features/settings/DocumentTemplatePreview';
 import { useAppStore } from '@/services/engine';
 import { supabase } from '@/lib/supabase';
 import { startRazorpayTemplateCheckout } from '@/services/razorpay';
@@ -137,6 +142,13 @@ export function BrandingTemplatesPage() {
     styleKey?: Exclude<StyleKey, 'basic'>;
   } | null>(null);
   const [paying, setPaying] = useState(false);
+
+  const [previewModal, setPreviewModal] = useState<{
+    styleKey: StyleKey;
+    styleName: string;
+    docType: DocType;
+    template?: DocumentTemplateRow;
+  } | null>(null);
 
   const reloadPurchases = async () => {
     if (!supabase || !tenantId) return;
@@ -320,6 +332,19 @@ export function BrandingTemplatesPage() {
 
   const accent = branding.accent_color || '#047857';
 
+  const previewBranding: PreviewBrandingProps = {
+    businessName: tenant?.name ?? 'Your Business Name',
+    gstin: tenant?.gstin,
+    city: tenant?.city ?? 'Noida',
+    state: tenant?.state ?? 'Uttar Pradesh',
+    phone: tenant?.mobile,
+    logoUrl: planFeatures.customBranding ? branding.logo_url : undefined,
+    signatureUrl: planFeatures.customBranding ? branding.signature_url : undefined,
+    tagline: planFeatures.customBranding ? branding.tagline : undefined,
+    footerNote: planFeatures.customBranding ? branding.footer_note : undefined,
+    accentOverride: planFeatures.customBranding ? branding.accent_color : undefined,
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -464,46 +489,32 @@ export function BrandingTemplatesPage() {
               </div>
             </div>
 
-            {/* Right: Live Mini PDF Header Preview */}
+            {/* Right: Real Live A4 Invoice Preview */}
             <div className="lg:col-span-5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] mb-2">
-                Live PDF Header Preview
-              </p>
-              <div className="rounded-xl border border-[#CBD5E1] bg-white shadow-sm overflow-hidden">
-                <div className="px-4 py-2 text-white text-[11px] font-bold tracking-wider flex items-center justify-between" style={{ backgroundColor: accent }}>
-                  <span>TAX INVOICE / PO</span>
-                  <span className="opacity-80 text-[10px]">ORIGINAL</span>
-                </div>
-                <div className="p-4 flex items-center gap-3 border-b border-[#E2E8F0]">
-                  {branding.logo_url ? (
-                    <img src={branding.logo_url} alt="Preview" className="h-10 w-10 rounded object-contain border border-[#E2E8F0] p-0.5 shrink-0" />
-                  ) : (
-                    <div
-                      className="h-10 w-10 rounded flex items-center justify-center text-white font-bold text-sm shrink-0"
-                      style={{ backgroundColor: accent }}
-                    >
-                      {(tenant?.name ?? 'S').slice(0, 1).toUpperCase()}
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="font-bold text-xs text-[#0F172A] truncate">{tenant?.name ?? 'Your Business Name'}</p>
-                    {branding.tagline && (
-                      <p className="text-[10px] font-medium truncate" style={{ color: accent }}>
-                        {branding.tagline}
-                      </p>
-                    )}
-                    <p className="text-[10px] text-[#64748B] truncate">
-                      GSTIN: {tenant?.gstin || 'Unregistered'} • {tenant?.city}, {tenant?.state}
-                    </p>
-                  </div>
-                </div>
-                <div className="px-4 py-2.5 bg-[#F8FAFC] flex items-center justify-between text-[10px] text-[#64748B]">
-                  <span className="truncate">{branding.footer_note || 'Computer-Generated Document'}</span>
-                  {branding.signature_url && (
-                    <img src={branding.signature_url} alt="Sign" className="h-5 object-contain ml-2" />
-                  )}
-                </div>
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                  Live Branded PDF Preview
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPreviewModal({
+                      styleKey: 'emerald',
+                      styleName: 'Your Branded Invoice',
+                      docType: 'invoice',
+                    })
+                  }
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#047857] hover:underline"
+                >
+                  <Eye className="w-3.5 h-3.5" /> Full Preview
+                </button>
               </div>
+              <DocumentTemplatePreview
+                docType="invoice"
+                styleKey="emerald"
+                branding={previewBranding}
+                compact
+              />
             </div>
           </div>
         </Card>
@@ -528,8 +539,30 @@ export function BrandingTemplatesPage() {
             const owned = isSetOwned(set.key);
             return (
               <Card key={set.key} className="p-4 flex flex-col justify-between gap-3">
-                <div className="space-y-2">
-                  <div className="h-2 w-full rounded-full" style={{ backgroundColor: set.accent }} />
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreviewModal({
+                        styleKey: set.key,
+                        styleName: set.name,
+                        docType: 'invoice',
+                      })
+                    }
+                    className="block w-full text-left group relative rounded-lg overflow-hidden cursor-pointer"
+                  >
+                    <DocumentTemplatePreview
+                      docType="invoice"
+                      styleKey={set.key}
+                      branding={{ ...previewBranding, accentOverride: undefined }}
+                      compact
+                    />
+                    <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-[#0F172A] shadow">
+                        <Eye className="w-3 h-3" /> Preview All 5 Docs
+                      </span>
+                    </span>
+                  </button>
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-xs font-bold text-[#0F172A]">{set.name}</p>
                     {owned ? (
@@ -543,28 +576,44 @@ export function BrandingTemplatesPage() {
                     Includes: Challan · Invoice · Note · PO · Ledger
                   </p>
                 </div>
-                {owned ? (
-                  <Button size="sm" variant="outline" disabled className="w-full">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#047857]" /> Set Unlocked
-                  </Button>
-                ) : (
+                <div className="space-y-1.5">
                   <Button
                     size="sm"
+                    variant="outline"
                     onClick={() =>
-                      setCheckoutInfo({
-                        title: `Buy ${set.name} Set`,
-                        amount: 499,
-                        description: `One-time payment to unlock all 5 document templates (Challan, Invoice, Note, PO & Ledger) in the ${set.name} style forever.`,
-                        purchaseType: 'style_set',
+                      setPreviewModal({
                         styleKey: set.key,
+                        styleName: set.name,
+                        docType: 'invoice',
                       })
                     }
-                    className="w-full"
-                    style={{ backgroundColor: set.accent }}
+                    className="w-full h-8 text-[11px]"
                   >
-                    Buy Set · ₹499
+                    <Eye className="w-3.5 h-3.5" /> Preview All 5 Docs
                   </Button>
-                )}
+                  {owned ? (
+                    <Button size="sm" variant="outline" disabled className="w-full">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#047857]" /> Set Unlocked
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        setCheckoutInfo({
+                          title: `Buy ${set.name} Set`,
+                          amount: 499,
+                          description: `One-time payment to unlock all 5 document templates (Challan, Invoice, Note, PO & Ledger) in the ${set.name} style forever.`,
+                          purchaseType: 'style_set',
+                          styleKey: set.key,
+                        })
+                      }
+                      className="w-full"
+                      style={{ backgroundColor: set.accent }}
+                    >
+                      Buy Set · ₹499
+                    </Button>
+                  )}
+                </div>
               </Card>
             );
           })}
@@ -615,22 +664,31 @@ export function BrandingTemplatesPage() {
                   }`}
                 >
                   <div className="space-y-2.5">
-                    {/* Miniature Template Graphic */}
-                    <div className="rounded-lg border border-[#E2E8F0] bg-white overflow-hidden shadow-xs">
-                      <div className="h-4 px-2 flex items-center justify-between text-[7px] font-bold text-white" style={{ backgroundColor: tpl.preview_accent }}>
-                        <span>{tpl.doc_type.toUpperCase()}</span>
-                        <span>{tpl.style_key.toUpperCase()}</span>
-                      </div>
-                      <div className="p-2 space-y-1.5">
-                        <div className="h-1.5 w-2/3 rounded bg-[#CBD5E1]" />
-                        <div className="h-1 w-1/2 rounded bg-[#E2E8F0]" />
-                        <div className="pt-1 space-y-1">
-                          <div className="h-1.5 w-full rounded bg-[#F1F5F9]" />
-                          <div className="h-1.5 w-full rounded bg-[#F1F5F9]" />
-                          <div className="h-1.5 w-3/4 rounded bg-[#E2E8F0]" />
-                        </div>
-                      </div>
-                    </div>
+                    {/* Real Miniature Document Preview */}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewModal({
+                          styleKey: tpl.style_key,
+                          styleName: tpl.name,
+                          docType: tpl.doc_type,
+                          template: tpl,
+                        })
+                      }
+                      className="block w-full text-left group relative rounded-lg overflow-hidden cursor-pointer"
+                    >
+                      <DocumentTemplatePreview
+                        docType={tpl.doc_type}
+                        styleKey={tpl.style_key}
+                        branding={{ ...previewBranding, accentOverride: undefined }}
+                        compact
+                      />
+                      <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#0F172A] shadow">
+                          <Eye className="w-3 h-3" /> Preview
+                        </span>
+                      </span>
+                    </button>
 
                     <div>
                       <div className="flex items-center justify-between gap-1">
@@ -694,6 +752,73 @@ export function BrandingTemplatesPage() {
           </div>
         )}
       </Card>
+
+      {/* Full-Size Live Document Preview Modal */}
+      <Modal
+        open={Boolean(previewModal)}
+        onClose={() => setPreviewModal(null)}
+        title={`Live Preview — ${previewModal?.styleName ?? ''}`}
+        maxWidth="max-w-3xl"
+      >
+        {previewModal && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {DOC_TABS.map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setPreviewModal((prev) => (prev ? { ...prev, docType: t.key } : null))}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      previewModal.docType === t.key
+                        ? 'bg-[#047857] text-white'
+                        : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              {previewModal.styleKey !== 'basic' && !isSetOwned(previewModal.styleKey) && (
+                <Badge variant="info">Sample Data Preview</Badge>
+              )}
+            </div>
+
+            <div className="bg-[#F1F5F9] p-3 sm:p-5 rounded-xl border border-[#E2E8F0] overflow-x-auto">
+              <DocumentTemplatePreview
+                docType={previewModal.docType}
+                styleKey={previewModal.styleKey}
+                branding={{ ...previewBranding, accentOverride: previewModal.styleName === 'Your Branded Invoice' ? branding.accent_color : undefined }}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
+              <Button variant="outline" onClick={() => setPreviewModal(null)}>
+                Close Preview
+              </Button>
+              {previewModal.styleKey !== 'basic' && !isSetOwned(previewModal.styleKey) && (
+                <Button
+                  className="bg-[#047857] hover:bg-[#065F46]"
+                  onClick={() => {
+                    const sk = previewModal.styleKey as Exclude<StyleKey, 'basic'>;
+                    const setInfo = THEME_SETS.find((s) => s.key === sk);
+                    setPreviewModal(null);
+                    setCheckoutInfo({
+                      title: `Buy ${setInfo?.name ?? previewModal.styleName} Set`,
+                      amount: 499,
+                      description: `One-time payment to unlock all 5 document templates (Challan, Invoice, Note, PO & Ledger) in this style forever.`,
+                      purchaseType: 'style_set',
+                      styleKey: sk,
+                    });
+                  }}
+                >
+                  Buy Complete 5-Doc Set · ₹499
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Honest One-Time Checkout Modal */}
       <Modal open={Boolean(checkoutInfo)} onClose={() => setCheckoutInfo(null)} title={checkoutInfo?.title ?? 'Template Checkout'}>
