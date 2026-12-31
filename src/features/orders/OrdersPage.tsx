@@ -11,8 +11,10 @@ import {
   X,
 } from 'lucide-react';
 import { Button, Card, Input, Label, Select } from '@/components/ui/primitives';
+import { PlanLimitBanner, PlanLimitModal } from '@/components/ui/PlanLimitBanner';
 import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { useAppStore } from '@/services/engine';
+import { evaluatePlanLimits } from '@/utils/planLimits';
 import { Order } from '@/types/database';
 import { formatINR } from '@/utils/formatters';
 import { cn } from '@/utils/cn';
@@ -60,6 +62,10 @@ export function OrdersPage() {
     customerPrices,
     sitePrices,
     ledgerEntries,
+    plans,
+    subscriptions,
+    tenantMembers,
+    invitations,
     syncStatus,
     syncFromSupabase,
     hasPermission,
@@ -71,6 +77,25 @@ export function OrdersPage() {
 
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const activeTenant = tenants.find((t) => t.id === tenantId);
+  const planLimits = evaluatePlanLimits({
+    tenantId,
+    plans,
+    subscriptions,
+    customers,
+    orders,
+    tenantMembers,
+    invitations,
+  });
+  const currentPlanName = planLimits.currentPlan?.name ?? planLimits.currentPlanCode.toUpperCase();
+  const [limitModalOpen, setLimitModalOpen] = useState(false);
+
+  const openNewOrder = () => {
+    if (planLimits.orders.status === 'reached') {
+      setLimitModalOpen(true);
+      return;
+    }
+    setNewOpen(true);
+  };
 
   const canCreate = hasPermission('create_orders');
   const canApprove = hasPermission('approve_orders');
@@ -373,7 +398,7 @@ export function OrdersPage() {
           {canCreate && (
             <Button
               size="sm"
-              onClick={() => setNewOpen(true)}
+              onClick={openNewOrder}
               className="hidden md:inline-flex bg-[#167A45] hover:bg-[#116338] text-white"
             >
               <Plus className="w-4 h-4" /> New Order
@@ -381,6 +406,8 @@ export function OrdersPage() {
           )}
         </div>
       </div>
+
+      <PlanLimitBanner summary={planLimits.orders} currentPlanName={currentPlanName} />
 
       {/* Loading / Error States */}
       {isLoading ? (
@@ -887,7 +914,7 @@ export function OrdersPage() {
         <div className="md:hidden fixed bottom-[64px] left-0 right-0 z-30 bg-white/95 backdrop-blur-sm border-t border-[#E4E7EC] px-4 py-2.5">
           <Button
             type="button"
-            onClick={() => setNewOpen(true)}
+            onClick={openNewOrder}
             className="w-full h-12 bg-[#167A45] hover:bg-[#116338] text-white text-sm font-semibold rounded-xl shadow-sm"
           >
             <Plus className="w-4 h-4" /> New Order
@@ -951,6 +978,14 @@ export function OrdersPage() {
         }}
         onViewOrder={(order) => openReviewDrawer(order)}
         onPlaceOrder={placeOrder}
+      />
+
+      <PlanLimitModal
+        open={limitModalOpen}
+        onClose={() => setLimitModalOpen(false)}
+        summary={planLimits.orders}
+        currentPlanName={currentPlanName}
+        actionLabel="Create more orders this month"
       />
     </div>
   );

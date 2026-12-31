@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Check, Copy, Lock, MessageCircle, Minus, ShieldCheck, UserPlus } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { PlanLimitBanner, PlanLimitModal } from '@/components/ui/PlanLimitBanner';
 import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { TenantRole } from '@/types/database';
+import { evaluatePlanLimits } from '@/utils/planLimits';
 import {
   ALL_PERMISSIONS,
   ASSIGNABLE_ROLES,
@@ -14,8 +16,30 @@ import {
 import { toast } from 'sonner';
 
 export function StaffPage() {
-  const { session, tenantMembers, invitations, updateStaffRole, inviteStaff, hasPermission } = useAppStore();
+  const {
+    session,
+    tenantMembers,
+    invitations,
+    plans,
+    subscriptions,
+    customers,
+    orders,
+    updateStaffRole,
+    inviteStaff,
+    hasPermission,
+  } = useAppStore();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
+  const planLimits = evaluatePlanLimits({
+    tenantId,
+    plans,
+    subscriptions,
+    customers,
+    orders,
+    tenantMembers,
+    invitations,
+  });
+  const currentPlanName = planLimits.currentPlan?.name ?? planLimits.currentPlanCode.toUpperCase();
+  const [limitModalOpen, setLimitModalOpen] = useState(false);
   const members = tenantMembers.filter((m) => m.tenant_id === tenantId);
   const staffInvites = invitations.filter((i) => i.tenant_id === tenantId && !i.customer_id);
   const currentActor = members.find((m) => m.user_id === session?.user.id);
@@ -84,6 +108,10 @@ export function StaffPage() {
         <Button
           size="sm"
           onClick={() => {
+            if (planLimits.staff.status === 'reached') {
+              setLimitModalOpen(true);
+              return;
+            }
             setInviteEmail('');
             setInviteMobile('');
             setInviteRole('sales_manager');
@@ -94,6 +122,8 @@ export function StaffPage() {
           <UserPlus className="w-3.5 h-3.5" /> Invite Staff
         </Button>
       </div>
+
+      <PlanLimitBanner summary={planLimits.staff} currentPlanName={currentPlanName} />
 
       {/* Mobile Staff Cards */}
       <div className="md:hidden space-y-3">
@@ -414,6 +444,14 @@ export function StaffPage() {
           </div>
         )}
       </Modal>
+
+      <PlanLimitModal
+        open={limitModalOpen}
+        onClose={() => setLimitModalOpen(false)}
+        summary={planLimits.staff}
+        currentPlanName={currentPlanName}
+        actionLabel="Add more staff members"
+      />
     </div>
   );
 }

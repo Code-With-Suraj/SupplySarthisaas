@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Copy, Edit3, Mail, MapPin, Plus, Search, ShieldAlert, Users } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
+import { PlanLimitBanner, PlanLimitModal } from '@/components/ui/PlanLimitBanner';
 import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
 import { calculateCreditSummary, canSupplierPlaceOrderOnBehalf } from '@/services/businessRules';
+import { evaluatePlanLimits } from '@/utils/planLimits';
 import { formatINR } from '@/utils/formatters';
 import { INDIAN_STATES, getStateCodeByName } from '@/utils/indiaStates';
 import { CustomerSite, SupplierCustomer } from '@/types/database';
@@ -96,12 +98,27 @@ export function CustomersPage() {
     sites,
     orders,
     ledgerEntries,
+    plans,
+    subscriptions,
+    tenantMembers,
+    invitations,
     createCustomer,
     updateCustomer,
     createSite,
     updateSite,
   } = useAppStore();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
+  const planLimits = evaluatePlanLimits({
+    tenantId,
+    plans,
+    subscriptions,
+    customers,
+    orders,
+    tenantMembers,
+    invitations,
+  });
+  const currentPlanName = planLimits.currentPlan?.name ?? planLimits.currentPlanCode.toUpperCase();
+  const [limitModalOpen, setLimitModalOpen] = useState(false);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
@@ -155,6 +172,10 @@ export function CustomersPage() {
   const selectedSites = sites.filter((s) => s.tenant_id === tenantId && s.customer_id === selectedId);
 
   const openAddCustomer = () => {
+    if (planLimits.customers.status === 'reached') {
+      setLimitModalOpen(true);
+      return;
+    }
     setEditingCustomerId(null);
     setForm(EMPTY_CUSTOMER_FORM);
     setCustomerModalOpen(true);
@@ -357,6 +378,8 @@ export function CustomersPage() {
           <Plus className="w-3.5 h-3.5" /> Add Customer
         </Button>
       </div>
+
+      <PlanLimitBanner summary={planLimits.customers} currentPlanName={currentPlanName} />
 
       <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="relative w-full sm:w-80">
@@ -1090,6 +1113,14 @@ export function CustomersPage() {
           </div>
         </form>
       </Modal>
+
+      <PlanLimitModal
+        open={limitModalOpen}
+        onClose={() => setLimitModalOpen(false)}
+        summary={planLimits.customers}
+        currentPlanName={currentPlanName}
+        actionLabel="Add more B2B customers"
+      />
     </div>
   );
 }
