@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 import { ProductThumbnail } from '@/components/ui/ProductThumbnail';
+import { SearchableSelect, type SearchableOption } from '@/components/ui/SearchableSelect';
 import { PlanUpgradeGate } from '@/components/ui/PlanUpgradeGate';
 import { useAppStore } from '@/services/engine';
 import { formatDateIN, formatINR, formatQty, round2 } from '@/utils/formatters';
@@ -258,6 +259,46 @@ export function PurchasesPage() {
     }
     return { taxable, tax, grand: round2(taxable + tax) };
   }, [poLines, selectedVendor]);
+
+  const vendorOptions = useMemo<SearchableOption[]>(
+    () =>
+      tVendors
+        .filter((v) => v.status === 'active')
+        .map((v) => ({
+          value: v.id,
+          label: v.business_name,
+          sublabel: `${v.city ? `${v.city}, ` : ''}${v.state}${v.gstin ? ` • ${v.gstin}` : ' • Unregistered'}`,
+        })),
+    [tVendors]
+  );
+
+  const productOptions = useMemo<SearchableOption[]>(
+    () =>
+      tProducts.map((p) => {
+        const inv = inventoryItems.find((i) => i.tenant_id === tenantId && i.product_id === p.id);
+        const onHand = inv?.stock_qty ?? 0;
+        const avgCost = inv?.avg_cost ?? round2((p.default_selling_price ?? 0) * 0.75);
+        return {
+          value: p.id,
+          label: `${p.name} (${p.unit_code})`,
+          sublabel: `Stock: ${formatQty(onHand)} ${p.unit_code} • Avg Cost: ${formatINR(avgCost)} • GST ${p.gst_rate_pct}%`,
+        };
+      }),
+    [tProducts, inventoryItems, tenantId]
+  );
+
+  const handleSelectPOProduct = (idx: number, productId: string) => {
+    const p = tProducts.find((x) => x.id === productId);
+    const inv = p ? inventoryItems.find((i) => i.tenant_id === tenantId && i.product_id === p.id) : undefined;
+    const next = [...poLines];
+    next[idx] = {
+      ...next[idx],
+      product_id: productId,
+      unit_rate: String(inv?.avg_cost ?? round2((p?.default_selling_price ?? 0) * 0.75)),
+      gst_rate_pct: String(p?.gst_rate_pct ?? 0),
+    };
+    setPoLines(next);
+  };
 
   const handleAddPOLine = () => {
     const first = tProducts[0];
@@ -748,49 +789,176 @@ export function PurchasesPage() {
       {/* Tab 6: Vendor Credit & Debit Notes */}
       {tab === 'notes' && <VendorNotesPanel tenantId={tenantId} search={search} />}
 
-      {/* Create PO Modal */}
-      <Modal open={poModalOpen} onClose={() => setPoModalOpen(false)} title="Create Purchase Order (PO)" maxWidth="max-w-3xl">
-        <form onSubmit={handleSavePO} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-1">
-              <Label>Vendor *</Label>
-              <Select required value={poVendorId} onChange={(e) => setPoVendorId(e.target.value)}>
-                {tVendors
-                  .filter((v) => v.status === 'active')
-                  .map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.business_name} ({v.state})
-                    </option>
-                  ))}
-              </Select>
-            </div>
-            <div>
-              <Label>PO Date *</Label>
-              <Input type="date" required value={poDate} onChange={(e) => setPoDate(e.target.value)} />
-            </div>
-            <div>
-              <Label>Expected Delivery *</Label>
-              <Input type="date" required value={poExpectedDate} onChange={(e) => setPoExpectedDate(e.target.value)} />
+      {/* Create PO Modal — Stitch Design with Searchable Vendor & Product Dropdowns */}
+      <Modal
+        open={poModalOpen}
+        onClose={() => setPoModalOpen(false)}
+        title="Create Purchase Order (PO)"
+        maxWidth="max-w-4xl"
+      >
+        <form onSubmit={handleSavePO} className="space-y-5">
+          {/* Header Meta Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-2 -mt-1">
+            <p className="text-xs text-[#64748B]">
+              Issue a GST-ready purchase order to your vendor
+            </p>
+            <Badge variant={isInterStatePreview ? 'info' : 'success'}>
+              {isInterStatePreview ? 'IGST Applies (Inter-State)' : 'CGST + SGST Applies (Intra-State)'}
+            </Badge>
+          </div>
+
+          {/* Vendor & Schedule Card */}
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
+              <div className="sm:col-span-6">
+                <Label>Vendor *</Label>
+                <SearchableSelect
+                  value={poVendorId}
+                  onChange={(val) => setPoVendorId(val)}
+                  options={vendorOptions}
+                  placeholder="Select vendor..."
+                  searchPlaceholder="Search vendor name, city, state or GSTIN..."
+                  emptyText="No active vendors match"
+                  ariaLabel="Select vendor"
+                  icon={Building2}
+                />
+                {selectedVendor && (
+                  <p className="mt-1.5 text-[11px] text-[#475569] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span>
+                      {selectedVendor.city ? `${selectedVendor.city}, ` : ''}
+                      {selectedVendor.state} ({selectedVendor.state_code})
+                    </span>
+                    <span aria-hidden="true" className="text-[#CBD5E1]">&bull;</span>
+                    <span className={selectedVendor.gstin ? 'font-mono text-[#047857] font-medium' : 'text-[#64748B]'}>
+                      {selectedVendor.gstin || 'Unregistered (No GST)'}
+                    </span>
+                  </p>
+                )}
+              </div>
+              <div className="sm:col-span-3">
+                <Label>PO Date *</Label>
+                <Input type="date" required value={poDate} onChange={(e) => setPoDate(e.target.value)} className="bg-white h-9" />
+              </div>
+              <div className="sm:col-span-3">
+                <Label>Expected Delivery *</Label>
+                <Input type="date" required value={poExpectedDate} onChange={(e) => setPoExpectedDate(e.target.value)} className="bg-white h-9" />
+              </div>
             </div>
           </div>
 
-          <div className="space-y-2">
+          {/* Order Items Section (overflow-visible so searchable dropdowns never clip) */}
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <Label className="mb-0">Order Items ({isInterStatePreview ? 'IGST Applies' : 'CGST + SGST Applies'})</Label>
+              <div>
+                <Label className="mb-0 text-[#0F172A] font-semibold">Order Items ({poLines.length})</Label>
+                <p className="text-[11px] text-[#64748B]">Search products by name, unit, or stock level</p>
+              </div>
               <Button type="button" size="sm" variant="outline" onClick={handleAddPOLine}>
                 <Plus className="w-3.5 h-3.5" /> Add Line
               </Button>
             </div>
-            <div className="border border-[#E2E8F0] rounded-lg overflow-hidden">
+
+            {/* Mobile Line Item Cards */}
+            <div className="sm:hidden space-y-2.5">
+              {poLines.map((line, idx) => {
+                const selectedProd = tProducts.find((x) => x.id === line.product_id);
+                const lineSub = round2((Number(line.ordered_qty) || 0) * (Number(line.unit_rate) || 0));
+                const lineTax = selectedVendor?.gstin ? round2((lineSub * (Number(line.gst_rate_pct) || 0)) / 100) : 0;
+                return (
+                  <div key={idx} className="rounded-xl border border-[#E2E8F0] bg-white p-3 space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <ProductThumbnail
+                        src={selectedProd?.image_url}
+                        alt={selectedProd?.name ?? 'Product'}
+                        size="sm"
+                        previewable
+                      />
+                      <SearchableSelect
+                        value={line.product_id}
+                        onChange={(val) => handleSelectPOProduct(idx, val)}
+                        options={productOptions}
+                        placeholder="Select product..."
+                        searchPlaceholder="Search product name or unit..."
+                        emptyText="No products match"
+                        ariaLabel="Select product"
+                        className="flex-1 min-w-0"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPoLines(poLines.filter((_, i) => i !== idx))}
+                        className="p-1.5 text-[#94A3B8] hover:text-[#DC2626]"
+                        aria-label="Remove item"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <span className="block text-[10px] font-medium text-[#64748B] mb-1">Qty</span>
+                        <Input
+                          type="number"
+                          min={0.01}
+                          step="any"
+                          className="text-right h-8"
+                          value={line.ordered_qty}
+                          onChange={(e) => {
+                            const next = [...poLines];
+                            next[idx] = { ...next[idx], ordered_qty: e.target.value };
+                            setPoLines(next);
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-medium text-[#64748B] mb-1">Rate (₹)</span>
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          className="text-right h-8"
+                          value={line.unit_rate}
+                          onChange={(e) => {
+                            const next = [...poLines];
+                            next[idx] = { ...next[idx], unit_rate: e.target.value };
+                            setPoLines(next);
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-medium text-[#64748B] mb-1">GST %</span>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={28}
+                          className="text-right h-8"
+                          value={line.gst_rate_pct}
+                          onChange={(e) => {
+                            const next = [...poLines];
+                            next[idx] = { ...next[idx], gst_rate_pct: e.target.value };
+                            setPoLines(next);
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between pt-1.5 border-t border-[#F1F5F9] text-xs">
+                      <span className="text-[#64748B]">Line Total</span>
+                      <span className="font-bold tabular-nums text-[#0F172A]">{formatINR(round2(lineSub + lineTax))}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table (overflow-visible so dropdown floats above border cleanly) */}
+            <div className="hidden sm:block border border-[#E2E8F0] rounded-xl bg-white overflow-visible">
               <table className="w-full text-xs">
                 <thead className="bg-[#F8FAFC] text-[#64748B] border-b border-[#E2E8F0]">
                   <tr>
-                    <th className="px-3 py-2 text-left">Product</th>
-                    <th className="px-3 py-2 text-right w-24">Qty</th>
-                    <th className="px-3 py-2 text-right w-28">Buy Rate (₹)</th>
-                    <th className="px-3 py-2 text-right w-20">GST %</th>
-                    <th className="px-3 py-2 text-right w-28">Line Total</th>
-                    <th className="px-2 py-2 w-9" />
+                    <th className="px-3 py-2.5 text-left font-semibold rounded-tl-xl">Product</th>
+                    <th className="px-3 py-2.5 text-right font-semibold w-24">Qty</th>
+                    <th className="px-3 py-2.5 text-right font-semibold w-28">Buy Rate (₹)</th>
+                    <th className="px-3 py-2.5 text-right font-semibold w-20">GST %</th>
+                    <th className="px-3 py-2.5 text-right font-semibold w-28">Line Total</th>
+                    <th className="px-2 py-2.5 w-10 rounded-tr-xl" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0]">
@@ -799,8 +967,8 @@ export function PurchasesPage() {
                     const lineSub = round2((Number(line.ordered_qty) || 0) * (Number(line.unit_rate) || 0));
                     const lineTax = selectedVendor?.gstin ? round2((lineSub * (Number(line.gst_rate_pct) || 0)) / 100) : 0;
                     return (
-                      <tr key={idx}>
-                        <td className="p-2">
+                      <tr key={idx} className="hover:bg-[#F8FAFC]/60">
+                        <td className="p-2.5">
                           <div className="flex items-center gap-2">
                             <ProductThumbnail
                               src={selectedProd?.image_url}
@@ -808,36 +976,24 @@ export function PurchasesPage() {
                               size="sm"
                               previewable
                             />
-                            <Select
-                              className="flex-1 min-w-0"
+                            <SearchableSelect
                               value={line.product_id}
-                              onChange={(e) => {
-                                const p = tProducts.find((x) => x.id === e.target.value);
-                                const inv = p ? inventoryItems.find((i) => i.tenant_id === tenantId && i.product_id === p.id) : undefined;
-                                const next = [...poLines];
-                                next[idx] = {
-                                  ...next[idx],
-                                  product_id: e.target.value,
-                                  unit_rate: String(inv?.avg_cost ?? round2((p?.default_selling_price ?? 0) * 0.75)),
-                                  gst_rate_pct: String(p?.gst_rate_pct ?? 0),
-                                };
-                                setPoLines(next);
-                              }}
-                            >
-                              {tProducts.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                  {p.name} ({p.unit_code})
-                                </option>
-                              ))}
-                            </Select>
+                              onChange={(val) => handleSelectPOProduct(idx, val)}
+                              options={productOptions}
+                              placeholder="Select product..."
+                              searchPlaceholder="Search product name, unit or stock..."
+                              emptyText="No products match"
+                              ariaLabel="Select product"
+                              className="flex-1 min-w-[200px]"
+                            />
                           </div>
                         </td>
-                        <td className="p-2">
+                        <td className="p-2.5">
                           <Input
                             type="number"
                             min={0.01}
                             step="any"
-                            className="text-right"
+                            className="text-right tabular-nums h-9"
                             value={line.ordered_qty}
                             onChange={(e) => {
                               const next = [...poLines];
@@ -846,12 +1002,12 @@ export function PurchasesPage() {
                             }}
                           />
                         </td>
-                        <td className="p-2">
+                        <td className="p-2.5">
                           <Input
                             type="number"
                             min={0}
                             step="0.01"
-                            className="text-right"
+                            className="text-right tabular-nums h-9"
                             value={line.unit_rate}
                             onChange={(e) => {
                               const next = [...poLines];
@@ -860,12 +1016,12 @@ export function PurchasesPage() {
                             }}
                           />
                         </td>
-                        <td className="p-2">
+                        <td className="p-2.5">
                           <Input
                             type="number"
                             min={0}
                             max={28}
-                            className="text-right"
+                            className="text-right tabular-nums h-9"
                             value={line.gst_rate_pct}
                             onChange={(e) => {
                               const next = [...poLines];
@@ -874,12 +1030,15 @@ export function PurchasesPage() {
                             }}
                           />
                         </td>
-                        <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatINR(round2(lineSub + lineTax))}</td>
+                        <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-[#0F172A]">
+                          {formatINR(round2(lineSub + lineTax))}
+                        </td>
                         <td className="p-2 text-center">
                           <button
                             type="button"
                             onClick={() => setPoLines(poLines.filter((_, i) => i !== idx))}
-                            className="p-1 text-[#94A3B8] hover:text-[#DC2626]"
+                            className="p-1.5 rounded-md text-[#94A3B8] hover:text-[#DC2626] hover:bg-red-50 transition-colors"
+                            aria-label="Remove line item"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -892,32 +1051,41 @@ export function PurchasesPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-            <div>
+          {/* Bottom 2-Column Footer: Remarks + Summary Card */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-stretch">
+            <div className="sm:col-span-7 flex flex-col">
               <Label>Remarks / Dispatch Instructions</Label>
-              <Input value={poRemarks} onChange={(e) => setPoRemarks(e.target.value)} placeholder="Grade A fresh lot, deliver before 7 AM" />
+              <textarea
+                rows={3}
+                value={poRemarks}
+                onChange={(e) => setPoRemarks(e.target.value)}
+                placeholder="Grade A fresh lot, deliver before 7 AM at Gate 2..."
+                className="flex-1 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2.5 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#047857] focus:ring-2 focus:ring-[#047857]/10 resize-none"
+              />
             </div>
-            <div className="p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs space-y-1">
+            <div className="sm:col-span-5 p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs space-y-2 flex flex-col justify-center">
               <div className="flex justify-between">
                 <span className="text-[#64748B]">Taxable Subtotal</span>
-                <span className="tabular-nums font-medium">{formatINR(poTotals.taxable)}</span>
+                <span className="tabular-nums font-semibold text-[#0F172A]">{formatINR(poTotals.taxable)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#64748B]">{isInterStatePreview ? 'IGST' : 'CGST + SGST'}</span>
-                <span className="tabular-nums font-medium">{formatINR(poTotals.tax)}</span>
+                <span className="tabular-nums font-semibold text-[#0F172A]">{formatINR(poTotals.tax)}</span>
               </div>
-              <div className="flex justify-between pt-1 border-t border-[#E2E8F0] text-sm font-bold text-[#0F172A]">
+              <div className="flex justify-between pt-2 border-t border-[#E2E8F0] text-sm font-bold text-[#0F172A]">
                 <span>Grand Total</span>
-                <span className="tabular-nums text-[#15803D]">{formatINR(poTotals.grand)}</span>
+                <span className="tabular-nums text-[#047857]">{formatINR(poTotals.grand)}</span>
               </div>
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
             <Button type="button" variant="outline" onClick={() => setPoModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit">Issue Purchase Order</Button>
+            <Button type="submit" className="bg-[#047857] hover:bg-[#065F46]">
+              Issue Purchase Order
+            </Button>
           </div>
         </form>
       </Modal>
