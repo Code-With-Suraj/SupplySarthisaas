@@ -14,6 +14,7 @@ import { Badge, Button, Card, Input, Label, Modal } from '@/components/ui/primit
 import { PlanUpgradeGate } from '@/components/ui/PlanUpgradeGate';
 import { useAppStore } from '@/services/engine';
 import { supabase } from '@/lib/supabase';
+import { startRazorpayTemplateCheckout } from '@/services/razorpay';
 import { getPlanFeatures } from '@/utils/planFeatures';
 import { formatINR } from '@/utils/formatters';
 import { compressImageToWebP } from '@/utils/image';
@@ -131,7 +132,50 @@ export function BrandingTemplatesPage() {
     title: string;
     amount: number;
     description: string;
+    purchaseType: 'single' | 'style_set';
+    templateId?: string;
+    styleKey?: Exclude<StyleKey, 'basic'>;
   } | null>(null);
+  const [paying, setPaying] = useState(false);
+
+  const reloadPurchases = async () => {
+    if (!supabase || !tenantId) return;
+    const { data } = await supabase
+      .from('tenant_template_purchases')
+      .select('id, purchase_type, template_id, style_key, payment_status')
+      .eq('tenant_id', tenantId)
+      .eq('payment_status', 'paid');
+    if (data) setPurchases(data as TemplatePurchaseRow[]);
+  };
+
+  const handlePayWithRazorpay = async () => {
+    if (!checkoutInfo || !tenantId) return;
+    setPaying(true);
+    try {
+      const res = await startRazorpayTemplateCheckout({
+        tenantId,
+        purchaseType: checkoutInfo.purchaseType,
+        templateId: checkoutInfo.templateId,
+        styleKey: checkoutInfo.styleKey,
+        prefill: {
+          name: session?.user.full_name,
+          email: session?.user.email,
+          contact: session?.user.mobile,
+        },
+      });
+      if (res.ok) {
+        await reloadPurchases();
+        toast.success('Payment verified! Template unlocked permanently.');
+        setCheckoutInfo(null);
+      } else if (res.status === 'dismissed') {
+        toast.info('Payment cancelled.');
+      } else {
+        toast.error(res.error ?? 'Razorpay payment failed.');
+      }
+    } finally {
+      setPaying(false);
+    }
+  };
 
   useEffect(() => {
     if (!supabase || !tenantId) {
@@ -511,6 +555,8 @@ export function BrandingTemplatesPage() {
                         title: `Buy ${set.name} Set`,
                         amount: 499,
                         description: `One-time payment to unlock all 5 document templates (Challan, Invoice, Note, PO & Ledger) in the ${set.name} style forever.`,
+                        purchaseType: 'style_set',
+                        styleKey: set.key,
                       })
                     }
                     className="w-full"
@@ -632,6 +678,8 @@ export function BrandingTemplatesPage() {
                             title: `Buy ${tpl.name}`,
                             amount: tpl.price_inr,
                             description: `One-time payment to unlock the ${tpl.name} template for ${tpl.doc_type.toUpperCase()} PDFs forever.`,
+                            purchaseType: 'single',
+                            templateId: tpl.id,
                           })
                         }
                         className="w-full h-8 text-[11px]"
@@ -656,15 +704,22 @@ export function BrandingTemplatesPage() {
               <span className="font-medium text-[#64748B]">One-Time Amount</span>
               <span className="text-lg font-bold text-[#0F172A] tabular-nums">{formatINR(checkoutInfo.amount)}</span>
             </div>
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900 flex items-start gap-2">
-              <ShieldCheck className="w-4 h-4 shrink-0 text-[#D97706] mt-0.5" />
+            <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-3 text-[#065F46] flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 shrink-0 text-[#047857] mt-0.5" />
               <p>
-                <strong>Payment Gateway Setup Pending (BLOCKED):</strong> Live Razorpay keys are not connected on this environment yet. Once Razorpay Edge Function credentials are enabled, one-time checkout will unlock this template automatically inside Supabase.
+                Secured by <strong>Razorpay</strong>. Verified server-side via HMAC signature — unlocks permanently right after payment.
               </p>
             </div>
             <div className="flex justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
-              <Button variant="outline" onClick={() => setCheckoutInfo(null)}>
-                Close
+              <Button variant="outline" disabled={paying} onClick={() => setCheckoutInfo(null)}>
+                Cancel
+              </Button>
+              <Button
+                disabled={paying || !canEdit}
+                onClick={() => void handlePayWithRazorpay()}
+                className="bg-[#047857] hover:bg-[#065F46]"
+              >
+                {paying ? 'Opening Razorpay...' : `Pay ${formatINR(checkoutInfo.amount)} with Razorpay`}
               </Button>
             </div>
           </div>

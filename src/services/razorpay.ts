@@ -186,3 +186,92 @@ export async function startRazorpaySubscriptionCheckout(params: {
   });
 }
 
+export async function startRazorpayTemplateCheckout(params: {
+  tenantId: string;
+  purchaseType: 'single' | 'style_set';
+  templateId?: string;
+  styleKey?: 'emerald' | 'navy' | 'tally' | 'minimal';
+  prefill?: { name?: string; email?: string; contact?: string };
+}): Promise<{ ok: boolean; status?: 'paid' | 'dismissed'; error?: string }> {
+  if (!supabase) {
+    return { ok: false, error: 'Supabase is not configured.' };
+  }
+
+  const sdkReady = await loadRazorpaySdk();
+  if (!sdkReady || !window.Razorpay) {
+    return { ok: false, error: 'Could not load Razorpay Checkout SDK. Check your internet connection.' };
+  }
+
+  const { data, error } = await supabase.functions.invoke<{
+    ok?: boolean;
+    order_id?: string;
+    amount?: number;
+    currency?: string;
+    key_id?: string;
+    label?: string;
+    error?: string;
+  }>('create-template-order', {
+    body: {
+      tenant_id: params.tenantId,
+      purchase_type: params.purchaseType,
+      template_id: params.templateId ?? null,
+      style_key: params.styleKey ?? null,
+    },
+  });
+
+  if (error || !data?.ok || !data.order_id || !data.key_id) {
+    return { ok: false, error: data?.error || error?.message || 'Failed to create Razorpay order.' };
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (res: { ok: boolean; status?: 'paid' | 'dismissed'; error?: string }) => {
+      if (settled) return;
+      settled = true;
+      resolve(res);
+    };
+
+    const rzp = new window.Razorpay!({
+      key: data.key_id!,
+      amount: data.amount!,
+      currency: data.currency || 'INR',
+      name: 'SupplySarthi',
+      description: data.label || 'Document Template Add-on (One-Time)',
+      order_id: data.order_id!,
+      prefill: params.prefill,
+      theme: { color: '#047857' },
+      modal: {
+        ondismiss: () => finish({ ok: false, status: 'dismissed' }),
+      },
+      handler: async (response) => {
+        try {
+          const { data: verifyData, error: verifyErr } = await supabase!.functions.invoke<{
+            ok?: boolean;
+            error?: string;
+          }>('verify-template-payment', {
+            body: {
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            },
+          });
+
+          if (verifyErr || !verifyData?.ok) {
+            finish({
+              ok: false,
+              error: verifyData?.error || verifyErr?.message || 'Payment signature verification failed.',
+            });
+            return;
+          }
+
+          finish({ ok: true, status: 'paid' });
+        } catch (err) {
+          finish({ ok: false, error: (err as Error).message || 'Verification failed.' });
+        }
+      },
+    });
+
+    rzp.open();
+  });
+}
+
