@@ -17,6 +17,8 @@ export interface PlanFeatureAccess {
   advancedAnalytics: boolean;
   /** Tenant Audit Logs (/app/audit-logs). Enabled on growth & business by default. */
   auditLogs: boolean;
+  /** Custom supplier logo, signature & brand accent color on PDFs. Growth & Business plans only. */
+  customBranding: boolean;
 }
 
 export const PLAN_FEATURE_META: Array<{
@@ -115,5 +117,6 @@ export function getPlanFeatures(
     chequeTracking: resolved.cheque_tracking,
     advancedAnalytics: resolved.advanced_analytics,
     auditLogs: resolved.audit_logs,
+    customBranding: planCode === 'growth' || planCode === 'business',
   };
 }

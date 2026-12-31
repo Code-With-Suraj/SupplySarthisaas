@@ -73,6 +73,7 @@ const TallyExportPage = lazy(() => import('@/features/tally/TallyExportPage').th
 const StaffPage = lazy(() => import('@/features/settings/StaffPage').then((m) => ({ default: m.StaffPage })));
 const SubscriptionPage = lazy(() => import('@/features/settings/SubscriptionPage').then((m) => ({ default: m.SubscriptionPage })));
 const BusinessSettingsPage = lazy(() => import('@/features/settings/BusinessSettingsPage').then((m) => ({ default: m.BusinessSettingsPage })));
+const BrandingTemplatesPage = lazy(() => import('@/features/settings/BrandingTemplatesPage').then((m) => ({ default: m.BrandingTemplatesPage })));
 const SupplierTestimonialsPage = lazy(() => import('@/features/testimonials/SupplierTestimonialsPage').then((m) => ({ default: m.SupplierTestimonialsPage })));
 
 const BuyerHomePage = lazy(() => import('@/buyer/BuyerPortalPages').then((m) => ({ default: m.BuyerHomePage })));
@@ -341,6 +342,7 @@ export function App() {
             <Route path="staff" element={<StaffPage />} />
             <Route path="subscription" element={<SubscriptionPage />} />
             <Route path="settings" element={<BusinessSettingsPage />} />
+            <Route path="branding" element={<BrandingTemplatesPage />} />
             <Route path="testimonials" element={<SupplierTestimonialsPage />} />
           </Route>
 
