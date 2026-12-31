@@ -6,6 +6,7 @@ export type PermissionKey =
   | 'approve_orders'
   | 'cancel_orders'
   | 'manage_deliveries'
+  | 'manage_dispatch'
   | 'view_assigned_deliveries'
   | 'manage_purchases'
   | 'manage_inventory'
@@ -46,6 +47,7 @@ export const ALL_PERMISSIONS: PermissionDefinition[] = [
   { key: 'approve_orders', module: 'Orders', label: 'Approve / Reject Orders', description: 'Accept or reject customer orders' },
   { key: 'cancel_orders', module: 'Orders', label: 'Cancel Orders', description: 'Cancel orders' },
   { key: 'manage_deliveries', module: 'Deliveries', label: 'Manage Deliveries', description: 'Record deliveries and generate challans' },
+  { key: 'manage_dispatch', module: 'Deliveries', label: 'Warehouse Dispatch & Returns', description: 'Record warehouse stock outward and verify returned stock' },
   { key: 'view_assigned_deliveries', module: 'Deliveries', label: 'Assigned Deliveries', description: 'View assigned deliveries only' },
   { key: 'manage_purchases', module: 'Procurement', label: 'Purchases & Vendors', description: 'Manage purchase orders, GRN, and vendors' },
   { key: 'manage_inventory', module: 'Inventory', label: 'Inventory & Stock', description: 'Manage stock levels and inventory adjustments' },
@@ -103,6 +105,13 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
     assignable: true,
   },
   {
+    code: 'dispatch_executive',
+    label: 'Dispatch Executive',
+    shortDesc: 'Warehouse stock outward, return verification & inventory updates',
+    badgeVariant: 'warning',
+    assignable: true,
+  },
+  {
     code: 'delivery_staff',
     label: 'Delivery Staff',
     shortDesc: 'View assigned deliveries & record dispatch / POD only',
@@ -151,7 +160,15 @@ export const ROLE_PERMISSION_MATRIX: Record<TenantRole, PermissionKey[]> = {
     'create_orders',
     'approve_orders',
     'manage_deliveries',
+    'manage_dispatch',
     'manage_inventory',
+  ],
+  dispatch_executive: [
+    'view_dashboard',
+    'manage_inventory',
+    'manage_dispatch',
+    'view_assigned_deliveries',
+    'manage_deliveries',
   ],
   delivery_staff: [
     'view_assigned_deliveries',

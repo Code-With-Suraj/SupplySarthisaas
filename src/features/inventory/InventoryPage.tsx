@@ -62,6 +62,8 @@ const MOVEMENT_LABELS: Record<StockMovementType, string> = {
   opening_stock: 'Opening Stock',
   purchase_inward: 'Purchase Inward (GRN)',
   sales_outward: 'Sales Dispatch (Challan)',
+  warehouse_dispatch_out: 'Warehouse Dispatch (-)',
+  return_in_warehouse: 'Returned to Warehouse (+)',
   adjustment_in: 'Adjustment (+)',
   adjustment_out: 'Adjustment (-)',
   wastage: 'Wastage / Spoilage',
@@ -95,7 +97,7 @@ export function InventoryPage() {
   // Stock Adjustment Modal
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjProductId, setAdjProductId] = useState('');
-  const [adjType, setAdjType] = useState<Exclude<StockMovementType, 'purchase_inward' | 'sales_outward'>>('adjustment_in');
+  const [adjType, setAdjType] = useState<Exclude<StockMovementType, 'purchase_inward' | 'sales_outward' | 'warehouse_dispatch_out' | 'return_in_warehouse'>>('adjustment_in');
   const [adjQty, setAdjQty] = useState('');
   const [adjCost, setAdjCost] = useState('');
   const [adjRef, setAdjRef] = useState('');
@@ -165,7 +167,7 @@ export function InventoryPage() {
   const lowStockCount = useMemo(() => rows.filter((r) => r.status === 'low_stock').length, [rows]);
   const outOfStockCount = useMemo(() => rows.filter((r) => r.status === 'out_of_stock').length, [rows]);
 
-  const openAdjust = (productId?: string, type: Exclude<StockMovementType, 'purchase_inward' | 'sales_outward'> = 'adjustment_in') => {
+  const openAdjust = (productId?: string, type: Exclude<StockMovementType, 'purchase_inward' | 'sales_outward' | 'warehouse_dispatch_out' | 'return_in_warehouse'> = 'adjustment_in') => {
     const pid = productId ?? tProducts[0]?.id ?? '';
     const match = rows.find((r) => r.product.id === pid);
     setAdjProductId(pid);
@@ -178,7 +180,7 @@ export function InventoryPage() {
   };
 
   const adjCurrentRow = rows.find((r) => r.product.id === adjProductId);
-  const adjIsInward = ['opening_stock', 'adjustment_in', 'return_in'].includes(adjType);
+  const adjIsInward = ['opening_stock', 'adjustment_in', 'return_in', 'return_in_warehouse'].includes(adjType);
   const adjPreviewQty = adjCurrentRow
     ? adjIsInward
       ? round2(adjCurrentRow.inv.stock_qty + (Number(adjQty) || 0))
@@ -618,7 +620,7 @@ export function InventoryPage() {
               <Label>Movement Type *</Label>
               <Select
                 value={adjType}
-                onChange={(e) => setAdjType(e.target.value as Exclude<StockMovementType, 'purchase_inward' | 'sales_outward'>)}
+                onChange={(e) => setAdjType(e.target.value as Exclude<StockMovementType, 'purchase_inward' | 'sales_outward' | 'warehouse_dispatch_out' | 'return_in_warehouse'>)}
               >
                 <option value="adjustment_in">Stock Count Correction (+)</option>
                 <option value="adjustment_out">Stock Count Correction (-)</option>

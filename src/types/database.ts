@@ -16,6 +16,7 @@ export type TenantRole =
   | 'sales_manager'
   | 'accountant'
   | 'order_operator'
+  | 'dispatch_executive'
   | 'delivery_staff'
   | 'read_only';
 
@@ -255,6 +256,9 @@ export interface OrderItem {
   gst_rate_pct: number;
   ordered_qty: number;
   delivered_qty: number;
+  dispatched_qty?: number;
+  returned_qty?: number;
+  wastage_qty?: number;
   unit_rate: number;
   rate_source: 'site' | 'customer' | 'default';
   line_subtotal: number;
@@ -309,6 +313,14 @@ export interface DeliveryItem {
   unit_code: UnitCode;
   delivered_qty: number;
   billed_qty: number;
+  dispatched_qty?: number;
+  pending_return_qty?: number;
+  returned_qty?: number;
+  wastage_qty?: number;
+  return_verification_status?: 'none' | 'pending' | 'verified';
+  return_verified_by?: string;
+  return_verified_at?: string;
+  return_remarks?: string;
   original_rate: number;
   billing_rate: number;
   gst_rate_pct: number;
@@ -724,6 +736,8 @@ export type StockMovementType =
   | 'opening_stock'
   | 'purchase_inward'
   | 'sales_outward'
+  | 'warehouse_dispatch_out'
+  | 'return_in_warehouse'
   | 'adjustment_in'
   | 'adjustment_out'
   | 'wastage'

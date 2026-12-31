@@ -80,7 +80,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/app/orders', label: 'Orders', icon: ClipboardList, anyPerm: ['create_orders', 'approve_orders', 'cancel_orders'], desc: 'Customer orders & entry' },
       { to: '/app/demand', label: 'Demand Planning', icon: BarChart3, anyPerm: ['create_orders', 'approve_orders', 'manage_purchases', 'view_reports'], desc: 'Consolidated procurement' },
-      { to: '/app/deliveries', label: 'Deliveries', icon: Truck, anyPerm: ['view_assigned_deliveries', 'manage_deliveries'], desc: 'Dispatch & delivery tracking' },
+      { to: '/app/deliveries', label: 'Deliveries', icon: Truck, anyPerm: ['view_assigned_deliveries', 'manage_deliveries', 'manage_dispatch'], desc: 'Dispatch & delivery tracking' },
       { to: '/app/challans', label: 'Delivery Challans', icon: FileCheck, anyPerm: ['view_assigned_deliveries', 'manage_deliveries', 'generate_invoices'], desc: 'Challans & billing status' },
       { to: '/app/delivered-pricing', label: 'Delivered Pricing', icon: Tags, anyPerm: ['manage_pricing', 'generate_invoices'], desc: 'Revise rates before billing' },
     ],
@@ -89,7 +89,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'PROCUREMENT & STOCK',
     items: [
       { to: '/app/purchases', label: 'Purchases & Vendors', icon: ShoppingBag, perm: 'manage_purchases', desc: 'POs, GRN & vendor ledger' },
-      { to: '/app/inventory', label: 'Inventory & Stock', icon: Boxes, anyPerm: ['manage_inventory', 'manage_purchases'], desc: 'Stock movements & levels' },
+      { to: '/app/inventory', label: 'Inventory & Stock', icon: Boxes, anyPerm: ['manage_inventory', 'manage_purchases', 'manage_dispatch'], desc: 'Stock movements & levels' },
     ],
   },
   {

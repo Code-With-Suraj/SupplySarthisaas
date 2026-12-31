@@ -223,6 +223,9 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
       gst_rate_pct: num(oi.gst_rate_pct),
       ordered_qty: num(oi.ordered_qty),
       delivered_qty: num(oi.delivered_qty),
+      dispatched_qty: num(oi.dispatched_qty),
+      returned_qty: num(oi.returned_qty),
+      wastage_qty: num(oi.wastage_qty),
       unit_rate: num(oi.unit_rate),
       rate_source: oi.rate_source,
       line_subtotal: num(oi.line_subtotal),
@@ -287,6 +290,14 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
       unit_code: prod?.unit ?? 'KG',
       delivered_qty: num(di.delivered_qty),
       billed_qty: num(di.billed_qty),
+      dispatched_qty: num(di.dispatched_qty),
+      pending_return_qty: num(di.pending_return_qty),
+      returned_qty: num(di.returned_qty),
+      wastage_qty: num(di.wastage_qty),
+      return_verification_status: (di.return_verification_status as 'none' | 'pending' | 'verified') ?? 'none',
+      return_verified_by: di.return_verified_by ?? undefined,
+      return_verified_at: di.return_verified_at ?? undefined,
+      return_remarks: di.return_remarks ?? undefined,
       original_rate: num(di.original_rate),
       billing_rate: num(di.billing_rate),
       gst_rate_pct: num(di.gst_rate_pct),
@@ -1180,6 +1191,68 @@ export async function sbApplyOrderItemDecision(params: {
     .eq('id', params.orderId);
 }
 
+export async function sbRecordWarehouseDispatch(params: {
+  tenantId: string;
+  orderId: string;
+  items: { order_item_id: string; dispatched_qty: number }[];
+  remarks?: string;
+}): Promise<{ ok: boolean; dispatched_items?: number; error?: string }> {
+  if (!supabase) return { ok: false, error: 'Supabase not configured' };
+  const { data, error } = await supabase.rpc('record_warehouse_dispatch', {
+    p_tenant_id: params.tenantId,
+    p_order_id: params.orderId,
+    p_items: params.items,
+    p_remarks: params.remarks ?? null,
+  });
+  if (error) return { ok: false, error: error.message };
+  const row = (data ?? {}) as { ok?: boolean; dispatched_items?: number };
+  return { ok: Boolean(row.ok), dispatched_items: row.dispatched_items ?? 0 };
+}
+
+export async function sbVerifyDeliveryReturn(params: {
+  tenantId: string;
+  deliveryItemId: string;
+  verifiedReturnQty: number;
+  verifiedWastageQty: number;
+  remarks?: string;
+}): Promise<{ ok: boolean; new_on_hand_qty?: number; error?: string }> {
+  if (!supabase) return { ok: false, error: 'Supabase not configured' };
+  const { data, error } = await supabase.rpc('verify_delivery_return', {
+    p_tenant_id: params.tenantId,
+    p_delivery_item_id: params.deliveryItemId,
+    p_verified_return_qty: params.verifiedReturnQty,
+    p_verified_wastage_qty: params.verifiedWastageQty,
+    p_remarks: params.remarks ?? null,
+  });
+  if (error) return { ok: false, error: error.message };
+  const row = (data ?? {}) as { ok?: boolean; new_on_hand_qty?: number };
+  return { ok: Boolean(row.ok), new_on_hand_qty: row.new_on_hand_qty };
+}
+
+export async function sbRecordStockAdjustment(params: {
+  tenantId: string;
+  productId: string;
+  movementType: string;
+  qty: number;
+  unitCost?: number;
+  referenceNumber?: string;
+  remarks?: string;
+}): Promise<{ ok: boolean; balance_after?: number; error?: string }> {
+  if (!supabase) return { ok: false, error: 'Supabase not configured' };
+  const { data, error } = await supabase.rpc('record_stock_adjustment_rpc', {
+    p_tenant_id: params.tenantId,
+    p_product_id: params.productId,
+    p_movement_type: params.movementType,
+    p_qty: params.qty,
+    p_unit_cost: params.unitCost ?? 0,
+    p_reference_number: params.referenceNumber ?? null,
+    p_remarks: params.remarks ?? null,
+  });
+  if (error) return { ok: false, error: error.message };
+  const row = (data ?? {}) as { ok?: boolean; balance_after?: number };
+  return { ok: Boolean(row.ok), balance_after: row.balance_after };
+}
+
 export async function sbRecordDelivery(params: {
   tenantId: string; orderId: string; items: { order_item_id: string; delivered_qty: number }[];
   deliveryDate: string; receiverName?: string; remarks?: string; generateChallan?: boolean; challanShowRates?: boolean; idempotencyKey?: string;
@@ -1874,6 +1947,14 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
       unit_code: prod?.unit ?? 'KG',
       delivered_qty: num(di.delivered_qty),
       billed_qty: num(di.billed_qty),
+      dispatched_qty: num(di.dispatched_qty),
+      pending_return_qty: num(di.pending_return_qty),
+      returned_qty: num(di.returned_qty),
+      wastage_qty: num(di.wastage_qty),
+      return_verification_status: (di.return_verification_status as 'none' | 'pending' | 'verified') ?? 'none',
+      return_verified_by: di.return_verified_by ?? undefined,
+      return_verified_at: di.return_verified_at ?? undefined,
+      return_remarks: di.return_remarks ?? undefined,
       original_rate: num(di.original_rate),
       billing_rate: num(di.billing_rate),
       gst_rate_pct: num(di.gst_rate_pct),
@@ -1920,6 +2001,9 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
       gst_rate_pct: num(oi.gst_rate_pct),
       ordered_qty: num(oi.ordered_qty),
       delivered_qty: num(oi.delivered_qty),
+      dispatched_qty: num(oi.dispatched_qty),
+      returned_qty: num(oi.returned_qty),
+      wastage_qty: num(oi.wastage_qty),
       unit_rate: num(oi.unit_rate),
       rate_source: oi.rate_source,
       line_subtotal: num(oi.line_subtotal),
