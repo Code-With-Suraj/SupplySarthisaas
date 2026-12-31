@@ -99,6 +99,14 @@ export interface BusinessRegistrations {
   website?: string;
 }
 
+export interface DocumentBrandingConfig {
+  logo_url?: string;
+  signature_url?: string;
+  accent_color?: string;
+  tagline?: string;
+  footer_note?: string;
+}
+
 export interface BusinessSettings {
   tenant_id: string;
   financial_year_start_month: number;
@@ -120,6 +128,7 @@ export interface BusinessSettings {
   invoice_footer: string;
   terms_and_conditions: string;
   registrations?: BusinessRegistrations;
+  document_branding?: DocumentBrandingConfig;
   order_cutoff_time: string;
   /** Minutes after order creation during which buyers can edit/delete same-day delivery orders. Default: 30. 0 disables. */
   buyer_same_day_edit_window_minutes?: number;

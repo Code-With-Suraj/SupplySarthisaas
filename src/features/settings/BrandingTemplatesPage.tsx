@@ -134,6 +134,11 @@ export function BrandingTemplatesPage() {
         toast.error(error.message);
         return;
       }
+      useAppStore.setState((prev) => ({
+        businessSettings: prev.businessSettings.map((bs) =>
+          bs.tenant_id === tenantId ? { ...bs, document_branding: branding } : bs
+        ),
+      }));
       toast.success('Document branding saved! All PDFs will now reflect your custom branding.');
     } finally {
       setSavingBranding(false);

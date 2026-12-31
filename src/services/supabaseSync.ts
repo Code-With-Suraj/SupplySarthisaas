@@ -584,6 +584,7 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
       invoice_footer: b.invoice_footer ?? '',
       terms_and_conditions: b.terms_and_conditions ?? '',
       registrations: (b.registrations && typeof b.registrations === 'object') ? b.registrations : {},
+      document_branding: (b.document_branding && typeof b.document_branding === 'object') ? b.document_branding : {},
       order_cutoff_time: String(b.order_cutoff_time ?? '20:00').slice(0, 5),
       buyer_same_day_edit_window_minutes: num(b.buyer_same_day_edit_window_minutes, 30),
       buyer_future_edit_window_minutes: num(b.buyer_future_edit_window_minutes, 120),

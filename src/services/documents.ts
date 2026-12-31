@@ -38,7 +38,23 @@ const HEAD_BG: [number, number, number] = [235, 235, 235];
 const FOOT_BG: [number, number, number] = [242, 242, 242];
 const ALT_ROW_BG: [number, number, number] = [250, 250, 250];
 
-function drawPageFooters(doc: jsPDF, centerNote: string) {
+function hexToRgb(hex?: string): [number, number, number] | null {
+  if (!hex || !/^#?[0-9a-fA-F]{6}$/.test(hex)) return null;
+  const clean = hex.replace('#', '');
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function getDataUrlFormat(dataUrl: string): 'PNG' | 'JPEG' | 'WEBP' {
+  if (dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg')) return 'JPEG';
+  if (dataUrl.startsWith('data:image/webp')) return 'WEBP';
+  return 'PNG';
+}
+
+function drawPageFooters(doc: jsPDF, centerNote: string, footerOverride?: string) {
   const pageCount = doc.getNumberOfPages();
   for (let i = 1; i <= pageCount; i += 1) {
     doc.setPage(i);
@@ -48,7 +64,11 @@ function drawPageFooters(doc: jsPDF, centerNote: string) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.5);
     doc.setTextColor(...INK_MUTED);
-    doc.text('Computer-Generated Document  |  SupplySarthi (supplysarthi.in)', MARGIN_X, 291);
+    doc.text(
+      footerOverride?.trim() || 'Computer-Generated Document  |  SupplySarthi (supplysarthi.in)',
+      MARGIN_X,
+      291
+    );
     doc.text(centerNote, PAGE_W / 2, 291, { align: 'center' });
     doc.text(`Page ${i} of ${pageCount}`, PAGE_W - MARGIN_X, 291, { align: 'right' });
   }
@@ -71,21 +91,26 @@ function drawAccountingHeader(
   const { tenant, settings, title, copyLabel, metaRows } = params;
   const topY = 8;
 
-  // Title strip (no heavy ink fill — pure B&W crisp border)
-  doc.setFillColor(...HEAD_BG);
+  const branding = settings?.document_branding;
+  const accentRgb = hexToRgb(branding?.accent_color);
+  const hasLogo = Boolean(branding?.logo_url && branding.logo_url.startsWith('data:image/'));
+  const logoUrl = hasLogo ? branding!.logo_url! : '';
+
+  // Title strip (uses custom brand accent color when configured, else crisp B&W)
+  doc.setFillColor(...(accentRgb ?? HEAD_BG));
   doc.setDrawColor(...BORDER_DARK);
   doc.setLineWidth(0.35);
   doc.rect(MARGIN_X, topY, CONTENT_W, 6.5, 'FD');
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
-  doc.setTextColor(...INK_BLACK);
+  doc.setTextColor(...(accentRgb ? ([255, 255, 255] as [number, number, number]) : INK_BLACK));
   doc.text(title, PAGE_W / 2, topY + 4.5, { align: 'center' });
 
   if (copyLabel) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.2);
-    doc.setTextColor(...INK_DARK);
+    doc.setTextColor(...(accentRgb ? ([240, 240, 240] as [number, number, number]) : INK_DARK));
     doc.text(copyLabel, PAGE_W - MARGIN_X - 2, topY + 4.3, { align: 'right' });
   }
 
@@ -123,18 +148,37 @@ function drawAccountingHeader(
   doc.rect(MARGIN_X, boxY, CONTENT_W, boxH);
   doc.line(MARGIN_X + leftW, boxY, MARGIN_X + leftW, boxY + boxH);
 
-  // Left: Supplier identity
+  // Left: Supplier identity (+ optional Logo & Tagline)
+  const logoOffset = hasLogo ? 15 : 0;
+  if (hasLogo) {
+    try {
+      doc.addImage(logoUrl, getDataUrlFormat(logoUrl), MARGIN_X + 2.2, boxY + 2.2, 12, 12);
+    } catch {
+      // ignore invalid image
+    }
+  }
+  const textX = MARGIN_X + 2.5 + logoOffset;
+  const textMaxW = leftW - 5 - logoOffset;
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(...INK_BLACK);
-  doc.text(tenant.name.toUpperCase(), MARGIN_X + 2.5, boxY + 5, { maxWidth: leftW - 5 });
+  doc.text(tenant.name.toUpperCase(), textX, boxY + 5, { maxWidth: textMaxW });
+
+  let ly = boxY + 8.6;
+  if (branding?.tagline?.trim()) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.6);
+    doc.setTextColor(...(accentRgb ?? INK_MUTED));
+    doc.text(branding.tagline.trim(), textX, boxY + 7.9, { maxWidth: textMaxW });
+    ly = boxY + 10.9;
+  }
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.setTextColor(...INK_DARK);
-  let ly = boxY + 8.6;
   if (addrLines.length) {
-    doc.text(addrLines, MARGIN_X + 2.5, ly);
+    doc.text(addrLines, textX, ly);
     ly += addrLines.length * 3.1;
   }
   const gstStatusText = tenant.gst_registered
@@ -343,10 +387,11 @@ function drawDigitalSignatoryBox(
     y: number;
     w: number;
     tenant: Tenant;
+    settings?: BusinessSettings;
     docDate: string;
   }
 ) {
-  const { x, y, w, tenant, docDate } = params;
+  const { x, y, w, tenant, settings, docDate } = params;
   const h = 21;
 
   doc.setDrawColor(...BORDER_DARK);
@@ -358,11 +403,12 @@ function drawDigitalSignatoryBox(
   doc.setTextColor(...INK_BLACK);
   doc.text(`For ${tenant.name}`, x + w / 2, y + 3.6, { align: 'center', maxWidth: w - 4 });
 
-  // Render uploaded signature image if valid data URL, else crisp digital signature mark
+  // Render uploaded signature image (from document_branding or tenant) if valid data URL
+  const sigUrl = settings?.document_branding?.signature_url || tenant.signature_url;
   let imageDrawn = false;
-  if (tenant.signature_url && tenant.signature_url.startsWith('data:image/')) {
+  if (sigUrl && sigUrl.startsWith('data:image/')) {
     try {
-      doc.addImage(tenant.signature_url, 'PNG', x + w / 2 - 15, y + 4.8, 30, 8.2);
+      doc.addImage(sigUrl, getDataUrlFormat(sigUrl), x + w / 2 - 15, y + 4.8, 30, 8.2);
       imageDrawn = true;
     } catch {
       imageDrawn = false;
@@ -832,10 +878,15 @@ export function downloadInvoicePDF(params: {
     y: sigY,
     w: 60,
     tenant,
+    settings,
     docDate: invoice.invoice_date,
   });
 
-  drawPageFooters(doc, `${docTitle}  •  ${invoice.invoice_number}`);
+  drawPageFooters(
+    doc,
+    `${docTitle}  •  ${invoice.invoice_number}`,
+    settings?.document_branding?.footer_note
+  );
   doc.save(`${invoice.invoice_number}.pdf`);
 }
 
@@ -1048,12 +1099,24 @@ export function downloadPurchaseOrderPDF(params: {
   doc.setFontSize(7.2);
   doc.setTextColor(...INK_BLACK);
   doc.text(`For ${tenant.name}`, PAGE_W - MARGIN_X - 3, sigY + 5, { align: 'right' });
+  const poSigUrl = settings?.document_branding?.signature_url || tenant.signature_url;
+  if (poSigUrl && poSigUrl.startsWith('data:image/')) {
+    try {
+      doc.addImage(poSigUrl, getDataUrlFormat(poSigUrl), PAGE_W - MARGIN_X - 33, sigY + 6.5, 30, 8);
+    } catch {
+      // ignore invalid image
+    }
+  }
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(6.8);
   doc.setTextColor(...INK_MUTED);
   doc.text('Authorized Signatory', PAGE_W - MARGIN_X - 3, sigY + 17.5, { align: 'right' });
 
-  drawPageFooters(doc, `Purchase Order ${po.po_number}  |  Please acknowledge receipt`);
+  drawPageFooters(
+    doc,
+    `Purchase Order ${po.po_number}  |  Please acknowledge receipt`,
+    settings?.document_branding?.footer_note
+  );
   doc.save(`${po.po_number.replace(/[^a-zA-Z0-9-_]/g, '_')}.pdf`);
 }
 
@@ -1240,12 +1303,14 @@ export function downloadChallanPDF(params: {
     y: sigY,
     w: 60,
     tenant,
+    settings,
     docDate: delivery.delivery_date,
   });
 
   drawPageFooters(
     doc,
-    `Delivery Challan  •  ${delivery.challan_number ?? delivery.id}  •  ${showRates ? 'With Rates' : 'Without Rates'}`
+    `Delivery Challan  •  ${delivery.challan_number ?? delivery.id}  •  ${showRates ? 'With Rates' : 'Without Rates'}`,
+    settings?.document_branding?.footer_note
   );
   doc.save(`${delivery.challan_number ?? delivery.id}.pdf`);
 }
@@ -1317,10 +1382,15 @@ export function downloadPaymentReceiptPDF(params: {
     y: boxY + 30,
     w: 60,
     tenant,
+    settings,
     docDate: payment.payment_date,
   });
 
-  drawPageFooters(doc, `Payment Receipt  •  ${payment.receipt_number}`);
+  drawPageFooters(
+    doc,
+    `Payment Receipt  •  ${payment.receipt_number}`,
+    settings?.document_branding?.footer_note
+  );
   doc.save(`${payment.receipt_number}.pdf`);
 }
 
@@ -1701,10 +1771,15 @@ export function downloadCreditDebitNotePDF(params: {
     y: y + Math.max(boxH, wordsHeight + 12) + 6,
     w: 60,
     tenant,
+    settings,
     docDate: noteDate,
   });
 
-  drawPageFooters(doc, `${title}  •  ${noteNumber}`);
+  drawPageFooters(
+    doc,
+    `${title}  •  ${noteNumber}`,
+    settings?.document_branding?.footer_note
+  );
   doc.save(`${noteNumber}.pdf`);
 }
 
@@ -1885,7 +1960,11 @@ export function downloadLedgerStatementPDF(params: {
     },
   });
 
-  drawPageFooters(doc, `Customer Ledger  •  ${customer.customer_code}  •  ${periodLabel}`);
+  drawPageFooters(
+    doc,
+    `Customer Ledger  •  ${customer.customer_code}  •  ${periodLabel}`,
+    settings?.document_branding?.footer_note
+  );
   doc.save(`Ledger-${customer.customer_code}.pdf`);
 }
 
