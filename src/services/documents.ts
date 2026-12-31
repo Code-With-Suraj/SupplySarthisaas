@@ -195,7 +195,7 @@ function drawAccountingHeader(
     .join('  |  ');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(6.6);
-  doc.text(supTaxLine, MARGIN_X + 2.5, Math.max(ly + 0.5, boxY + 12.6), { maxWidth: leftW - 5 });
+  doc.text(supTaxLine, textX, Math.max(ly + 0.5, boxY + 12.6), { maxWidth: textMaxW });
 
   const supContact = [
     tenant.mobile ? `Ph: ${tenant.mobile}` : '',
@@ -207,14 +207,14 @@ function drawAccountingHeader(
   if (supContact) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.6);
-    doc.text(supContact, MARGIN_X + 2.5, nextY, { maxWidth: leftW - 5 });
+    doc.text(supContact, textX, nextY, { maxWidth: textMaxW });
     nextY += 3.1;
   }
   if (regLines.length) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.2);
     doc.setTextColor(...INK_MUTED);
-    doc.text(regLines, MARGIN_X + 2.5, nextY, { maxWidth: leftW - 5 });
+    doc.text(regLines, textX, nextY, { maxWidth: textMaxW });
   }
 
   // Right: Key-Value document metadata

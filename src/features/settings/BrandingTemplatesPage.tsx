@@ -16,7 +16,6 @@ import {
 import { useAppStore } from '@/services/engine';
 import { supabase } from '@/lib/supabase';
 import { getPlanFeatures } from '@/utils/planFeatures';
-import { compressImageToWebP } from '@/utils/image';
 import { toast } from 'sonner';
 
 interface DocumentBrandingConfig {
@@ -84,6 +83,38 @@ export function BrandingTemplatesPage() {
     };
   }, [tenantId]);
 
+  const flattenToWhiteJpeg = (file: File, maxDim: number): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('Canvas unavailable');
+          // Paint solid white background so transparent PNGs never turn black in jsPDF
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(url);
+          resolve(canvas.toDataURL('image/jpeg', 0.92));
+        } catch (err) {
+          URL.revokeObjectURL(url);
+          reject(err);
+        }
+      };
+      img.onerror = (err) => {
+        URL.revokeObjectURL(url);
+        reject(err);
+      };
+      img.src = url;
+    });
+
   const handleImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
     field: 'logo_url' | 'signature_url'
@@ -95,27 +126,15 @@ export function BrandingTemplatesPage() {
       return;
     }
     try {
-      const compressed = await compressImageToWebP(file, { maxDimension: 480 });
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setBranding((prev) => ({ ...prev, [field]: reader.result as string }));
-          toast.success(
-            field === 'logo_url'
-              ? 'Logo loaded — click Save Branding'
-              : 'Signature loaded — click Save Branding'
-          );
-        }
-      };
-      reader.readAsDataURL(compressed);
+      const dataUrl = await flattenToWhiteJpeg(file, field === 'logo_url' ? 400 : 600);
+      setBranding((prev) => ({ ...prev, [field]: dataUrl }));
+      toast.success(
+        field === 'logo_url'
+          ? 'Logo loaded cleanly — click Save Branding'
+          : 'Signature loaded cleanly — click Save Branding'
+      );
     } catch {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          setBranding((prev) => ({ ...prev, [field]: reader.result as string }));
-        }
-      };
-      reader.readAsDataURL(file);
+      toast.error('Could not process image. Please try a PNG or JPG file.');
     }
   };
 
