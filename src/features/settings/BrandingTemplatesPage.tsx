@@ -1,14 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
-  CheckCircle2,
   Eye,
   ImagePlus,
   Lock,
   Palette,
   Save,
   ShieldCheck,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal } from '@/components/ui/primitives';
@@ -67,33 +65,6 @@ const DOC_TABS: { key: DocType; label: string }[] = [
   { key: 'ledger', label: 'Ledger' },
 ];
 
-const THEME_SETS: { key: Exclude<StyleKey, 'basic'>; name: string; accent: string; desc: string }[] = [
-  {
-    key: 'emerald',
-    name: 'Modern Emerald Split',
-    accent: '#047857',
-    desc: 'Crisp emerald accent header with split summary boxes across all 5 documents.',
-  },
-  {
-    key: 'navy',
-    name: 'Executive Navy Corporate',
-    accent: '#1E3A8A',
-    desc: 'Boardroom-ready deep navy styling for formal enterprise procurement & billing.',
-  },
-  {
-    key: 'tally',
-    name: 'Compact Tally GST Grid',
-    accent: '#334155',
-    desc: 'Dense Tally-inspired bordered grid fitting maximum line items on every page.',
-  },
-  {
-    key: 'minimal',
-    name: 'Minimalist Premium',
-    accent: '#0F172A',
-    desc: 'Airy contemporary layout with subtle lines and clean typography.',
-  },
-];
-
 const ACCENT_SWATCHES = [
   { label: 'Emerald', hex: '#047857' },
   { label: 'Royal Navy', hex: '#1E3A8A' },
@@ -112,6 +83,7 @@ export function BrandingTemplatesPage() {
   const canEdit = hasPermission('manage_settings');
 
   const [activeDocTab, setActiveDocTab] = useState<DocType>('invoice');
+  const [brandingPreviewDoc, setBrandingPreviewDoc] = useState<DocType>('invoice');
   const [templates, setTemplates] = useState<DocumentTemplateRow[]>([]);
   const [purchases, setPurchases] = useState<TemplatePurchaseRow[]>([]);
   const [activePrefs, setActivePrefs] = useState<Record<DocType, string>>({
@@ -243,12 +215,6 @@ export function BrandingTemplatesPage() {
         p.payment_status === 'paid' &&
         ((p.purchase_type === 'single' && p.template_id === tpl.id) ||
           (p.purchase_type === 'style_set' && p.style_key === tpl.style_key))
-    );
-  };
-
-  const isSetOwned = (styleKey: Exclude<StyleKey, 'basic'>): boolean => {
-    return purchases.some(
-      (p) => p.payment_status === 'paid' && p.purchase_type === 'style_set' && p.style_key === styleKey
     );
   };
 
@@ -489,9 +455,9 @@ export function BrandingTemplatesPage() {
               </div>
             </div>
 
-            {/* Right: Real Live A4 Invoice Preview */}
-            <div className="lg:col-span-5">
-              <div className="flex items-center justify-between mb-2">
+            {/* Right: Real Live Branded Document Preview (All 5 Docs) */}
+            <div className="lg:col-span-5 space-y-2">
+              <div className="flex items-center justify-between">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
                   Live Branded PDF Preview
                 </p>
@@ -499,9 +465,9 @@ export function BrandingTemplatesPage() {
                   type="button"
                   onClick={() =>
                     setPreviewModal({
-                      styleKey: 'emerald',
-                      styleName: 'Your Branded Invoice',
-                      docType: 'invoice',
+                      styleKey: 'basic',
+                      styleName: `Your Branded ${DOC_TABS.find((d) => d.key === brandingPreviewDoc)?.label ?? 'Document'}`,
+                      docType: brandingPreviewDoc,
                     })
                   }
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#047857] hover:underline"
@@ -509,118 +475,37 @@ export function BrandingTemplatesPage() {
                   <Eye className="w-3.5 h-3.5" /> Full Preview
                 </button>
               </div>
+              <div className="flex flex-wrap gap-1">
+                {DOC_TABS.map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setBrandingPreviewDoc(t.key)}
+                    className={`px-2 py-1 rounded-md text-[10px] font-semibold transition-colors ${
+                      brandingPreviewDoc === t.key
+                        ? 'bg-[#047857] text-white'
+                        : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
               <DocumentTemplatePreview
-                docType="invoice"
+                docType={brandingPreviewDoc}
                 styleKey="emerald"
                 branding={previewBranding}
                 compact
               />
+              <p className="text-[10px] text-[#64748B]">
+                Preview updates live with your uploaded logo, signature, color, tagline &amp; footer across all 5 documents.
+              </p>
             </div>
           </div>
         </Card>
       )}
 
-      {/* SECTION 2: Complete 5-Document Theme Sets (₹499 One-Time Each) */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-[#047857]" />
-              Complete 5-Document Theme Sets (₹499 One-Time Each)
-            </h2>
-            <p className="text-xs text-[#64748B]">
-              Choose <strong>1 complete style set</strong> to unlock all 5 documents (Challan + Invoice + Note + PO + Ledger) permanently
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-          {THEME_SETS.map((set) => {
-            const owned = isSetOwned(set.key);
-            return (
-              <Card key={set.key} className="p-4 flex flex-col justify-between gap-3">
-                <div className="space-y-2.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPreviewModal({
-                        styleKey: set.key,
-                        styleName: set.name,
-                        docType: 'invoice',
-                      })
-                    }
-                    className="block w-full text-left group relative rounded-lg overflow-hidden cursor-pointer"
-                  >
-                    <DocumentTemplatePreview
-                      docType="invoice"
-                      styleKey={set.key}
-                      branding={{ ...previewBranding, accentOverride: undefined }}
-                      compact
-                    />
-                    <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-[#0F172A] shadow">
-                        <Eye className="w-3 h-3" /> Preview All 5 Docs
-                      </span>
-                    </span>
-                  </button>
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-xs font-bold text-[#0F172A]">{set.name}</p>
-                    {owned ? (
-                      <Badge variant="success">Owned</Badge>
-                    ) : (
-                      <span className="text-xs font-bold text-[#0F172A] tabular-nums shrink-0">₹499</span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-[#64748B] leading-relaxed">{set.desc}</p>
-                  <p className="text-[10px] font-medium text-[#475569]">
-                    Includes: Challan · Invoice · Note · PO · Ledger
-                  </p>
-                </div>
-                <div className="space-y-1.5">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      setPreviewModal({
-                        styleKey: set.key,
-                        styleName: set.name,
-                        docType: 'invoice',
-                      })
-                    }
-                    className="w-full h-8 text-[11px]"
-                  >
-                    <Eye className="w-3.5 h-3.5" /> Preview All 5 Docs
-                  </Button>
-                  {owned ? (
-                    <Button size="sm" variant="outline" disabled className="w-full">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#047857]" /> Set Unlocked
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      onClick={() =>
-                        setCheckoutInfo({
-                          title: `Buy ${set.name} Set`,
-                          amount: 499,
-                          description: `One-time payment to unlock all 5 document templates (Challan, Invoice, Note, PO & Ledger) in the ${set.name} style forever.`,
-                          purchaseType: 'style_set',
-                          styleKey: set.key,
-                        })
-                      }
-                      className="w-full"
-                      style={{ backgroundColor: set.accent }}
-                    >
-                      Buy Set · ₹499
-                    </Button>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* SECTION 3: 5-Tab Individual Template Gallery (Basic Free, Paid ₹99 Each) */}
+      {/* SECTION 2: 5-Tab Individual Template Gallery (Basic Free, Paid ₹99 Each) */}
       <Card className="p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
           <div>
@@ -779,7 +664,7 @@ export function BrandingTemplatesPage() {
                   </button>
                 ))}
               </div>
-              {previewModal.styleKey !== 'basic' && !isSetOwned(previewModal.styleKey) && (
+              {previewModal.template && !isOwned(previewModal.template) && (
                 <Badge variant="info">Sample Data Preview</Badge>
               )}
             </div>
@@ -787,8 +672,11 @@ export function BrandingTemplatesPage() {
             <div className="bg-[#F1F5F9] p-3 sm:p-5 rounded-xl border border-[#E2E8F0] overflow-x-auto">
               <DocumentTemplatePreview
                 docType={previewModal.docType}
-                styleKey={previewModal.styleKey}
-                branding={{ ...previewBranding, accentOverride: previewModal.styleName === 'Your Branded Invoice' ? branding.accent_color : undefined }}
+                styleKey={previewModal.template ? previewModal.styleKey : 'emerald'}
+                branding={{
+                  ...previewBranding,
+                  accentOverride: previewModal.template ? undefined : branding.accent_color,
+                }}
               />
             </div>
 
@@ -796,23 +684,22 @@ export function BrandingTemplatesPage() {
               <Button variant="outline" onClick={() => setPreviewModal(null)}>
                 Close Preview
               </Button>
-              {previewModal.styleKey !== 'basic' && !isSetOwned(previewModal.styleKey) && (
+              {previewModal.template && !isOwned(previewModal.template) && (
                 <Button
                   className="bg-[#047857] hover:bg-[#065F46]"
                   onClick={() => {
-                    const sk = previewModal.styleKey as Exclude<StyleKey, 'basic'>;
-                    const setInfo = THEME_SETS.find((s) => s.key === sk);
+                    const tpl = previewModal.template!;
                     setPreviewModal(null);
                     setCheckoutInfo({
-                      title: `Buy ${setInfo?.name ?? previewModal.styleName} Set`,
-                      amount: 499,
-                      description: `One-time payment to unlock all 5 document templates (Challan, Invoice, Note, PO & Ledger) in this style forever.`,
-                      purchaseType: 'style_set',
-                      styleKey: sk,
+                      title: `Buy ${tpl.name}`,
+                      amount: tpl.price_inr,
+                      description: `One-time payment to unlock the ${tpl.name} template for ${tpl.doc_type.toUpperCase()} PDFs forever.`,
+                      purchaseType: 'single',
+                      templateId: tpl.id,
                     });
                   }}
                 >
-                  Buy Complete 5-Doc Set · ₹499
+                  Buy · ₹{previewModal.template.price_inr}
                 </Button>
               )}
             </div>
