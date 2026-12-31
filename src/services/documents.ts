@@ -908,6 +908,12 @@ export function downloadPurchaseOrderPDF(params: {
 
   y += boxH + 4;
 
+  // ASCII-safe currency formatter (jsPDF helvetica does not support Unicode ₹ glyph)
+  const fmtMoney = (n: number) =>
+    `Rs. ${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const fmtNum = (n: number) =>
+    Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
   // Items Table
   const body = po.items.map((it, idx) => {
     const gstAmt = it.cgst_amount + it.sgst_amount + it.igst_amount;
@@ -917,18 +923,18 @@ export function downloadPurchaseOrderPDF(params: {
       it.hsn_sac_code || '—',
       formatQty(it.ordered_qty),
       it.unit_code,
-      formatINR(it.unit_rate).replace('₹', '').trim(),
-      formatINR(it.taxable_amount).replace('₹', '').trim(),
+      fmtNum(it.unit_rate),
+      fmtNum(it.taxable_amount),
       `${it.gst_rate_pct}%`,
-      formatINR(gstAmt).replace('₹', '').trim(),
-      formatINR(it.line_total).replace('₹', '').trim(),
+      fmtNum(gstAmt),
+      fmtNum(it.line_total),
     ];
   });
 
   autoTable(doc, {
     startY: y,
     margin: { left: MARGIN_X, right: MARGIN_X },
-    head: [['#', 'Item Description', 'HSN', 'Qty', 'Unit', 'Rate (₹)', 'Taxable', 'GST %', 'GST Amt', 'Total (₹)']],
+    head: [['#', 'Item Description', 'HSN', 'Qty', 'Unit', 'Rate (Rs.)', 'Taxable', 'GST %', 'GST Amt', 'Total (Rs.)']],
     body,
     theme: 'grid',
     styles: {
@@ -964,7 +970,7 @@ export function downloadPurchaseOrderPDF(params: {
   const finalY = ((doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 30) + 4;
 
   // Tax Summary & Grand Total (Right) + Amount in Words (Left)
-  const summaryW = 72;
+  const summaryW = 74;
   const wordsW = CONTENT_W - summaryW;
   const sumH = po.is_inter_state ? 24 : 28;
 
@@ -991,31 +997,37 @@ export function downloadPurchaseOrderPDF(params: {
     doc.setFontSize(6.8);
     doc.setTextColor(...INK_DARK);
     doc.text(doc.splitTextToSize(po.remarks, wordsW - 5), MARGIN_X + 2.5, finalY + 21.5);
+  } else if (!vendor?.gstin && po.tax_amount === 0) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(6.6);
+    doc.setTextColor(...INK_MUTED);
+    doc.text('Note: Vendor is unregistered under GST; tax is not charged on this PO.', MARGIN_X + 2.5, finalY + 23);
   }
 
-  let sy = finalY + 5;
+  let sy = finalY + 5.5;
   const sxLabel = MARGIN_X + wordsW + 2.5;
   const sxVal = PAGE_W - MARGIN_X - 2.5;
   const drawSumRow = (lbl: string, val: string, bold = false) => {
     doc.setFont('helvetica', bold ? 'bold' : 'normal');
-    doc.setFontSize(bold ? 8.5 : 7.2);
+    doc.setFontSize(bold ? 8.5 : 7.3);
     doc.setTextColor(...(bold ? INK_BLACK : INK_DARK));
     doc.text(lbl, sxLabel, sy);
     doc.text(val, sxVal, sy, { align: 'right' });
-    sy += bold ? 5 : 4.5;
+    sy += bold ? 5 : 4.6;
   };
-  drawSumRow('Taxable Subtotal', formatINR(po.subtotal_amount));
+  drawSumRow('Taxable Subtotal', fmtMoney(po.subtotal_amount));
   if (po.is_inter_state) {
-    drawSumRow('IGST', formatINR(po.igst_amount));
+    drawSumRow('IGST', fmtMoney(po.igst_amount));
   } else {
-    drawSumRow('CGST', formatINR(po.cgst_amount));
-    drawSumRow('SGST', formatINR(po.sgst_amount));
+    drawSumRow('CGST', fmtMoney(po.cgst_amount));
+    drawSumRow('SGST', fmtMoney(po.sgst_amount));
   }
   doc.setFillColor(...FOOT_BG);
   doc.rect(MARGIN_X + wordsW, finalY + sumH - 7.5, summaryW, 7.5, 'F');
+  doc.setDrawColor(...BORDER_DARK);
   doc.line(MARGIN_X + wordsW, finalY + sumH - 7.5, PAGE_W - MARGIN_X, finalY + sumH - 7.5);
   sy = finalY + sumH - 2.5;
-  drawSumRow('GRAND TOTAL', formatINR(po.grand_total), true);
+  drawSumRow('GRAND TOTAL', fmtMoney(po.grand_total), true);
 
   // Authorized Signatory Box
   const sigY = finalY + sumH + 5;
