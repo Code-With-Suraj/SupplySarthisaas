@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { QRCodeSVG } from 'qrcode.react';
-import { Copy, Edit3, MapPin, Plus, QrCode, Search, Share2, ShieldAlert, Users } from 'lucide-react';
+import { Copy, Edit3, Mail, MapPin, Plus, Search, ShieldAlert, Users } from 'lucide-react';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 import { DEFAULT_PAGE_SIZE, Pagination, paginateSlice } from '@/components/ui/Pagination';
 import { MobileDataCard } from '@/components/mobile';
@@ -66,6 +65,7 @@ interface SiteFormState {
   pin_code: string;
   contact_person: string;
   mobile: string;
+  email: string;
   gstin: string;
   delivery_instructions: string;
   site_discount_pct: string;
@@ -82,6 +82,7 @@ const EMPTY_SITE_FORM: SiteFormState = {
   pin_code: '201301',
   contact_person: '',
   mobile: '',
+  email: '',
   gstin: '',
   delivery_instructions: '',
   site_discount_pct: '',
@@ -95,12 +96,10 @@ export function CustomersPage() {
     sites,
     orders,
     ledgerEntries,
-    invitations,
     createCustomer,
     updateCustomer,
     createSite,
     updateSite,
-    createInvitation,
   } = useAppStore();
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
 
@@ -154,7 +153,6 @@ export function CustomersPage() {
 
   const selectedCustomer = customers.find((c) => c.id === selectedId);
   const selectedSites = sites.filter((s) => s.tenant_id === tenantId && s.customer_id === selectedId);
-  const selectedInvite = invitations.find((i) => i.tenant_id === tenantId && i.customer_id === selectedId && i.status === 'pending');
 
   const openAddCustomer = () => {
     setEditingCustomerId(null);
@@ -213,6 +211,7 @@ export function CustomersPage() {
       pin_code: s.pin_code,
       contact_person: s.contact_person,
       mobile: s.mobile,
+      email: s.email ?? '',
       gstin: s.gstin ?? '',
       delivery_instructions: s.delivery_instructions ?? '',
       site_discount_pct: s.site_discount_pct != null ? String(s.site_discount_pct) : '',
@@ -303,6 +302,7 @@ export function CustomersPage() {
         pin_code: siteForm.pin_code.trim(),
         contact_person: siteForm.contact_person.trim(),
         mobile: siteForm.mobile.trim(),
+        email: siteForm.email.trim().toLowerCase() || undefined,
         gstin: siteForm.gstin.trim().toUpperCase() || undefined,
         delivery_instructions: siteForm.delivery_instructions.trim() || undefined,
         site_discount_pct: siteForm.site_discount_pct !== '' ? Number(siteForm.site_discount_pct) : null,
@@ -329,6 +329,7 @@ export function CustomersPage() {
       pin_code: siteForm.pin_code.trim(),
       contact_person: siteForm.contact_person.trim(),
       mobile: siteForm.mobile.trim(),
+      email: siteForm.email.trim().toLowerCase() || undefined,
       gstin: siteForm.gstin.trim().toUpperCase() || undefined,
       delivery_instructions: siteForm.delivery_instructions.trim() || undefined,
       site_discount_pct: siteForm.site_discount_pct !== '' ? Number(siteForm.site_discount_pct) : null,
@@ -621,8 +622,16 @@ export function CustomersPage() {
               <Input required value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} />
             </div>
             <div>
-              <Label>Email</Label>
-              <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              <Label>Email (Portal Login)</Label>
+              <Input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="customer@company.in"
+              />
+              <p className="text-[10px] text-[#64748B] mt-1">
+                Customer can set a password &amp; log in directly with this email.
+              </p>
             </div>
             <div>
               <Label>GSTIN</Label>
@@ -798,7 +807,7 @@ export function CustomersPage() {
                       profileTab === t ? 'bg-[#15803D] text-white' : 'text-[#64748B] hover:bg-[#F1F5F9]'
                     }`}
                   >
-                    {t === 'invite' ? 'Invite & QR' : t}
+                    {t === 'invite' ? 'Portal Access' : t}
                   </button>
                 ))}
               </div>
@@ -869,6 +878,7 @@ export function CustomersPage() {
                         </p>
                         <p className="text-[11px] text-[#475569] mt-0.5">
                           {s.contact_person} • {s.mobile}
+                          {s.email ? ` • ${s.email}` : ''}
                           {s.site_discount_pct != null ? ` • Site Discount: ${s.site_discount_pct}%` : ''}
                         </p>
                         {s.delivery_instructions && <p className="text-[11px] text-[#15803D] mt-0.5">Note: {s.delivery_instructions}</p>}
@@ -889,56 +899,66 @@ export function CustomersPage() {
             )}
 
             {profileTab === 'invite' && (
-              <div className="space-y-4">
-                {!selectedInvite ? (
-                  <div className="text-center py-4 space-y-3">
-                    <Users className="w-8 h-8 text-[#15803D] mx-auto" />
-                    <p className="text-xs text-[#64748B]">
-                      Generate a secure single-use invitation link & QR code for {selectedCustomer.business_name}.
+              <div className="space-y-3 text-xs">
+                <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-3.5 text-[#065F46] leading-relaxed">
+                  <p className="font-semibold flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-[#047857]" /> Direct Email Login Enabled
+                  </p>
+                  <p className="mt-1">
+                    No invitation token is needed. Once you save an email below, the customer or site person simply visits{' '}
+                    <strong>{window.location.origin}/login</strong>, clicks{' '}
+                    <strong>&ldquo;Set Password&rdquo;</strong>, and logs in with their email.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+                      Customer Login Email
                     </p>
+                    <p className="font-semibold text-[#0F172A] mt-0.5 flex items-center gap-1.5 truncate">
+                      <Mail className="w-3.5 h-3.5 text-[#047857] shrink-0" />
+                      {selectedCustomer.email || 'Not added yet — click Edit Customer to add email'}
+                    </p>
+                  </div>
+                  {selectedCustomer.email && (
                     <Button
+                      size="sm"
+                      variant="outline"
                       onClick={() => {
-                        createInvitation(tenantId, selectedCustomer.id, selectedCustomer.email, selectedCustomer.mobile);
-                        toast.success('Secure invitation generated');
+                        navigator.clipboard?.writeText(selectedCustomer.email);
+                        toast.success('Customer email copied');
                       }}
                     >
-                      <QrCode className="w-4 h-4" /> Generate Invitation
+                      <Copy className="w-3.5 h-3.5" /> Copy
                     </Button>
-                  </div>
-                ) : (
-                  <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col sm:flex-row items-center gap-4">
-                    <div className="p-2 bg-white rounded-lg border border-[#E2E8F0]">
-                      <QRCodeSVG value={`${window.location.origin}/login?invite=${selectedInvite.token}`} size={110} />
-                    </div>
-                    <div className="flex-1 space-y-2 text-xs">
-                      <p className="font-semibold text-[#0F172A]">Active Single-Use Invitation</p>
-                      <Input readOnly value={selectedInvite.token} />
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(selectedInvite.token);
-                            toast.success('Token copied');
-                          }}
-                        >
-                          <Copy className="w-3.5 h-3.5" /> Copy Token
-                        </Button>
-                        <a
-                          href={`https://wa.me/${selectedCustomer.mobile}?text=${encodeURIComponent(
-                            `Join us on SupplySarthi! Use invitation token: ${selectedInvite.token}`
-                          )}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <Button size="sm">
-                            <Share2 className="w-3.5 h-3.5" /> Share on WhatsApp
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-[#E2E8F0] p-3.5 space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+                    Site Person Login Emails ({selectedSites.length} Sites)
+                  </p>
+                  {selectedSites.length === 0 ? (
+                    <p className="text-[#64748B] py-2">No delivery sites added yet.</p>
+                  ) : (
+                    <div className="divide-y divide-[#E2E8F0]">
+                      {selectedSites.map((s) => (
+                        <div key={s.id} className="py-2 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#0F172A] truncate">{s.site_name}</p>
+                            <p className="text-[11px] text-[#64748B] truncate">
+                              {s.email || 'No login email set'}
+                            </p>
+                          </div>
+                          <Button size="sm" variant="outline" onClick={() => openEditSite(s)}>
+                            <Edit3 className="w-3 h-3" /> {s.email ? 'Edit' : 'Add Email'}
                           </Button>
-                        </a>
-                      </div>
+                        </div>
+                      ))}
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -1014,6 +1034,18 @@ export function CustomersPage() {
             <div>
               <Label>Mobile *</Label>
               <Input required value={siteForm.mobile} onChange={(e) => setSiteForm({ ...siteForm, mobile: e.target.value })} />
+            </div>
+            <div className="col-span-2">
+              <Label>Site Person Email (Portal Login)</Label>
+              <Input
+                type="email"
+                value={siteForm.email}
+                onChange={(e) => setSiteForm({ ...siteForm, email: e.target.value })}
+                placeholder="site.manager@company.in"
+              />
+              <p className="text-[10px] text-[#64748B] mt-1">
+                Site person can set a password &amp; log in directly to manage this site.
+              </p>
             </div>
             <div>
               <Label>Site Discount % (Optional)</Label>

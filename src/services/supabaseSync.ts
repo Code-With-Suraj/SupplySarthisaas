@@ -602,6 +602,7 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
       pin_code: s.pin_code ?? '',
       contact_person: s.contact_person ?? '',
       mobile: s.mobile ?? '',
+      email: s.email ?? undefined,
       delivery_instructions: s.delivery_instructions ?? undefined,
       gstin: s.gstin ?? undefined,
       site_discount_pct: s.site_discount_pct != null ? num(s.site_discount_pct) : null,
@@ -940,6 +941,57 @@ export async function sbUpdateCustomer(
   return { error: error?.message };
 }
 
+export async function sbCheckPreRegisteredBuyerEmail(email: string): Promise<{
+  eligible: boolean;
+  role: 'customer_owner' | 'site_manager' | null;
+  account_exists: boolean;
+  error?: string;
+}> {
+  if (!supabase) return { eligible: false, role: null, account_exists: false, error: 'Supabase not configured' };
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return { eligible: false, role: null, account_exists: false };
+  const { data, error } = await supabase.rpc('check_pre_registered_buyer_email', {
+    p_email: normalized,
+  });
+  if (error) {
+    return { eligible: false, role: null, account_exists: false, error: error.message };
+  }
+  const row = (data ?? {}) as {
+    eligible?: boolean;
+    role?: 'customer_owner' | 'site_manager' | null;
+    account_exists?: boolean;
+  };
+  return {
+    eligible: Boolean(row.eligible),
+    role: row.role ?? null,
+    account_exists: Boolean(row.account_exists),
+  };
+}
+
+export async function sbLinkBuyerAccessByEmail(): Promise<{
+  ok: boolean;
+  linked_customers?: number;
+  linked_sites?: number;
+  has_buyer_access?: boolean;
+  error?: string;
+}> {
+  if (!supabase) return { ok: false, error: 'Supabase not configured' };
+  const { data, error } = await supabase.rpc('link_buyer_access_by_email');
+  if (error) return { ok: false, error: error.message };
+  const row = (data ?? {}) as {
+    ok?: boolean;
+    linked_customers?: number;
+    linked_sites?: number;
+    has_buyer_access?: boolean;
+  };
+  return {
+    ok: Boolean(row.ok),
+    linked_customers: row.linked_customers ?? 0,
+    linked_sites: row.linked_sites ?? 0,
+    has_buyer_access: Boolean(row.has_buyer_access),
+  };
+}
+
 export async function sbCreateSite(tenantId: string, s: Omit<CustomerSite, 'id' | 'tenant_id'>) {
   if (!supabase) return;
   await supabase.from('customer_sites').insert({
@@ -954,6 +1006,7 @@ export async function sbCreateSite(tenantId: string, s: Omit<CustomerSite, 'id' 
     pin_code: s.pin_code,
     contact_person: s.contact_person,
     mobile: s.mobile,
+    email: s.email?.trim() ? s.email.trim().toLowerCase() : null,
     delivery_instructions: s.delivery_instructions ?? null,
     site_discount_pct: s.site_discount_pct ?? null,
     status: s.status,
@@ -977,6 +1030,7 @@ export async function sbUpdateSite(
   if (patch.pin_code !== undefined) payload.pin_code = patch.pin_code;
   if (patch.contact_person !== undefined) payload.contact_person = patch.contact_person;
   if (patch.mobile !== undefined) payload.mobile = patch.mobile;
+  if (patch.email !== undefined) payload.email = patch.email?.trim() ? patch.email.trim().toLowerCase() : null;
   if (patch.delivery_instructions !== undefined) payload.delivery_instructions = patch.delivery_instructions ?? null;
   if (patch.site_discount_pct !== undefined) payload.site_discount_pct = patch.site_discount_pct ?? null;
   if (patch.status !== undefined) payload.status = patch.status;
@@ -1957,7 +2011,7 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
       id: s.id, tenant_id: s.tenant_id, customer_id: s.customer_id, site_code: s.site_code,
       site_name: s.site_name, address: s.address, state: s.state, state_code: s.state_code,
       city: s.city ?? '', pin_code: s.pin_code ?? '', contact_person: s.contact_person ?? '',
-      mobile: s.mobile ?? '', delivery_instructions: s.delivery_instructions ?? undefined,
+      mobile: s.mobile ?? '', email: s.email ?? undefined, delivery_instructions: s.delivery_instructions ?? undefined,
       site_discount_pct: s.site_discount_pct != null ? num(s.site_discount_pct) : null, status: s.status,
     })),
     customerPrices: (cpRes.data ?? []).map((cp) => ({

@@ -1,24 +1,21 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
-  ClipboardPaste,
   Eye,
   EyeOff,
   KeyRound,
   Loader2,
   Lock,
-  LogIn,
   Mail,
   ShieldCheck,
-  User,
-  UserPlus,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Button, Card, Input, Label, Modal } from '@/components/ui/primitives';
 import { useAppStore } from '@/services/engine';
 import { supabase } from '@/lib/supabase';
+import { sbCheckPreRegisteredBuyerEmail, sbLinkBuyerAccessByEmail } from '@/services/supabaseSync';
 import { DEV_ACCOUNTS } from '@/services/seedData';
 import { toast } from 'sonner';
 
@@ -26,68 +23,37 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
-  const [inviteToken, setInviteToken] = useState('');
-  const [inviteMode, setInviteMode] = useState<'signup' | 'existing'>('signup');
-  const [inviteName, setInviteName] = useState('');
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [invitePassword, setInvitePassword] = useState('');
-  const [showInvitePwd, setShowInvitePwd] = useState(false);
-  const [inviteError, setInviteError] = useState('');
-  const [inviteFromUrl, setInviteFromUrl] = useState(false);
-  const [inviteSubmitting, setInviteSubmitting] = useState(false);
-  const [showInvite, setShowInvite] = useState(false);
+
+  // First-time customer / site person password setup modal state
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupEmail, setSetupEmail] = useState('');
+  const [setupPassword, setSetupPassword] = useState('');
+  const [setupConfirmPassword, setSetupConfirmPassword] = useState('');
+  const [showSetupPwd, setShowSetupPwd] = useState(false);
+  const [setupError, setSetupError] = useState('');
+  const [setupSubmitting, setSetupSubmitting] = useState(false);
+  const [setupDoneMsg, setSetupDoneMsg] = useState('');
+
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [error, setError] = useState('');
 
-  const { loginWithSupabasePassword, loginWithGoogle, acceptInvitation, acceptInvitationRemote } = useAppStore();
+  const { loginWithSupabasePassword, loginWithGoogle, hydrateSupabaseSession } = useAppStore();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
   const [submitting, setSubmitting] = useState(false);
 
-  const normalizedToken = inviteToken.trim();
-  const detectedInviteType: 'customer' | 'staff' | 'unknown' | null = !normalizedToken
-    ? null
-    : normalizedToken.startsWith('ss_inv_')
-      ? 'customer'
-      : normalizedToken.startsWith('ss_staff_')
-        ? 'staff'
-        : 'unknown';
-
-  const invitePwdStrength = (() => {
-    if (!invitePassword) return { score: 0, label: '', color: 'bg-[#E2E8F0]' };
+  const setupPwdStrength = (() => {
+    if (!setupPassword) return { score: 0, label: '', color: 'bg-[#E2E8F0]' };
     let score = 0;
-    if (invitePassword.length >= 6) score += 1;
-    if (invitePassword.length >= 10) score += 1;
-    if (/[A-Z]/.test(invitePassword) && /[0-9]/.test(invitePassword)) score += 1;
-    if (/[^A-Za-z0-9]/.test(invitePassword)) score += 1;
+    if (setupPassword.length >= 6) score += 1;
+    if (setupPassword.length >= 10) score += 1;
+    if (/[A-Z]/.test(setupPassword) && /[0-9]/.test(setupPassword)) score += 1;
+    if (/[^A-Za-z0-9]/.test(setupPassword)) score += 1;
     if (score <= 1) return { score: 1, label: 'Weak', color: 'bg-red-500' };
     if (score === 2) return { score: 2, label: 'Fair', color: 'bg-amber-500' };
     if (score === 3) return { score: 3, label: 'Good', color: 'bg-emerald-500' };
     return { score: 4, label: 'Strong', color: 'bg-[#15803D]' };
   })();
-
-  const handlePasteToken = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text?.trim()) {
-        setInviteToken(text.trim());
-        setInviteError('');
-        toast.success('Invitation token pasted.');
-      }
-    } catch {
-      toast.error('Clipboard access blocked. Please paste manually with Ctrl+V.');
-    }
-  };
-
-  useEffect(() => {
-    const invParam = searchParams.get('invite');
-    if (invParam) {
-      setInviteToken(invParam);
-      setInviteFromUrl(true);
-      setShowInvite(true);
-    }
-  }, [searchParams]);
 
   const handleGoogleLogin = async () => {
     setError('');
@@ -118,115 +84,89 @@ export function LoginPage() {
     else navigate('/app');
   };
 
-  const handleInviteAccept = async (e: React.FormEvent) => {
+  const handleFirstTimePasswordSetup = async (e: React.FormEvent) => {
     e.preventDefault();
-    setInviteError('');
-    const token = inviteToken.trim();
-    if (!token) {
-      setInviteError('Please enter your invitation token.');
+    setSetupError('');
+    setSetupDoneMsg('');
+
+    const normalizedEmail = setupEmail.trim().toLowerCase();
+    if (!normalizedEmail) {
+      setSetupError('Please enter the email address registered by your supplier.');
+      return;
+    }
+    if (setupPassword.length < 6) {
+      setSetupError('Password must be at least 6 characters long.');
+      return;
+    }
+    if (setupPassword !== setupConfirmPassword) {
+      setSetupError('Passwords do not match. Please re-enter carefully.');
       return;
     }
 
-    if (supabase) {
-      if (inviteMode === 'signup') {
-        if (!inviteName.trim() || !inviteEmail.trim() || invitePassword.length < 6) {
-          setInviteError('Please enter your full name, valid email address, and a password of at least 6 characters.');
-          return;
-        }
-        setInviteSubmitting(true);
-        try {
-          const normalizedEmail = inviteEmail.trim().toLowerCase();
-          try {
-            localStorage.setItem('ss_pending_invite', token);
-          } catch {
-            // ignore storage errors; user_metadata also stores pending_invite
-          }
-          const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
-            email: normalizedEmail,
-            password: invitePassword,
-            options: {
-              emailRedirectTo: `${window.location.origin}/auth/callback`,
-              data: {
-                full_name: inviteName.trim(),
-                pending_invite: token,
-              },
-            },
-          });
-          if (signUpErr) {
-            setInviteError(signUpErr.message);
-            toast.error(signUpErr.message);
-            return;
-          }
-          if (!signUpData.session) {
-            toast.info(
-              'Account created! Please confirm your email from your inbox — your invitation will activate automatically when you click the link or sign in.',
-            );
-            setShowInvite(false);
-            return;
-          }
-          const res = await acceptInvitationRemote(token);
-          if (!res.ok) {
-            setInviteError(res.error ?? 'Invalid or expired invitation token.');
-            toast.error(res.error ?? 'Invalid invitation token.');
-            return;
-          }
-          try {
-            localStorage.removeItem('ss_pending_invite');
-          } catch {
-            // ignore
-          }
-          await supabase.auth.updateUser({ data: { pending_invite: null } });
-          toast.success(
-            res.type === 'staff'
-              ? 'Account created & staff invitation accepted!'
-              : 'Account created & connected to supplier!',
-          );
-          navigate(res.type === 'staff' ? '/app' : '/buyer');
-          return;
-        } finally {
-          setInviteSubmitting(false);
-        }
-      }
+    if (!supabase) {
+      setSetupError('Authentication service is not configured in this environment.');
+      return;
+    }
 
-      setInviteSubmitting(true);
-      try {
-        const { data: { session: sbSession } } = await supabase.auth.getSession();
-        if (!sbSession) {
-          try {
-            localStorage.setItem('ss_pending_invite', token);
-          } catch {
-            // ignore storage errors
-          }
-          toast.info('Invitation saved! Please sign in below — your invite will be activated automatically.');
-          setShowInvite(false);
-          return;
-        }
-        const res = await acceptInvitationRemote(token);
-        if (!res.ok) {
-          setInviteError(res.error ?? 'Invalid or expired invitation token.');
-          toast.error(res.error ?? 'Invalid invitation token.');
-          return;
-        }
-        toast.success(
-          res.type === 'staff'
-            ? 'Staff invitation accepted! Opening supplier workspace...'
-            : 'Supplier invitation accepted! Opening buyer portal...',
-        );
-        navigate(res.type === 'staff' ? '/app' : '/buyer');
+    setSetupSubmitting(true);
+    try {
+      // 1. Verify email was pre-registered by a supplier on a customer or delivery site
+      const check = await sbCheckPreRegisteredBuyerEmail(normalizedEmail);
+      if (check.error) {
+        setSetupError(check.error);
         return;
-      } finally {
-        setInviteSubmitting(false);
       }
-    }
+      if (!check.eligible) {
+        setSetupError(
+          'This email address is not registered by any supplier yet. Please ask your supplier to add your email in your Customer or Delivery Site details first.',
+        );
+        return;
+      }
+      if (check.account_exists) {
+        setSetupError(
+          'An account already exists for this email. Please close this window and Sign In (or click "Forgot password?" if you need to reset it).',
+        );
+        return;
+      }
 
-    const res = acceptInvitation(token, 'buy-abc-catering');
-    if (!res.ok) {
-      setInviteError(res.error ?? 'Invalid invitation token.');
-      toast.error(res.error);
-      return;
+      // 2. Create auth account using ONLY email + password (all other details come from supplier)
+      const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
+        email: normalizedEmail,
+        password: setupPassword,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+
+      if (signUpErr) {
+        setSetupError(signUpErr.message);
+        toast.error(signUpErr.message);
+        return;
+      }
+
+      const roleLabel =
+        check.role === 'customer_owner' ? 'Customer Portal' : 'Delivery Site Portal';
+
+      if (!signUpData.session) {
+        setSetupDoneMsg(
+          `Password set! We've sent a confirmation link to ${normalizedEmail}. Confirm your email once, then sign in to access your ${roleLabel}.`,
+        );
+        toast.success(`Confirmation link sent to ${normalizedEmail}`);
+        return;
+      }
+
+      // Immediate session: auto-link customer / site access and enter buyer portal
+      await sbLinkBuyerAccessByEmail();
+      const hydrated = await hydrateSupabaseSession();
+      toast.success(`Password set! Opening your ${roleLabel}...`);
+      setSetupOpen(false);
+      if (hydrated?.portal === 'buyer') navigate('/buyer');
+      else if (hydrated?.portal === 'platform') navigate('/platform');
+      else if (hydrated?.portal === 'supplier') navigate('/app');
+      else navigate('/buyer');
+    } finally {
+      setSetupSubmitting(false);
     }
-    toast.success('Supplier invitation accepted! Sign in to access their catalogue.');
-    setShowInvite(false);
   };
 
   return (
@@ -297,7 +237,7 @@ export function LoginPage() {
                 <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0 ml-2" />
               </div>
               <div className="flex items-center justify-between rounded-xl bg-white/[0.06] border border-white/10 px-3.5 py-2.5">
-                <span className="font-medium text-white">Self-Service Customer Ordering Portal Active</span>
+                <span className="font-medium text-white">Direct Email Login for Customers &amp; Site Staff</span>
                 <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0 ml-2" />
               </div>
             </div>
@@ -336,7 +276,7 @@ export function LoginPage() {
                 Welcome back
               </h1>
               <p className="text-xs sm:text-sm text-[#64748B] mt-1">
-                Sign in to your Supplier, Buyer, or Platform workspace
+                Sign in to your Supplier, Customer, or Site workspace
               </p>
             </div>
 
@@ -440,31 +380,37 @@ export function LoginPage() {
               </Button>
             </form>
 
+            {/* Stitch Design: First-Time Customer / Site Person Set Password Card + Supplier Signup */}
             <div className="mt-5 pt-4 border-t border-[#E2E8F0] space-y-2.5 text-center">
-              <Link to="/onboarding" className="block">
-                <Button variant="outline" className="w-full h-10 rounded-xl">
-                  Create Business Account (14-Day Free Trial)
-                </Button>
-              </Link>
               <button
                 type="button"
                 onClick={() => {
-                  setInviteError('');
-                  setShowInvite(true);
+                  setSetupEmail(email);
+                  setSetupPassword('');
+                  setSetupConfirmPassword('');
+                  setSetupError('');
+                  setSetupDoneMsg('');
+                  setSetupOpen(true);
                 }}
                 className="w-full rounded-xl border border-dashed border-[#BBF7D0] bg-[#ECFDF5]/60 hover:bg-[#ECFDF5] hover:border-[#059669] px-3.5 py-2.5 transition-colors flex items-center justify-between gap-2 text-left"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white border border-[#BBF7D0] text-[#047857]">
-                    <UserPlus className="w-4 h-4" />
+                    <KeyRound className="w-4 h-4" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#0F172A]">Have an Invitation Token?</p>
-                    <p className="text-[11px] text-[#475569] truncate">Join as a Customer or Staff Member</p>
+                    <p className="text-xs font-semibold text-[#0F172A]">Customer or Site Person — First Time?</p>
+                    <p className="text-[11px] text-[#475569] truncate">Set a password using your registered email address</p>
                   </div>
                 </div>
-                <span className="shrink-0 text-[11px] font-semibold text-[#047857]">Accept &rarr;</span>
+                <span className="shrink-0 text-[11px] font-semibold text-[#047857]">Set Password &rarr;</span>
               </button>
+
+              <Link to="/onboarding" className="block">
+                <Button variant="outline" className="w-full h-10 rounded-xl">
+                  Create Business Account (14-Day Free Trial)
+                </Button>
+              </Link>
             </div>
           </Card>
 
@@ -504,152 +450,78 @@ export function LoginPage() {
         </div>
       </main>
 
-      {/* Modern Customer / Staff Invitation Modal */}
+      {/* First-Time Customer / Site Person Password Setup Modal */}
       <Modal
-        open={showInvite}
+        open={setupOpen}
         onClose={() => {
-          if (!inviteSubmitting) setShowInvite(false);
+          if (!setupSubmitting) setSetupOpen(false);
         }}
-        title="Accept Customer / Staff Invitation"
+        title="Set Your Portal Password"
       >
-        <form onSubmit={handleInviteAccept} className="space-y-4">
-          {inviteFromUrl && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-3 text-xs text-[#065F46]">
-              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-[#047857]" />
-              <div>
-                <p className="font-semibold">Invitation link detected</p>
-                <p className="text-[#047857]/90 mt-0.5">
-                  Complete the details below to activate your access securely.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* Segmented Mode Switcher */}
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F1F5F9] p-1 border border-[#E2E8F0]">
-            <button
-              type="button"
-              onClick={() => {
-                setInviteMode('signup');
-                setInviteError('');
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-all ${
-                inviteMode === 'signup'
-                  ? 'bg-white text-[#047857] shadow-sm'
-                  : 'text-[#64748B] hover:text-[#0F172A]'
-              }`}
-            >
-              <UserPlus className="h-3.5 w-3.5" />
-              New Account
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setInviteMode('existing');
-                setInviteError('');
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-all ${
-                inviteMode === 'existing'
-                  ? 'bg-white text-[#047857] shadow-sm'
-                  : 'text-[#64748B] hover:text-[#0F172A]'
-              }`}
-            >
-              <LogIn className="h-3.5 w-3.5" />
-              Existing Account
-            </button>
+        <form onSubmit={handleFirstTimePasswordSetup} className="space-y-4">
+          <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-3 text-xs text-[#065F46] leading-relaxed">
+            Your supplier has already added your details. Just enter your registered{' '}
+            <strong>Customer or Site Person email</strong> and choose a password to activate your login.
           </div>
 
-          {inviteError && (
+          {setupError && (
             <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-[#DC2626]">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span>{inviteError}</span>
+              <span>{setupError}</span>
             </div>
           )}
 
-          {/* Token Field with Paste & Auto-Detection */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="invite-token" className="mb-0">Invitation Token</Label>
-              {detectedInviteType === 'customer' && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] border border-[#BBF7D0] px-2 py-0.5 text-[10px] font-bold text-[#047857]">
-                  <CheckCircle2 className="h-3 w-3" /> Customer Invite
-                </span>
-              )}
-              {detectedInviteType === 'staff' && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 border border-blue-200 px-2 py-0.5 text-[10px] font-bold text-blue-700">
-                  <ShieldCheck className="h-3 w-3" /> Staff Invite
-                </span>
-              )}
-              {detectedInviteType === 'unknown' && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
-                  Starts with ss_inv_ or ss_staff_
-                </span>
-              )}
-            </div>
-            <div className="relative">
-              <KeyRound className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
-              <Input
-                id="invite-token"
-                value={inviteToken}
-                onChange={(e) => {
-                  setInviteToken(e.target.value);
-                  setInviteError('');
-                }}
-                placeholder="ss_inv_... or ss_staff_..."
-                className="pl-9 pr-20 font-mono text-xs"
-                required
-              />
-              <button
-                type="button"
-                onClick={handlePasteToken}
-                className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-white px-2 py-1 text-[11px] font-semibold text-[#334155] transition-colors"
-              >
-                <ClipboardPaste className="h-3 w-3" />
-                Paste
-              </button>
-            </div>
-          </div>
-
-          {inviteMode === 'signup' ? (
-            <div className="space-y-3">
-              <div>
-                <Label htmlFor="invite-name">Full Name</Label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
-                  <Input
-                    id="invite-name"
-                    value={inviteName}
-                    onChange={(e) => setInviteName(e.target.value)}
-                    placeholder="e.g. Amit Kumar"
-                    className="pl-9"
-                    required
-                  />
-                </div>
+          {setupDoneMsg ? (
+            <div className="space-y-4">
+              <div className="flex items-start gap-2.5 rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-3.5 text-xs text-[#065F46]">
+                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-[#047857]" />
+                <span>{setupDoneMsg}</span>
               </div>
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setEmail(setupEmail.trim().toLowerCase());
+                    setSetupOpen(false);
+                  }}
+                >
+                  Back to Sign In
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <>
               <div>
-                <Label htmlFor="invite-email">Email Address</Label>
+                <Label htmlFor="setup-email">Registered Email Address</Label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
                   <Input
-                    id="invite-email"
+                    id="setup-email"
                     type="email"
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
+                    value={setupEmail}
+                    onChange={(e) => {
+                      setSetupEmail(e.target.value);
+                      setSetupError('');
+                    }}
                     placeholder="you@company.in"
                     className="pl-9"
                     required
                   />
                 </div>
               </div>
+
               <div>
-                <Label htmlFor="invite-password">Create Password</Label>
+                <Label htmlFor="setup-password">Create Password</Label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
                   <Input
-                    id="invite-password"
-                    type={showInvitePwd ? 'text' : 'password'}
-                    value={invitePassword}
-                    onChange={(e) => setInvitePassword(e.target.value)}
+                    id="setup-password"
+                    type={showSetupPwd ? 'text' : 'password'}
+                    value={setupPassword}
+                    onChange={(e) => {
+                      setSetupPassword(e.target.value);
+                      setSetupError('');
+                    }}
                     placeholder="Minimum 6 characters"
                     className="pl-9 pr-9"
                     minLength={6}
@@ -657,72 +529,79 @@ export function LoginPage() {
                   />
                   <button
                     type="button"
-                    onClick={() => setShowInvitePwd((v) => !v)}
-                    aria-label="Toggle invitation password visibility"
+                    onClick={() => setShowSetupPwd((v) => !v)}
+                    aria-label="Toggle password visibility"
                     className="absolute right-2.5 top-2.5 text-[#94A3B8] hover:text-[#0F172A]"
                   >
-                    {showInvitePwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {showSetupPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-                {invitePassword && (
+                {setupPassword && (
                   <div className="mt-1.5 flex items-center gap-2">
                     <div className="flex-1 grid grid-cols-4 gap-1">
                       {[1, 2, 3, 4].map((lvl) => (
                         <span
                           key={lvl}
                           className={`h-1 rounded-full transition-colors ${
-                            lvl <= invitePwdStrength.score ? invitePwdStrength.color : 'bg-[#E2E8F0]'
+                            lvl <= setupPwdStrength.score ? setupPwdStrength.color : 'bg-[#E2E8F0]'
                           }`}
                         />
                       ))}
                     </div>
                     <span className="text-[10px] font-semibold text-[#64748B]">
-                      {invitePwdStrength.label}
+                      {setupPwdStrength.label}
                     </span>
                   </div>
                 )}
               </div>
-            </div>
-          ) : (
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs text-[#475569] leading-relaxed">
-              <p className="font-semibold text-[#0F172A] mb-1">Already have a SupplySarthi account?</p>
-              <p>
-                Click <strong>Continue &amp; Link Invitation</strong>. If you aren&apos;t signed in yet, we&apos;ll securely save your token and automatically link it the moment you sign in.
-              </p>
-            </div>
+
+              <div>
+                <Label htmlFor="setup-confirm-password">Confirm Password</Label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#94A3B8] absolute left-3 top-2.5" />
+                  <Input
+                    id="setup-confirm-password"
+                    type={showSetupPwd ? 'text' : 'password'}
+                    value={setupConfirmPassword}
+                    onChange={(e) => {
+                      setSetupConfirmPassword(e.target.value);
+                      setSetupError('');
+                    }}
+                    placeholder="Re-enter password"
+                    className="pl-9"
+                    minLength={6}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 text-[11px] text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-3 py-2">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#047857]" />
+                <span>Only emails added by a supplier can activate a Customer or Site login here.</span>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={setupSubmitting}
+                  onClick={() => setSetupOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={setupSubmitting} className="min-w-[160px]">
+                  {setupSubmitting ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Setting up...
+                    </span>
+                  ) : (
+                    'Set Password & Activate'
+                  )}
+                </Button>
+              </div>
+            </>
           )}
-
-          <div className="flex items-center gap-2 text-[11px] text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-3 py-2">
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#047857]" />
-            <span>
-              {inviteMode === 'signup'
-                ? 'Your account connects automatically once email is verified.'
-                : 'Your existing workspaces and history remain completely untouched.'}
-            </span>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={inviteSubmitting}
-              onClick={() => setShowInvite(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={inviteSubmitting} className="min-w-[190px]">
-              {inviteSubmitting ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  {inviteMode === 'signup' ? 'Creating Account...' : 'Verifying...'}
-                </span>
-              ) : inviteMode === 'signup' ? (
-                'Create Account & Join'
-              ) : (
-                'Continue & Link Invitation'
-              )}
-            </Button>
-          </div>
         </form>
       </Modal>
 
@@ -760,4 +639,3 @@ export function LoginPage() {
     </div>
   );
 }
-

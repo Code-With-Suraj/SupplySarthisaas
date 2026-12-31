@@ -212,6 +212,7 @@ export interface CustomerSite {
   pin_code: string;
   contact_person: string;
   mobile: string;
+  email?: string;
   delivery_instructions?: string;
   gstin?: string;
   site_discount_pct?: number | null;

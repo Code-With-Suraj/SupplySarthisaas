@@ -65,6 +65,7 @@ import {
   sbFetchPublicPlans,
   sbAdminUpdateSubscription,
   sbAcceptInvitation,
+  sbLinkBuyerAccessByEmail,
   sbApproveComplaint,
   sbCreateCategory,
   sbCreateCreditNote,
@@ -706,21 +707,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     const sbUser = sbSession.user;
     const email = sbUser.email ?? '';
 
-    // Auto-accept any pending customer/staff invitation saved before login/signup or in user_metadata
+    // Auto-link buyer customer / delivery site access by the authenticated user's verified email
     try {
-      const metaInvite = (sbUser.user_metadata?.pending_invite as string | null | undefined) ?? null;
-      const pendingInvite = localStorage.getItem('ss_pending_invite') || metaInvite;
-      if (pendingInvite) {
-        const invRes = await sbAcceptInvitation(pendingInvite);
-        if (invRes.ok) {
-          localStorage.removeItem('ss_pending_invite');
-          if (metaInvite) {
-            await supabase.auth.updateUser({ data: { pending_invite: null } });
-          }
-        }
-      }
+      await sbLinkBuyerAccessByEmail();
     } catch {
-      // ignore storage errors
+      // ignore transient network errors; memberships will still be fetched below
     }
     const fullName =
       (sbUser.user_metadata?.full_name as string | undefined) ||

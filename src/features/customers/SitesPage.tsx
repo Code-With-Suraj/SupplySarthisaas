@@ -18,6 +18,7 @@ interface SiteFormState {
   pin_code: string;
   contact_person: string;
   mobile: string;
+  email: string;
   gstin: string;
   delivery_instructions: string;
   site_discount_pct: string;
@@ -44,7 +45,7 @@ export function SitesPage() {
         .filter((s) => (statusFilter === 'all' ? true : s.status === statusFilter))
         .filter((s) => {
           const custName = customers.find((c) => c.id === s.customer_id)?.business_name ?? '';
-          return `${s.site_code} ${s.site_name} ${s.address} ${s.city} ${s.contact_person} ${s.mobile} ${custName}`
+          return `${s.site_code} ${s.site_name} ${s.address} ${s.city} ${s.contact_person} ${s.mobile} ${s.email ?? ''} ${custName}`
             .toLowerCase()
             .includes(search.toLowerCase());
         }),
@@ -62,6 +63,7 @@ export function SitesPage() {
     pin_code: '201301',
     contact_person: '',
     mobile: '',
+    email: '',
     gstin: '',
     delivery_instructions: '',
     site_discount_pct: '',
@@ -82,6 +84,7 @@ export function SitesPage() {
       pin_code: firstCust?.pin_code ?? '110001',
       contact_person: firstCust?.contact_person ?? '',
       mobile: firstCust?.mobile ?? '',
+      email: '',
       gstin: '',
       delivery_instructions: '',
       site_discount_pct: '',
@@ -103,6 +106,7 @@ export function SitesPage() {
       pin_code: s.pin_code,
       contact_person: s.contact_person,
       mobile: s.mobile,
+      email: s.email ?? '',
       gstin: s.gstin ?? '',
       delivery_instructions: s.delivery_instructions ?? '',
       site_discount_pct: s.site_discount_pct != null ? String(s.site_discount_pct) : '',
@@ -130,6 +134,7 @@ export function SitesPage() {
         pin_code: form.pin_code.trim(),
         contact_person: form.contact_person.trim(),
         mobile: form.mobile.trim(),
+        email: form.email.trim().toLowerCase() || undefined,
         gstin: form.gstin.trim().toUpperCase() || undefined,
         delivery_instructions: form.delivery_instructions.trim() || undefined,
         site_discount_pct: form.site_discount_pct !== '' ? Number(form.site_discount_pct) : null,
@@ -157,6 +162,7 @@ export function SitesPage() {
       pin_code: form.pin_code.trim(),
       contact_person: form.contact_person.trim(),
       mobile: form.mobile.trim(),
+      email: form.email.trim().toLowerCase() || undefined,
       gstin: form.gstin.trim().toUpperCase() || undefined,
       delivery_instructions: form.delivery_instructions.trim() || undefined,
       site_discount_pct: form.site_discount_pct !== '' ? Number(form.site_discount_pct) : null,
@@ -224,7 +230,7 @@ export function SitesPage() {
                 badge={<Badge variant={s.status === 'active' ? 'success' : 'neutral'}>{s.status}</Badge>}
                 fields={[
                   { label: 'Address', value: `${s.address}, ${s.city} - ${s.pin_code}`, fullWidth: true },
-                  { label: 'Contact', value: `${s.contact_person || '—'}${s.mobile ? ` (${s.mobile})` : ''}` },
+                  { label: 'Contact', value: `${s.contact_person || '—'}${s.mobile ? ` (${s.mobile})` : ''}${s.email ? ` • ${s.email}` : ''}` },
                   {
                     label: 'Discount',
                     value: s.site_discount_pct != null ? `${s.site_discount_pct}%` : 'Default',
@@ -287,7 +293,8 @@ export function SitesPage() {
                       </td>
                       <td className="px-4 py-3">
                         <span className="block font-medium text-[#0F172A]">{s.contact_person}</span>
-                        <span className="text-[11px] text-[#64748B]">{s.mobile}</span>
+                        <span className="block text-[11px] text-[#64748B]">{s.mobile}</span>
+                        {s.email && <span className="block text-[11px] text-[#047857]">{s.email}</span>}
                       </td>
                       <td className="px-4 py-3 tabular-nums">
                         {s.site_discount_pct != null ? `${s.site_discount_pct}%` : <span className="text-[#94A3B8]">Customer default</span>}
@@ -387,6 +394,18 @@ export function SitesPage() {
             <div>
               <Label>Mobile *</Label>
               <Input required value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} />
+            </div>
+            <div className="sm:col-span-2">
+              <Label>Site Person Email (Portal Login)</Label>
+              <Input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="site.manager@company.in"
+              />
+              <p className="text-[10px] text-[#64748B] mt-1">
+                Site person can set a password &amp; log in directly to place orders and view deliveries for this site.
+              </p>
             </div>
             <div>
               <Label>Site Discount % (Optional)</Label>
