@@ -1126,9 +1126,11 @@ export function BuyerOrdersPage() {
     return d.toISOString().slice(0, 10);
   });
   const [toDate, setToDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [siteFilter, setSiteFilter] = useState<string>('all');
 
+  const buyerRole = session?.account.buyerRole;
   const allowedSiteIds = session?.account.allowedSiteIds;
-  const isSiteScoped = Boolean(allowedSiteIds && allowedSiteIds.length > 0);
+  const isSiteScoped = buyerRole === 'site_manager' || Boolean(allowedSiteIds);
   const allowedSiteSet = useMemo(
     () => new Set(availableSites.map((s) => s.id)),
     [availableSites]
@@ -1149,10 +1151,11 @@ export function BuyerOrdersPage() {
         o.tenant_id === activeTenantId &&
         o.customer_id === activeCustomer.id &&
         inRange(o.order_date) &&
-        (!isSiteScoped || allowedSiteSet.has(o.site_id))
+        (!isSiteScoped || allowedSiteSet.has(o.site_id)) &&
+        (siteFilter === 'all' || o.site_id === siteFilter)
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orders, activeTenantId, activeCustomer, fromDate, toDate, isSiteScoped, allowedSiteSet]);
+  }, [orders, activeTenantId, activeCustomer, fromDate, toDate, isSiteScoped, allowedSiteSet, siteFilter]);
 
   const myChallans = useMemo(() => {
     if (!activeCustomer) return [];
@@ -1162,10 +1165,11 @@ export function BuyerOrdersPage() {
         d.customer_id === activeCustomer.id &&
         Boolean(d.challan_number) &&
         inRange(d.delivery_date) &&
-        (!isSiteScoped || allowedSiteSet.has(d.site_id))
+        (!isSiteScoped || allowedSiteSet.has(d.site_id)) &&
+        (siteFilter === 'all' || d.site_id === siteFilter)
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deliveries, activeTenantId, activeCustomer, fromDate, toDate, isSiteScoped, allowedSiteSet]);
+  }, [deliveries, activeTenantId, activeCustomer, fromDate, toDate, isSiteScoped, allowedSiteSet, siteFilter]);
 
   const myInvoices = useMemo(() => {
     if (!activeCustomer) return [];
@@ -1174,31 +1178,54 @@ export function BuyerOrdersPage() {
         i.tenant_id === activeTenantId &&
         i.customer_id === activeCustomer.id &&
         inRange(i.invoice_date) &&
-        (!isSiteScoped || !i.site_id || allowedSiteSet.has(i.site_id))
+        (!isSiteScoped || (Boolean(i.site_id) && allowedSiteSet.has(i.site_id!))) &&
+        (siteFilter === 'all' || i.site_id === siteFilter)
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invoices, activeTenantId, activeCustomer, fromDate, toDate, isSiteScoped, allowedSiteSet]);
+  }, [invoices, activeTenantId, activeCustomer, fromDate, toDate, isSiteScoped, allowedSiteSet, siteFilter]);
+
+  const myInvoiceIdSet = useMemo(() => new Set(myInvoices.map((i) => i.id)), [myInvoices]);
+  const myOrderIdSet = useMemo(() => new Set(myOrders.map((o) => o.id)), [myOrders]);
+  const myDeliveryIdSet = useMemo(() => new Set(myChallans.map((d) => d.id)), [myChallans]);
 
   const myCreditNotes = useMemo(() => {
     if (!activeCustomer) return [];
     return creditNotes.filter(
-      (cn) => cn.tenant_id === activeTenantId && cn.customer_id === activeCustomer.id && inRange(cn.note_date)
+      (cn) =>
+        cn.tenant_id === activeTenantId &&
+        cn.customer_id === activeCustomer.id &&
+        inRange(cn.note_date) &&
+        (!isSiteScoped || (Boolean(cn.invoice_id) && myInvoiceIdSet.has(cn.invoice_id!))) &&
+        (siteFilter === 'all' || (Boolean(cn.invoice_id) && myInvoiceIdSet.has(cn.invoice_id!)))
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [creditNotes, activeTenantId, activeCustomer, fromDate, toDate]);
+  }, [creditNotes, activeTenantId, activeCustomer, fromDate, toDate, isSiteScoped, myInvoiceIdSet, siteFilter]);
 
   const myDebitNotes = useMemo(() => {
     if (!activeCustomer) return [];
     return debitNotes.filter(
-      (dn) => dn.tenant_id === activeTenantId && dn.customer_id === activeCustomer.id && inRange(dn.note_date)
+      (dn) =>
+        dn.tenant_id === activeTenantId &&
+        dn.customer_id === activeCustomer.id &&
+        inRange(dn.note_date) &&
+        (!isSiteScoped || (Boolean(dn.invoice_id) && myInvoiceIdSet.has(dn.invoice_id!))) &&
+        (siteFilter === 'all' || (Boolean(dn.invoice_id) && myInvoiceIdSet.has(dn.invoice_id!)))
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debitNotes, activeTenantId, activeCustomer, fromDate, toDate]);
+  }, [debitNotes, activeTenantId, activeCustomer, fromDate, toDate, isSiteScoped, myInvoiceIdSet, siteFilter]);
 
   const myIssues = useMemo(() => {
     if (!activeCustomer) return [];
-    return issues.filter((iss) => iss.tenant_id === activeTenantId && iss.customer_id === activeCustomer.id);
-  }, [issues, activeTenantId, activeCustomer]);
+    return issues.filter(
+      (iss) =>
+        iss.tenant_id === activeTenantId &&
+        iss.customer_id === activeCustomer.id &&
+        (!isSiteScoped ||
+          (Boolean(iss.order_id) && myOrderIdSet.has(iss.order_id!)) ||
+          (Boolean(iss.delivery_id) && myDeliveryIdSet.has(iss.delivery_id!)) ||
+          (Boolean(iss.invoice_id) && myInvoiceIdSet.has(iss.invoice_id!)))
+    );
+  }, [issues, activeTenantId, activeCustomer, isSiteScoped, myOrderIdSet, myDeliveryIdSet, myInvoiceIdSet]);
 
   const [ledgerFY, setLedgerFY] = useState<string>(() => getIndianFYCode());
   const [ledgerMonth, setLedgerMonth] = useState<string>('all');
@@ -1365,10 +1392,29 @@ export function BuyerOrdersPage() {
           </h1>
           <p className="text-xs text-[#64748B]">
             Showing data for <strong>{activeCustomer.business_name}</strong> ({formatDateIN(fromDate)} to {formatDateIN(toDate)})
-            {isSiteScoped ? ' • Filtered to your authorized site(s)' : ''}
+            {isSiteScoped
+              ? ` • Restricted to your assigned site${availableSites.length === 1 ? `: ${availableSites[0].site_name}` : `s (${availableSites.length})`}`
+              : ` • Viewing ${siteFilter === 'all' ? `All Sites (${availableSites.length})` : availableSites.find((s) => s.id === siteFilter)?.site_name ?? 'Selected Site'}`}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2 bg-white border border-[#E2E8F0] rounded-xl p-2 text-xs">
+          {!isSiteScoped && availableSites.length > 1 && (
+            <div>
+              <span className="block text-[10px] text-[#64748B] font-medium">Delivery Site</span>
+              <select
+                value={siteFilter}
+                onChange={(e) => setSiteFilter(e.target.value)}
+                className="h-7 px-2 border border-[#CBD5E1] rounded-md text-xs text-[#0F172A] bg-white"
+              >
+                <option value="all">All Sites ({availableSites.length})</option>
+                {availableSites.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.site_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <span className="block text-[10px] text-[#64748B] font-medium">From Date</span>
             <input
