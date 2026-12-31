@@ -62,7 +62,7 @@ export function StaffPage() {
     }
   };
 
-  const inviteLink = lastToken ? `${window.location.origin}/login?invite=${encodeURIComponent(lastToken)}` : '';
+  const loginUrl = `${window.location.origin}/login`;
   const inviteRoleDef = getRoleDefinition(inviteRole);
 
   // Group permissions by module for the RBAC matrix
@@ -343,16 +343,16 @@ export function StaffPage() {
         )}
       </Card>
 
-      {/* Invite Staff Modal */}
-      <Modal open={inviteOpen} onClose={() => setInviteOpen(false)} title="Invite Staff Member">
+      {/* Add Staff Modal (Direct Email Login — No Invite Token Needed) */}
+      <Modal open={inviteOpen} onClose={() => setInviteOpen(false)} title="Add Staff Member">
         {!lastToken ? (
           <form onSubmit={handleInviteSubmit} className="space-y-3">
             <p className="text-xs text-[#64748B]">
-              Create a secure single-use invitation (valid 7 days) saved in PostgreSQL.
+              Add your staff member&apos;s email and role. They only need to visit <strong>/login</strong>, click <strong>Set Password</strong>, and create their password.
             </p>
             <div>
               <Label>Staff Email</Label>
-              <Input type="email" required value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="accountant@yourbusiness.in" />
+              <Input type="email" required value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="staff@yourbusiness.in" />
             </div>
             <div>
               <Label>Mobile Number (Optional)</Label>
@@ -374,14 +374,17 @@ export function StaffPage() {
             </div>
             <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
               <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={submitting}>{submitting ? 'Creating Invite...' : 'Generate Invite Link'}</Button>
+              <Button type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Add Staff Access'}</Button>
             </div>
           </form>
         ) : (
           <div className="space-y-4">
-            <p className="text-xs text-[#15803D] font-medium">Invitation created and saved! Share this link with your staff member:</p>
-            <div className="p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] font-mono break-all">
-              {inviteLink}
+            <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-3.5 text-xs text-[#065F46] leading-relaxed">
+              <p className="font-semibold">Staff access enabled for {inviteEmail}!</p>
+              <p className="mt-1">
+                Role assigned: <strong>{inviteRoleDef.label}</strong>. No token is needed — ask them to open{' '}
+                <strong>{loginUrl}</strong>, click <strong>&ldquo;Set Password&rdquo;</strong>, enter this email, and set their password.
+              </p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -389,19 +392,19 @@ export function StaffPage() {
                 size="sm"
                 variant="outline"
                 onClick={() => {
-                  void navigator.clipboard.writeText(inviteLink);
-                  toast.success('Copied to clipboard');
+                  void navigator.clipboard.writeText(loginUrl);
+                  toast.success('Login URL copied');
                 }}
               >
-                <Copy className="w-3.5 h-3.5" /> Copy Link
+                <Copy className="w-3.5 h-3.5" /> Copy Login Link
               </Button>
               <a
-                href={`https://wa.me/${inviteMobile ? `91${inviteMobile.replace(/\D/g, '')}` : ''}?text=${encodeURIComponent(`You're invited to join our team on SupplySarthi as ${inviteRoleDef.label}: ${inviteLink}`)}`}
+                href={`https://wa.me/${inviteMobile ? `91${inviteMobile.replace(/\D/g, '')}` : ''}?text=${encodeURIComponent(`Your SupplySarthi account (${inviteRoleDef.label}) is ready!\n\n1. Open: ${loginUrl}\n2. Click "Set Password"\n3. Enter email: ${inviteEmail}\n4. Create your password and login.`)}`}
                 target="_blank"
                 rel="noreferrer"
               >
                 <Button type="button" size="sm">
-                  <MessageCircle className="w-3.5 h-3.5" /> Share on WhatsApp
+                  <MessageCircle className="w-3.5 h-3.5" /> Send Login Instructions
                 </Button>
               </a>
             </div>

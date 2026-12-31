@@ -954,7 +954,7 @@ export async function sbUpdateCustomer(
 
 export async function sbCheckPreRegisteredBuyerEmail(email: string): Promise<{
   eligible: boolean;
-  role: 'customer_owner' | 'site_manager' | null;
+  role: 'staff' | 'customer_owner' | 'site_manager' | null;
   account_exists: boolean;
   error?: string;
 }> {
@@ -969,7 +969,7 @@ export async function sbCheckPreRegisteredBuyerEmail(email: string): Promise<{
   }
   const row = (data ?? {}) as {
     eligible?: boolean;
-    role?: 'customer_owner' | 'site_manager' | null;
+    role?: 'staff' | 'customer_owner' | 'site_manager' | null;
     account_exists?: boolean;
   };
   return {

@@ -145,7 +145,11 @@ export function LoginPage() {
       }
 
       const roleLabel =
-        check.role === 'customer_owner' ? 'Customer Portal' : 'Delivery Site Portal';
+        check.role === 'staff'
+          ? 'Supplier Workspace'
+          : check.role === 'customer_owner'
+            ? 'Customer Portal'
+            : 'Delivery Site Portal';
 
       if (!signUpData.session) {
         setSetupDoneMsg(
@@ -399,7 +403,7 @@ export function LoginPage() {
                     <KeyRound className="w-4 h-4" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#0F172A]">Customer or Site Person — First Time?</p>
+                    <p className="text-xs font-semibold text-[#0F172A]">Customer, Site Person or Staff — First Time?</p>
                     <p className="text-[11px] text-[#475569] truncate">Set a password using your registered email address</p>
                   </div>
                 </div>
@@ -460,8 +464,8 @@ export function LoginPage() {
       >
         <form onSubmit={handleFirstTimePasswordSetup} className="space-y-4">
           <div className="rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] p-3 text-xs text-[#065F46] leading-relaxed">
-            Your supplier has already added your details. Just enter your registered{' '}
-            <strong>Customer or Site Person email</strong> and choose a password to activate your login.
+            Your business/supplier has already added your email. Just enter your registered{' '}
+            <strong>Staff, Customer or Site Person email</strong> and choose a password to activate your login.
           </div>
 
           {setupError && (
@@ -577,7 +581,7 @@ export function LoginPage() {
 
               <div className="flex items-center gap-2 text-[11px] text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-3 py-2">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#047857]" />
-                <span>Only emails added by a supplier can activate a Customer or Site login here.</span>
+                <span>Only emails added by a supplier/admin can activate a Staff, Customer, or Site login here.</span>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-1">
