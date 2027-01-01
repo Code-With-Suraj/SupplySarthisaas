@@ -59,8 +59,8 @@ export function HeroSection({ onOpenDemo }: HeroSectionProps) {
 
             <p className="text-[16px] sm:text-[17px] leading-[1.6] text-[#475569] max-w-xl">
               {t(
-                'Manage customer orders, individual rates, delivery challans and monthly GST billing in one place. Track every delivery and know exactly how much each customer owes.',
-                'हर ग्राहक के अलग रेट, रोज़ के ऑर्डर, डिलीवरी चालान, महीने की GST बिलिंग और बकाया पेमेंट का हिसाब अब एक ही जगह संभालें।'
+                'B2B order, challan, GST billing and payment recovery software for Indian distributors, wholesalers, and daily suppliers — dairy, produce, grocery, catering, bakery & FMCG. Stop juggling WhatsApp orders, Excel sheets and manual Tally entries.',
+                'भारतीय डिस्ट्रीब्यूटर, थोक विक्रेता और डेली सप्लायर (डेयरी, सब्जी, किराना, कैटरिंग, बेकरी, FMCG) के लिए B2B ऑर्डर, चालान, GST बिलिंग और पेमेंट रिकवरी सॉफ्टवेयर। WhatsApp ऑर्डर, Excel और मैनुअल Tally एंट्री से छुटकारा पाएँ।'
               )}
             </p>
 

@@ -8,12 +8,12 @@ import {
 } from '@/utils/rbac';
 
 describe('RBAC Role Matrix', () => {
-  it('defines all 7 supplier roles with strictly distinct permission sets', () => {
-    expect(ROLE_DEFINITIONS).toHaveLength(7);
+  it('defines all 8 supplier roles with strictly distinct permission sets', () => {
+    expect(ROLE_DEFINITIONS).toHaveLength(8);
     const signatures = new Set(
       ROLE_DEFINITIONS.map((r) => [...ROLE_PERMISSION_MATRIX[r.code]].sort().join(','))
     );
-    expect(signatures.size).toBe(7);
+    expect(signatures.size).toBe(8);
   });
 
   it('protects owner role and restricts manage_subscription exclusively to owner', () => {
@@ -52,5 +52,10 @@ describe('RBAC Role Matrix', () => {
     expect(roleHasPermission('order_operator', 'manage_inventory')).toBe(true);
     expect(roleHasPermission('order_operator', 'cancel_orders')).toBe(false);
     expect(roleHasPermission('order_operator', 'manage_settings')).toBe(false);
+
+    expect(roleHasPermission('dispatch_executive', 'manage_dispatch')).toBe(true);
+    expect(roleHasPermission('dispatch_executive', 'manage_inventory')).toBe(true);
+    expect(roleHasPermission('dispatch_executive', 'generate_invoices')).toBe(false);
+    expect(roleHasPermission('dispatch_executive', 'manage_staff')).toBe(false);
   });
 });

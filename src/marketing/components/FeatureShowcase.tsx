@@ -1,12 +1,21 @@
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  BarChart3,
   CheckCircle2,
   ClipboardList,
+  FileCode2,
   FileSpreadsheet,
+  FileText,
   IndianRupee,
+  Lock,
+  MessageSquareWarning,
   Package,
+  Palette,
+  RefreshCcw,
   ShieldCheck,
+  Smartphone,
+  Users,
   Wallet,
 } from 'lucide-react';
 import { useMarketingLang } from '../context/LanguageContext';
@@ -360,6 +369,114 @@ export function FeatureShowcase() {
               </Link>
             </div>
           </article>
+        </div>
+
+        {/* Complete Platform Modules Strip (ensures every real built feature is listed clearly) */}
+        <div className="mt-12 rounded-[22px] border border-[#E2E8F0] bg-[#F8FAFC] p-6 sm:p-8">
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#047857]">
+                {t('Also Built Into SupplySarthi', 'SupplySarthi में शामिल अन्य मॉड्यूल')}
+              </p>
+              <h3 className="mt-1 font-display text-lg sm:text-xl font-bold text-[#0F172A]">
+                {t(
+                  'Complete Back-Office Control — From Purchases to Tally XML',
+                  'खरीद और स्टॉक से लेकर Tally XML तक पूरा कंट्रोल'
+                )}
+              </h3>
+            </div>
+            <Link
+              to="/features"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#047857] hover:text-[#065F46] shrink-0"
+            >
+              {t('See All Features', 'सभी फीचर्स देखें')}
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            {[
+              {
+                icon: RefreshCcw,
+                title: t('Cheque & PDC Register', 'चेक व PDC रजिस्टर'),
+                desc: t('Track deposit, clearing dates, PDC alerts & bounce reversals.', 'जमा/क्लियरिंग डेट, PDC अलर्ट और बाउंस रिवर्सल ट्रैक करें।'),
+                badge: 'Growth+',
+              },
+              {
+                icon: Lock,
+                title: t('Credit Limits & Recovery', 'क्रेडिट लिमिट व रिकवरी'),
+                desc: t('Automatic credit checks, overdue order pause & smart follow-up.', 'क्रेडिट लिमिट चेक, ओवरड्यू ऑर्डर पॉज़ और रिकवरी फॉलो-अप।'),
+                badge: 'Growth+',
+              },
+              {
+                icon: MessageSquareWarning,
+                title: t('Notes & Complaints', 'क्रेडिट/डेबिट नोट व शिकायतें'),
+                desc: t('Credit/debit notes & buyer complaints with photo evidence upload.', 'फोटो प्रूफ के साथ शिकायतें और लिंक किए गए क्रेडिट/डेबिट नोट।'),
+                badge: 'All Plans',
+              },
+              {
+                icon: Package,
+                title: t('Purchases & Inventory', 'खरीद, वेंडर और स्टॉक'),
+                desc: t('POs, GRN, vendor ledgers, stock movements & delivered rate edits.', 'वेंडर खाते, GRN, स्टॉक मूवमेंट और डिलीवरी रेट एडजस्टमेंट।'),
+                badge: 'Growth+',
+              },
+              {
+                icon: FileCode2,
+                title: t('Tally XML Export', 'Tally XML एक्सपोर्ट'),
+                desc: t('Balanced Sales, Receipt, Credit & Debit Note vouchers for TallyPrime.', 'TallyPrime के लिए Sales, Receipt और Note वाउचर एक्सपोर्ट।'),
+                badge: 'Growth+',
+              },
+              {
+                icon: BarChart3,
+                title: t('25 Reports & Analytics', '25 रिपोर्ट व एनालिटिक्स'),
+                desc: t('Excel-safe exports, DSO trends, cohorts & customer concentration.', 'DSO ट्रेंड, ग्राहक विश्लेषण और सुरक्षित Excel एक्सपोर्ट।'),
+                badge: 'Growth+',
+              },
+              {
+                icon: Palette,
+                title: t('Branding & Templates', 'ब्रांडिंग व डॉक्यूमेंट टेम्पलेट'),
+                desc: t('Logo, signature, brand colors & A4 challan/invoice PDF layouts.', 'लोगो, सिग्नेचर और A4 चालान/इनवॉइस PDF टेम्पलेट।'),
+                badge: 'Growth+',
+              },
+              {
+                icon: Users,
+                title: t('8 Staff Roles & Audit Logs', '8 स्टाफ रोल व ऑडिट लॉग'),
+                desc: t('Separate rights for owner, accountant, sales, dispatch & delivery.', 'मालिक, अकाउंटेंट, सेल्स, डिस्पैच और डिलीवरी स्टाफ के अलग अधिकार।'),
+                badge: 'All Plans',
+              },
+              {
+                icon: Smartphone,
+                title: t('Buyer Portal & Edit Window', 'बायर पोर्टल व एडिट विंडो'),
+                desc: t('Multi-site ordering, supplier switcher, offline cart & cut-off rules.', 'मल्टी-साइट ऑर्डरिंग, ऑफलाइन कार्ट, QR इनवाइट और कट-ऑफ नियम।'),
+                badge: 'All Plans',
+              },
+              {
+                icon: FileText,
+                title: t('Free B2B Tools', 'फ्री B2B टूल्स'),
+                desc: t('Free challan generator, billing & missed-revenue calculators.', 'फ्री चालान जनरेटर और बकाया/बिलिंग कैलकुलेटर।'),
+                badge: 'Free',
+              },
+            ].map((mod) => {
+              const Icon = mod.icon;
+              return (
+                <div
+                  key={mod.title}
+                  className="rounded-xl border border-[#E2E8F0] bg-white p-4 flex flex-col gap-2 hover:border-[#BBF7D0] transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#047857]">
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
+                      {mod.badge}
+                    </span>
+                  </div>
+                  <p className="text-sm font-bold text-[#0F172A] leading-snug">{mod.title}</p>
+                  <p className="text-xs text-[#64748B] leading-relaxed">{mod.desc}</p>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </section>

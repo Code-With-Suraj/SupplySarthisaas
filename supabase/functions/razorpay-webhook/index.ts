@@ -12,17 +12,28 @@ async function hmacSha256Hex(secret: string, data: string): Promise<string> {
   return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+function timingSafeEqualHex(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 Deno.serve(async (req) => {
   try {
     const rawBody = await req.text();
     const signature = req.headers.get('x-razorpay-signature') ?? '';
     const webhookSecret = Deno.env.get('RAZORPAY_WEBHOOK_SECRET') ?? '';
 
-    if (webhookSecret) {
-      const expected = await hmacSha256Hex(webhookSecret, rawBody);
-      if (expected !== signature) {
-        return new Response(JSON.stringify({ error: 'Invalid webhook signature' }), { status: 400 });
-      }
+    if (!webhookSecret) {
+      return new Response(JSON.stringify({ error: 'Webhook secret is not configured' }), { status: 503 });
+    }
+
+    const expected = await hmacSha256Hex(webhookSecret, rawBody);
+    if (!timingSafeEqualHex(expected, signature)) {
+      return new Response(JSON.stringify({ error: 'Invalid webhook signature' }), { status: 400 });
     }
 
     const payload = JSON.parse(rawBody);
@@ -58,6 +69,12 @@ Deno.serve(async (req) => {
         .maybeSingle();
 
       if (orderRow && orderRow.status !== 'paid') {
+        const expectedAmountPaise = Math.round(Number(orderRow.amount) * 100);
+        const capturedAmountPaise = Number(paymentEntity?.amount ?? -1);
+        if (capturedAmountPaise !== expectedAmountPaise) {
+          return new Response(JSON.stringify({ error: 'Captured amount mismatch' }), { status: 400 });
+        }
+
         await admin
           .from('subscription_payment_orders')
           .update({ status: 'paid', updated_at: new Date().toISOString() })

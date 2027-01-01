@@ -266,6 +266,8 @@ export function PricingSection({ onOpenDemo }: PricingSectionProps) {
                   { label: 'Procurement & Stock', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).procurementStock ? 'Included' : '—') },
                   { label: 'Inventory & Stock Control', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).inventoryControl ? 'Included' : '—') },
                   { label: 'Cheque & PDC Tracking', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).chequeTracking ? 'Included' : '—') },
+                  { label: 'Smart Payment Recovery', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).smartRecovery ? 'Included' : '—') },
+                  { label: 'Custom Branding & Templates', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).customBranding ? 'Included' : '—') },
                   { label: 'Tally XML Export', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).tallyExport ? 'Included' : '—') },
                   { label: 'Advanced Analytics', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).advancedAnalytics ? 'Included' : '—') },
                   { label: 'Audit Logs', get: (p: typeof paidPlans[0]) => (getPlanFeatures(p.code, p).auditLogs ? 'Included' : '—') },

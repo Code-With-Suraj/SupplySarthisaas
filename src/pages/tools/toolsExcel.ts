@@ -95,6 +95,12 @@ export const EXCEL_TEMPLATES: TemplateMeta[] = [
   },
 ];
 
+function sanitizeExcelCell(val: string | number): string | number {
+  if (typeof val !== 'string') return val;
+  if (/^[=+\-@\t\r]/.test(val)) return `'${val}`;
+  return val;
+}
+
 async function triggerBlobDownload(buffer: ExcelJS.Buffer, filename: string): Promise<void> {
   const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -135,7 +141,7 @@ export async function downloadExcelTemplate(template: TemplateMeta): Promise<voi
   headerRow.height = 22;
 
   for (const row of template.sampleRows) {
-    sheet.addRow(row);
+    sheet.addRow(row.map(sanitizeExcelCell));
   }
 
   template.headers.forEach((h, idx) => {
@@ -179,7 +185,7 @@ export async function downloadRowsAsExcel(options: {
   };
 
   for (const r of options.rows) {
-    sheet.addRow(r);
+    sheet.addRow(r.map(sanitizeExcelCell));
   }
 
   options.headers.forEach((h, idx) => {

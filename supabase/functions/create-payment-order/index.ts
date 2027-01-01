@@ -21,6 +21,9 @@ Deno.serve(async (req) => {
     if (userErr || !user) return new Response(JSON.stringify({ error: 'Invalid session' }), { status: 401, headers: corsHeaders });
 
     const { tenant_id, plan_code, billing_cycle } = await req.json();
+    if (!tenant_id || !plan_code || (billing_cycle !== 'monthly' && billing_cycle !== 'yearly')) {
+      return new Response(JSON.stringify({ error: 'Invalid tenant_id, plan_code, or billing_cycle' }), { status: 400, headers: corsHeaders });
+    }
     const admin = createClient(supabaseUrl, serviceKey);
 
     // Verify tenant owner/admin
