@@ -17,6 +17,7 @@ import { useAppStore } from '@/services/engine';
 import { supabase } from '@/lib/supabase';
 import { sbCheckPreRegisteredBuyerEmail, sbLinkBuyerAccessByEmail } from '@/services/supabaseSync';
 import { DEV_ACCOUNTS } from '@/services/seedData';
+import { LoginShowcaseReel } from './LoginShowcaseReel';
 import { toast } from 'sonner';
 
 export function LoginPage() {
@@ -194,49 +195,9 @@ export function LoginPage() {
           </Link>
         </div>
 
-        {/* Center: Headline, Subtitle & Frosted Workflow Snapshot Card */}
-        <div className="relative z-10 max-w-lg space-y-7 my-10">
-          <div className="space-y-4">
-            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-emerald-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
-              B2B Supply &amp; GST Billing
-            </span>
-            <h2 className="font-display text-4xl xl:text-[2.75rem] font-extrabold tracking-[-0.03em] leading-[1.08] text-white">
-              Daily Deliveries.
-              <br />
-              <span className="text-emerald-300">One Monthly Invoice.</span>
-            </h2>
-            <p className="text-sm xl:text-[15px] leading-relaxed text-emerald-100/80">
-              Manage B2B customer orders, customer-wise rates, digital delivery challans, monthly GST
-              billing, and outstanding payments in one connected platform.
-            </p>
-          </div>
-
-          {/* Frosted Glass Workflow Snapshot Card */}
-          <div className="rounded-2xl border border-white/15 bg-white/[0.06] backdrop-blur-md p-5 shadow-2xl space-y-3.5">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-200">
-                Connected Workflow Snapshot
-              </p>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
-                <CheckCircle2 className="h-3 w-3" /> Live Ready
-              </span>
-            </div>
-            <div className="space-y-2.5 text-xs">
-              <div className="flex items-center justify-between rounded-xl bg-white/[0.06] border border-white/10 px-3.5 py-2.5">
-                <span className="font-medium text-white">31 Delivery Challans → 1 Consolidated GST Invoice</span>
-                <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0 ml-2" />
-              </div>
-              <div className="flex items-center justify-between rounded-xl bg-white/[0.06] border border-white/10 px-3.5 py-2.5">
-                <span className="font-medium text-white">FIFO Payment Allocation &amp; Ageing Buckets</span>
-                <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0 ml-2" />
-              </div>
-              <div className="flex items-center justify-between rounded-xl bg-white/[0.06] border border-white/10 px-3.5 py-2.5">
-                <span className="font-medium text-white">Direct Email Login for Customers &amp; Site Staff</span>
-                <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0 ml-2" />
-              </div>
-            </div>
-          </div>
+        {/* Center: Modern Video-Style Showcase Reel (Business Types + 8 Verticals × 3 Products) */}
+        <div className="relative z-10 flex-1 flex flex-col justify-center min-h-0">
+          <LoginShowcaseReel />
         </div>
 
         {/* Bottom: Trust Row */}
