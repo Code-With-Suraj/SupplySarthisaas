@@ -2256,6 +2256,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     const site = state.sites.find((s) => s.tenant_id === params.tenantId && s.id === params.siteId);
     const tenant = state.tenants.find((t) => t.id === params.tenantId);
     if (!cust || cust.status !== 'active') return { ok: false, error: 'Customer account is not active.' };
+    if (cust.orders_paused) {
+      return {
+        ok: false,
+        error:
+          cust.orders_paused_reason ||
+          'Orders are temporarily paused for this customer due to overdue balance. Resume orders from Smart Payment Recovery first.',
+      };
+    }
     if (!site || site.status !== 'active') return { ok: false, error: 'Delivery site is not active.' };
     if (!params.items.length) return { ok: false, error: 'Order must contain at least one product.' };
 

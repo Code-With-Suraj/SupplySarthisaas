@@ -207,6 +207,12 @@ export interface SupplierCustomer {
   allow_supplier_order_entry?: boolean;
   supplier_order_permission_updated_at?: string | null;
   supplier_order_permission_updated_by?: string | null;
+  /** Controlled by supplier via Smart Payment Recovery (Growth & Business only). Blocks new orders when true. */
+  orders_paused?: boolean;
+  orders_paused_reason?: string | null;
+  orders_paused_at?: string | null;
+  orders_paused_by?: string | null;
+  auto_pause_exempt?: boolean;
   created_at: string;
 }
 

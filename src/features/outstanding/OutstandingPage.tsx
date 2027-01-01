@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Share2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Share2, ShieldCheck } from 'lucide-react';
 import { Button, Card, StatCard } from '@/components/ui/primitives';
 import { MobileDataCard } from '@/components/mobile';
 import { useAppStore } from '@/services/engine';
@@ -27,9 +28,16 @@ export function OutstandingPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-[#0F172A]">Outstanding & Ageing Analysis</h1>
-        <p className="text-xs text-[#64748B]">Invoice due-date ageing buckets & WhatsApp payment follow-ups</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-[#0F172A]">Outstanding & Ageing Analysis</h1>
+          <p className="text-xs text-[#64748B]">Invoice due-date ageing buckets & WhatsApp payment follow-ups</p>
+        </div>
+        <Link to="/app/recovery">
+          <Button size="sm">
+            <ShieldCheck className="w-3.5 h-3.5" /> Open Smart Recovery <ArrowRight className="w-3.5 h-3.5" />
+          </Button>
+        </Link>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">

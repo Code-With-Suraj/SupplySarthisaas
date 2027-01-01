@@ -28,6 +28,8 @@ export interface PlanFeatureAccess {
   auditLogs: boolean;
   /** Custom supplier logo, signature & brand accent color on PDFs. Growth & Business plans only. */
   customBranding: boolean;
+  /** Advanced Smart Payment Recovery & Overdue Order Pause. Growth & Business plans only. */
+  smartRecovery: boolean;
 }
 
 export const PLAN_FEATURE_META: Array<{
@@ -118,6 +120,7 @@ export function getPlanFeatures(
       advancedAnalytics: false,
       auditLogs: false,
       customBranding: false,
+      smartRecovery: false,
     };
   }
 
@@ -144,6 +147,7 @@ export function getPlanFeatures(
     advancedAnalytics: resolved.advanced_analytics,
     auditLogs: resolved.audit_logs,
     customBranding: planCode === 'growth' || planCode === 'business',
+    smartRecovery: planCode === 'growth' || planCode === 'business',
   };
 }
 

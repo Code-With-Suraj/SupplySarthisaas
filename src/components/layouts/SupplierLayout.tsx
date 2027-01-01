@@ -110,6 +110,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { to: '/app/cheques', label: 'Cheque Tracking', icon: FileCheck, anyPerm: ['record_payments', 'view_ledger'], desc: 'PDC register & bounce reversal' },
       { to: '/app/ledger', label: 'Customer Ledger', icon: FileText, perm: 'view_ledger', desc: 'Running debit/credit history' },
       { to: '/app/outstanding', label: 'Outstanding', icon: CreditCard, anyPerm: ['view_ledger', 'record_payments'], desc: 'Receivables & ageing buckets' },
+      { to: '/app/recovery', label: 'Payment Recovery', icon: ShieldCheck, anyPerm: ['view_ledger', 'record_payments'], desc: 'Risk scoring, PTP & order pause' },
       { to: '/app/notes', label: 'Credit / Debit Notes', icon: FileSpreadsheet, anyPerm: ['manage_credit_notes', 'manage_debit_notes', 'view_ledger'], desc: 'GST adjustments & returns' },
     ],
   },
@@ -472,6 +473,11 @@ export function SupplierLayout() {
                           </span>
                         )}
                         {!collapsed && item.to === '/app/branding' && !planFeatures.customBranding && (
+                          <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-[#15803D] border border-emerald-200">
+                            GROWTH
+                          </span>
+                        )}
+                        {!collapsed && item.to === '/app/recovery' && !planFeatures.smartRecovery && (
                           <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-[#15803D] border border-emerald-200">
                             GROWTH
                           </span>

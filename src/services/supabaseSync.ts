@@ -642,6 +642,11 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
       allow_supplier_order_entry: c.allow_supplier_order_entry !== false,
       supplier_order_permission_updated_at: c.supplier_order_permission_updated_at ?? null,
       supplier_order_permission_updated_by: c.supplier_order_permission_updated_by ?? null,
+      orders_paused: Boolean(c.orders_paused),
+      orders_paused_reason: c.orders_paused_reason ?? null,
+      orders_paused_at: c.orders_paused_at ?? null,
+      orders_paused_by: c.orders_paused_by ?? null,
+      auto_pause_exempt: Boolean(c.auto_pause_exempt),
       created_at: String(c.created_at ?? '').slice(0, 10),
     })),
     sites: (sitesRes.data ?? []).map((s) => ({
@@ -2721,6 +2726,11 @@ export async function fetchBuyerWorkspaceFromSupabase(buyerOrgId: string) {
       allow_supplier_order_entry: c.allow_supplier_order_entry !== false,
       supplier_order_permission_updated_at: c.supplier_order_permission_updated_at ?? null,
       supplier_order_permission_updated_by: c.supplier_order_permission_updated_by ?? null,
+      orders_paused: Boolean(c.orders_paused),
+      orders_paused_reason: c.orders_paused_reason ?? null,
+      orders_paused_at: c.orders_paused_at ?? null,
+      orders_paused_by: c.orders_paused_by ?? null,
+      auto_pause_exempt: Boolean(c.auto_pause_exempt),
       created_at: String(c.created_at ?? '').slice(0, 10),
     })),
     sites: (sitesRes.data ?? []).map((s) => ({

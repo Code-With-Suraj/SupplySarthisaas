@@ -805,6 +805,13 @@ export function BuyerCartPage() {
   const exceedsCredit = credit.creditLimitEnabled && total > credit.available;
 
   const handlePlaceOrder = () => {
+    if (activeCustomer.orders_paused) {
+      toast.error(
+        activeCustomer.orders_paused_reason ||
+          'Orders are temporarily paused due to overdue balance. Please clear dues or contact your supplier.'
+      );
+      return;
+    }
     const res = placeOrder({
       tenantId: activeTenantId,
       customerId: activeCustomer.id,
@@ -1059,8 +1066,22 @@ export function BuyerCartPage() {
               )}
             </div>
 
-            <Button className="w-full h-11 text-sm font-semibold" onClick={handlePlaceOrder}>
-              Place Order • {formatINR(total)}
+            {activeCustomer.orders_paused && (
+              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-[#B42318] space-y-1">
+                <p className="font-bold">Orders Temporarily Paused</p>
+                <p>
+                  {activeCustomer.orders_paused_reason ||
+                    'Your account has overdue payments. Please clear dues or contact your supplier to resume placing new orders.'}
+                </p>
+              </div>
+            )}
+
+            <Button
+              className="w-full h-11 text-sm font-semibold"
+              onClick={handlePlaceOrder}
+              disabled={Boolean(activeCustomer.orders_paused)}
+            >
+              {activeCustomer.orders_paused ? 'Orders Temporarily Paused' : `Place Order • ${formatINR(total)}`}
             </Button>
             <p className="text-[10px] text-center text-[#64748B] flex items-center justify-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5 text-[#15803D] shrink-0" />
