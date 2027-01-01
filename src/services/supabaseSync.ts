@@ -535,6 +535,7 @@ export async function fetchTenantWorkspaceFromSupabase(tenantId: string): Promis
       name: t.name,
       slug: t.slug,
       business_type: t.business_type,
+      business_description: t.business_description ?? undefined,
       owner_name: t.owner_name,
       owner_user_id: t.owner_user_id ?? '',
       gst_registered: Boolean(t.gst_registered),
@@ -2050,6 +2051,7 @@ export async function sbUpdateTenantProfile(tenantId: string, patch: Partial<Ten
   const payload: Record<string, unknown> = {};
   if (patch.name !== undefined) payload.name = patch.name;
   if (patch.business_type !== undefined) payload.business_type = patch.business_type;
+  if (patch.business_description !== undefined) payload.business_description = patch.business_description?.trim() || null;
   if (patch.owner_name !== undefined) payload.owner_name = patch.owner_name;
   if (patch.gst_registered !== undefined) payload.gst_registered = patch.gst_registered;
   if (patch.gstin !== undefined) payload.gstin = patch.gstin || null;
@@ -2096,6 +2098,7 @@ export async function fetchPlatformWorkspaceFromSupabase(): Promise<Pick<LiveWor
       name: t.name,
       slug: t.slug,
       business_type: t.business_type,
+      business_description: t.business_description ?? undefined,
       owner_name: t.owner_name,
       owner_user_id: t.owner_user_id ?? '',
       gst_registered: Boolean(t.gst_registered),

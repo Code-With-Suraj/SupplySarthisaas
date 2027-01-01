@@ -769,6 +769,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       interface PendingOnboardingData {
         businessName: string;
         businessType?: string;
+        businessDescription?: string;
         ownerName?: string;
         gstRegistered?: boolean;
         gstin?: string | null;
@@ -801,7 +802,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (pending?.businessName) {
         const { data: createdTenantId, error: onboardErr } = await supabase.rpc('onboard_supplier_tenant', {
           p_business_name: pending.businessName,
-          p_business_type: pending.businessType ?? 'Vegetable & Fruit Supplier',
+          p_business_type: pending.businessType ?? 'Suppliers',
+          p_business_description: pending.businessDescription ?? null,
           p_owner_name: pending.ownerName ?? fullName,
           p_gst_registered: pending.gstRegistered ?? true,
           p_gstin: pending.gstin ?? null,

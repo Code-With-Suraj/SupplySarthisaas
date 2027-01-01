@@ -59,6 +59,7 @@ export interface Tenant {
   name: string;
   slug: string;
   business_type: string;
+  business_description?: string;
   owner_name: string;
   owner_user_id: string;
   gst_registered: boolean;

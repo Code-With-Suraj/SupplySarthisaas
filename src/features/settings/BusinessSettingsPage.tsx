@@ -10,6 +10,12 @@ import { useAppStore } from '@/services/engine';
 import { toast } from 'sonner';
 
 const BUSINESS_TYPES = [
+  'Manufacturers',
+  'Distributor',
+  'Wholesalers',
+  'Suppliers',
+  'Dealers',
+  'Trader',
   'Vegetable & Fruit Supplier',
   'FMCG & Grocery Distributor',
   'Dairy & Bakery Supplier',
@@ -60,7 +66,8 @@ export function BusinessSettingsPage() {
 
   const [profileForm, setProfileForm] = useState({
     name: tenant?.name ?? '',
-    business_type: tenant?.business_type ?? 'Vegetable & Fruit Supplier',
+    business_type: tenant?.business_type ?? 'Suppliers',
+    business_description: tenant?.business_description ?? '',
     owner_name: tenant?.owner_name ?? '',
     gst_registered: tenant?.gst_registered ?? true,
     gstin: tenant?.gstin ?? '',
@@ -112,6 +119,7 @@ export function BusinessSettingsPage() {
     setProfileForm({
       name: tenant.name,
       business_type: tenant.business_type,
+      business_description: tenant.business_description ?? '',
       owner_name: tenant.owner_name,
       gst_registered: tenant.gst_registered,
       gstin: tenant.gstin ?? '',
@@ -318,6 +326,17 @@ const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
                   </option>
                 ))}
               </Select>
+            </div>
+            <div className="sm:col-span-2">
+              <Label>Description of Your Business</Label>
+              <textarea
+                rows={3}
+                maxLength={500}
+                value={profileForm.business_description}
+                onChange={(e) => setProfileForm({ ...profileForm, business_description: e.target.value })}
+                placeholder="Briefly describe what you supply, your main product categories, and areas you serve..."
+                className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#15803D] resize-none"
+              />
             </div>
             <div>
               <Label>Owner Name</Label>

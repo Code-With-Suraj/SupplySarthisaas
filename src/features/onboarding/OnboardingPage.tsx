@@ -31,7 +31,8 @@ export function OnboardingPage() {
     password: '',
     confirmPassword: '',
     businessName: '',
-    businessType: 'Vegetable & Fruit Supplier',
+    businessType: 'Suppliers',
+    businessDescription: '',
     ownerName: '',
     gstRegistered: true,
     gstin: '',
@@ -89,6 +90,7 @@ export function OnboardingPage() {
         const pendingOnboarding = {
           businessName: form.businessName.trim(),
           businessType: form.businessType,
+          businessDescription: form.businessDescription.trim() || null,
           ownerName: (form.ownerName || form.fullName || 'Business Owner').trim(),
           gstRegistered: form.gstRegistered,
           gstin: form.gstin.trim() || null,
@@ -157,6 +159,7 @@ export function OnboardingPage() {
         const { data: tenantId, error: rpcErr } = await supabase.rpc('onboard_supplier_tenant', {
           p_business_name: pendingOnboarding.businessName,
           p_business_type: pendingOnboarding.businessType,
+          p_business_description: pendingOnboarding.businessDescription,
           p_owner_name: pendingOnboarding.ownerName,
           p_gst_registered: pendingOnboarding.gstRegistered,
           p_gstin: pendingOnboarding.gstin,
@@ -320,14 +323,29 @@ export function OnboardingPage() {
             <div className="grid sm:grid-cols-2 gap-4">
               <div><Label>Business Name</Label><Input value={form.businessName} onChange={(e) => update('businessName', e.target.value)} placeholder="Green Harvest Wholesale" /></div>
               <div>
-                <Label>Business Type</Label>
+                <Label>Business Type *</Label>
                 <Select value={form.businessType} onChange={(e) => update('businessType', e.target.value)}>
-                  <option>Vegetable & Fruit Supplier</option>
-                  <option>Grocery Distributor</option>
-                  <option>Dairy Supplier</option>
-                  <option>HORECA Supplier</option>
-                  <option>FMCG Distributor</option>
+                  <option value="Manufacturers">Manufacturers</option>
+                  <option value="Distributor">Distributor</option>
+                  <option value="Wholesalers">Wholesalers</option>
+                  <option value="Suppliers">Suppliers</option>
+                  <option value="Dealers">Dealers</option>
+                  <option value="Trader">Trader</option>
                 </Select>
+              </div>
+              <div className="sm:col-span-2">
+                <Label>Description of Your Business</Label>
+                <textarea
+                  rows={3}
+                  maxLength={500}
+                  value={form.businessDescription}
+                  onChange={(e) => update('businessDescription', e.target.value)}
+                  placeholder="Briefly describe what you supply, your main product categories, and areas you serve..."
+                  className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#15803D] resize-none"
+                />
+                <p className="text-[10px] text-[#64748B] mt-1 text-right">
+                  {form.businessDescription.length} / 500 characters
+                </p>
               </div>
               <div><Label>Owner Name</Label><Input value={form.ownerName} onChange={(e) => update('ownerName', e.target.value)} placeholder="Owner Name" /></div>
               <div>
