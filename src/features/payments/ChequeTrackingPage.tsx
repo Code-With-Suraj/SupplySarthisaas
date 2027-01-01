@@ -61,7 +61,7 @@ export function ChequeTrackingPage() {
   const tenant = tenants.find((t) => t.id === tenantId)!;
   const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
   const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
-  const features = getPlanFeatures(activeSub?.plan_code, activePlan);
+  const features = getPlanFeatures(activeSub?.plan_code, activePlan, activeSub);
 
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const tCustomers = useMemo(() => customers.filter((c) => c.tenant_id === tenantId), [customers, tenantId]);
@@ -180,6 +180,7 @@ export function ChequeTrackingPage() {
         description="Track customer cheques and post-dated cheques (PDCs) through receipt, deposit, clearing, and dishonour/bounce with automatic Customer Ledger reversals and bounce charge debits."
         requiredPlans="Growth & Business"
         currentPlanCode={activeSub?.plan_code}
+        subscription={activeSub}
       />
     );
   }

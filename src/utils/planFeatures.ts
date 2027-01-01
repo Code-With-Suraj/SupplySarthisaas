@@ -1,4 +1,13 @@
-import { Plan, PlanCode, PlanFeatureFlags, PlanFeatureKey } from '@/types/database';
+import {
+  BusinessSettings,
+  DocumentBrandingConfig,
+  Plan,
+  PlanCode,
+  PlanFeatureFlags,
+  PlanFeatureKey,
+  Subscription,
+} from '@/types/database';
+import { evaluateSubscription } from '@/utils/subscriptionStatus';
 
 export interface PlanFeatureAccess {
   /** Digital Proof of Delivery (POD) capture & verification. Enabled on ALL plans by default; configurable by Super Admin. */
@@ -86,15 +95,32 @@ export function getDefaultPlanFeatureFlags(planCode?: PlanCode | null): PlanFeat
  * Single source of truth for plan-gated features.
  * Reads dynamic feature overrides configured by Super Admin (`plan.features`),
  * falling back to plan-code defaults:
- * - Digital POD (`digital_pod`): Enabled on ALL plans by default (Super Admin configurable).
+ * - If `subscription` is provided and blocked (`suspended`, `cancelled`, `expired`,
+ *   or past its trial/period end), ALL features are immediately disabled.
+ * - Digital POD (`digital_pod`): Enabled on ALL active plans by default (Super Admin configurable).
  * - Trial (`trial`) & Starter (`starter`): No Procurement & Stock, no Tally XML Export,
- *   no Site-wise Pricing, no Advanced Analytics, no Audit Logs.
+ *   no Site-wise Pricing, no Advanced Analytics, no Audit Logs, no Custom Branding.
  * - Growth (`growth`) & Business (`business`): All enabled by default.
  */
 export function getPlanFeatures(
   planCode?: PlanCode | null,
-  plan?: Pick<Plan, 'features'> | null
+  plan?: Pick<Plan, 'features'> | null,
+  subscription?: Subscription | null
 ): PlanFeatureAccess {
+  if (subscription && evaluateSubscription(subscription).isBlocked) {
+    return {
+      digitalPod: false,
+      procurementStock: false,
+      inventoryControl: false,
+      siteWisePricing: false,
+      tallyExport: false,
+      chequeTracking: false,
+      advancedAnalytics: false,
+      auditLogs: false,
+      customBranding: false,
+    };
+  }
+
   const defaults = getDefaultPlanFeatureFlags(planCode);
   const overrides = plan?.features;
   const resolved: PlanFeatureFlags = {
@@ -119,4 +145,21 @@ export function getPlanFeatures(
     auditLogs: resolved.audit_logs,
     customBranding: planCode === 'growth' || planCode === 'business',
   };
+}
+
+/**
+ * Returns `settings.document_branding` ONLY when the tenant has an active
+ * Growth or Business plan. Returns `undefined` when downgraded, suspended,
+ * expired, or cancelled — without deleting the saved branding in the DB so
+ * it restores automatically on upgrade/reactivation.
+ */
+export function resolveEffectiveDocumentBranding(
+  settings: BusinessSettings | undefined,
+  subscription?: Subscription | null,
+  plan?: Pick<Plan, 'features'> | null
+): DocumentBrandingConfig | undefined {
+  if (!settings?.document_branding) return undefined;
+  const features = getPlanFeatures(subscription?.plan_code, plan, subscription);
+  if (!features.customBranding) return undefined;
+  return settings.document_branding;
 }

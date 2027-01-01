@@ -14,7 +14,7 @@ export function TallyExportPage() {
   const settings = businessSettings.find((b) => b.tenant_id === tenantId)!;
   const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
   const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
-  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan, activeSub);
 
   const [config, setConfig] = useState(settings.tally_config);
 
@@ -49,6 +49,7 @@ export function TallyExportPage() {
         featureName="Tally XML Export"
         description="Export balanced Sales, Receipt, Credit Note, and Debit Note vouchers directly into TallyPrime / Tally.ERP 9 on Growth & Business plans."
         currentPlanCode={activeSub?.plan_code}
+        subscription={activeSub}
       />
     );
   }

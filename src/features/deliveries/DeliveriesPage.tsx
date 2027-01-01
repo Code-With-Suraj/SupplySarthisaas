@@ -35,7 +35,7 @@ export function DeliveriesPage() {
   const tenant = tenants.find((t) => t.id === tenantId)!;
   const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
   const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
-  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan, activeSub);
 
   const [tab, setTab] = useState<'dispatch' | 'returns' | 'completed'>('dispatch');
   const [activeOrder, setActiveOrder] = useState<Order | null>(null);

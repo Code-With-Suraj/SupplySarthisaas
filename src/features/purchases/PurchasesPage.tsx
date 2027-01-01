@@ -119,7 +119,7 @@ export function PurchasesPage() {
   const tenant = tenants.find((t) => t.id === tenantId);
   const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
   const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
-  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan, activeSub);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState<'pos' | 'grns' | 'vendors' | 'payments' | 'ledger' | 'notes'>('pos');
@@ -476,6 +476,7 @@ export function PurchasesPage() {
         featureName="Procurement & Stock"
         description="Manage Vendors, Purchase Orders, Goods Receipt Notes (GRN), Vendor Payments, and Vendor Ledgers on Growth & Business plans."
         currentPlanCode={activeSub?.plan_code}
+        subscription={activeSub}
       />
     );
   }

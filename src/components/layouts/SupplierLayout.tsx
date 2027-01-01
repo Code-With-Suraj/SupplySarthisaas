@@ -226,7 +226,7 @@ export function SupplierLayout() {
   const activeTenant = tenants.find((t) => t.id === session?.activeTenantId) ?? tenants[0];
   const activeSub = subscriptions.find((s) => s.tenant_id === activeTenant?.id);
   const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
-  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan, activeSub);
   const subEval = evaluateSubscription(activeSub, 7);
   const isSubscriptionRoute = location.pathname.startsWith('/app/subscription');
   const isPortalLocked = subEval.isBlocked && !isSubscriptionRoute;
@@ -467,6 +467,11 @@ export function SupplierLayout() {
                           </span>
                         )}
                         {!collapsed && item.to === '/app/cheques' && !planFeatures.chequeTracking && (
+                          <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-[#15803D] border border-emerald-200">
+                            GROWTH
+                          </span>
+                        )}
+                        {!collapsed && item.to === '/app/branding' && !planFeatures.customBranding && (
                           <span className="ml-auto text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-[#15803D] border border-emerald-200">
                             GROWTH
                           </span>

@@ -42,7 +42,7 @@ export function AdvancedAnalyticsPage() {
   const tenantId = session?.activeTenantId ?? '';
   const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
   const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
-  const features = getPlanFeatures(activeSub?.plan_code, activePlan);
+  const features = getPlanFeatures(activeSub?.plan_code, activePlan, activeSub);
 
   const cutoffStr = useMemo(() => {
     const d = new Date();
@@ -167,6 +167,7 @@ export function AdvancedAnalyticsPage() {
         featureName="Advanced Analytics"
         description="Unlock revenue velocity, DSO, collection efficiency, customer concentration, and category breakdowns on Growth & Business plans."
         currentPlanCode={activeSub?.plan_code}
+        subscription={activeSub}
       />
     );
   }

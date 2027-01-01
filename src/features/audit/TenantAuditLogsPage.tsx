@@ -14,7 +14,7 @@ export function TenantAuditLogsPage() {
   const tenantId = session?.activeTenantId ?? '';
   const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
   const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
-  const features = getPlanFeatures(activeSub?.plan_code, activePlan);
+  const features = getPlanFeatures(activeSub?.plan_code, activePlan, activeSub);
 
   const [query, setQuery] = useState('');
   const [entityFilter, setEntityFilter] = useState('all');
@@ -56,6 +56,7 @@ export function TenantAuditLogsPage() {
         featureName="Audit Logs"
         description="Track every order, delivery, invoice, payment, pricing, and staff permission change with an immutable searchable audit trail on Growth & Business plans."
         currentPlanCode={activeSub?.plan_code}
+        subscription={activeSub}
       />
     );
   }

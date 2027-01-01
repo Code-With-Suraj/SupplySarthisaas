@@ -48,7 +48,7 @@ export function BrandingTemplatesPage() {
   const tenant = tenants.find((t) => t.id === tenantId);
   const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
   const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
-  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan, activeSub);
   const canEdit = hasPermission('manage_settings');
 
   const [brandingPreviewDoc, setBrandingPreviewDoc] = useState<PreviewDocType>('invoice');
@@ -203,6 +203,7 @@ export function BrandingTemplatesPage() {
             description="Upload your company logo, authorized signature, brand accent color, and custom tagline across Challans, Invoices, Credit/Debit Notes, Purchase Orders, and Ledger Statements."
             requiredPlans="Growth & Business"
             currentPlanCode={activeSub?.plan_code ?? 'trial'}
+            subscription={activeSub}
           />
         </Card>
       ) : (

@@ -86,7 +86,7 @@ export function InventoryPage() {
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
   const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
-  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan, activeSub);
 
   const [tab, setTab] = useState<'stock' | 'ledger'>('stock');
   const [search, setSearch] = useState('');

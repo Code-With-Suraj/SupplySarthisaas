@@ -15,6 +15,7 @@ type PricingMode = 'all_sites' | 'site_wise';
 export function PricingPage() {
   const {
     session,
+    plans,
     subscriptions,
     products,
     customers,
@@ -27,7 +28,8 @@ export function PricingPage() {
 
   const tenantId = session?.activeTenantId ?? 'ten-fresh-basket';
   const activeSub = subscriptions.find((s) => s.tenant_id === tenantId);
-  const planFeatures = getPlanFeatures(activeSub?.plan_code);
+  const activePlan = plans.find((p) => p.code === activeSub?.plan_code);
+  const planFeatures = getPlanFeatures(activeSub?.plan_code, activePlan, activeSub);
   const canUseSitePricing = planFeatures.siteWisePricing;
   const tProducts = useMemo(
     () => products.filter((p) => p.tenant_id === tenantId && !p.is_archived),

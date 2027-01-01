@@ -158,6 +158,25 @@ export function useSupabaseRealtime(params: {
             linkPath: mode === 'supplier' ? '/app/invoices' : '/buyer/orders?tab=invoices',
           });
         }
+      } else if (table === 'subscriptions' && mode === 'supplier') {
+        const status = asStr(row.status, '').replace('_', ' ');
+        if (status === 'suspended' || status === 'cancelled' || status === 'expired') {
+          notify({
+            tenantId: resolvedTenantId,
+            type: 'subscription_updated',
+            title: 'Subscription Status Changed',
+            body: `Your plan is now ${status}. Paid features have been updated accordingly.`,
+            linkPath: '/app/subscription',
+          });
+        } else {
+          notify({
+            tenantId: resolvedTenantId,
+            type: 'subscription_updated',
+            title: 'Subscription Updated',
+            body: `Your plan or status was updated${status ? ` (${status})` : ''}. Features refreshed.`,
+            linkPath: '/app/subscription',
+          });
+        }
       } else if (table === 'notifications' && payload.eventType === 'INSERT') {
         const title = asStr(row.title);
         const body = asStr(row.body);
@@ -212,6 +231,16 @@ export function useSupabaseRealtime(params: {
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'notifications', ...(filter ? { filter } : {}) },
         (payload) => handleTableEvent('notifications', payload as unknown as RealtimePayload)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'subscriptions', ...(filter ? { filter } : {}) },
+        (payload) => handleTableEvent('subscriptions', payload as unknown as RealtimePayload)
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'plans' },
+        () => scheduleSync()
       )
       .subscribe();
 

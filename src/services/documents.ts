@@ -24,6 +24,15 @@ import {
   sanitizeSpreadsheetCell,
 } from '@/utils/formatters';
 import { resolveInvoiceType } from '@/services/businessRules';
+import { useAppStore } from '@/services/engine';
+import { resolveEffectiveDocumentBranding } from '@/utils/planFeatures';
+
+function getEffectiveBranding(tenantId: string, settings?: BusinessSettings) {
+  const { subscriptions, plans } = useAppStore.getState();
+  const sub = subscriptions.find((s) => s.tenant_id === tenantId) ?? null;
+  const plan = plans.find((p) => p.code === sub?.plan_code) ?? null;
+  return resolveEffectiveDocumentBranding(settings, sub, plan);
+}
 
 // A4 dimensions & crisp Black & White print-safe accounting palette
 const PAGE_W = 210;
@@ -91,7 +100,7 @@ function drawAccountingHeader(
   const { tenant, settings, title, copyLabel, metaRows } = params;
   const topY = 8;
 
-  const branding = settings?.document_branding;
+  const branding = getEffectiveBranding(tenant.id, settings);
   const accentRgb = hexToRgb(branding?.accent_color);
   const hasLogo = Boolean(branding?.logo_url && branding.logo_url.startsWith('data:image/'));
   const logoUrl = hasLogo ? branding!.logo_url! : '';
@@ -403,8 +412,9 @@ function drawDigitalSignatoryBox(
   doc.setTextColor(...INK_BLACK);
   doc.text(`For ${tenant.name}`, x + w / 2, y + 3.6, { align: 'center', maxWidth: w - 4 });
 
-  // Render uploaded signature image (from document_branding or tenant) if valid data URL
-  const sigUrl = settings?.document_branding?.signature_url || tenant.signature_url;
+  // Render uploaded signature image (from active plan document_branding or tenant) if valid data URL
+  const branding = getEffectiveBranding(tenant.id, settings);
+  const sigUrl = branding?.signature_url || (branding ? tenant.signature_url : undefined);
   let imageDrawn = false;
   if (sigUrl && sigUrl.startsWith('data:image/')) {
     try {
@@ -885,7 +895,7 @@ export function downloadInvoicePDF(params: {
   drawPageFooters(
     doc,
     `${docTitle}  •  ${invoice.invoice_number}`,
-    settings?.document_branding?.footer_note
+    getEffectiveBranding(tenant.id, settings)?.footer_note
   );
   doc.save(`${invoice.invoice_number}.pdf`);
 }
@@ -1099,7 +1109,8 @@ export function downloadPurchaseOrderPDF(params: {
   doc.setFontSize(7.2);
   doc.setTextColor(...INK_BLACK);
   doc.text(`For ${tenant.name}`, PAGE_W - MARGIN_X - 3, sigY + 5, { align: 'right' });
-  const poSigUrl = settings?.document_branding?.signature_url || tenant.signature_url;
+  const poBranding = getEffectiveBranding(tenant.id, settings);
+  const poSigUrl = poBranding?.signature_url || (poBranding ? tenant.signature_url : undefined);
   if (poSigUrl && poSigUrl.startsWith('data:image/')) {
     try {
       doc.addImage(poSigUrl, getDataUrlFormat(poSigUrl), PAGE_W - MARGIN_X - 33, sigY + 6.5, 30, 8);
@@ -1115,7 +1126,7 @@ export function downloadPurchaseOrderPDF(params: {
   drawPageFooters(
     doc,
     `Purchase Order ${po.po_number}  |  Please acknowledge receipt`,
-    settings?.document_branding?.footer_note
+    getEffectiveBranding(tenant.id, settings)?.footer_note
   );
   doc.save(`${po.po_number.replace(/[^a-zA-Z0-9-_]/g, '_')}.pdf`);
 }
@@ -1310,7 +1321,7 @@ export function downloadChallanPDF(params: {
   drawPageFooters(
     doc,
     `Delivery Challan  •  ${delivery.challan_number ?? delivery.id}  •  ${showRates ? 'With Rates' : 'Without Rates'}`,
-    settings?.document_branding?.footer_note
+    getEffectiveBranding(tenant.id, settings)?.footer_note
   );
   doc.save(`${delivery.challan_number ?? delivery.id}.pdf`);
 }
@@ -1389,7 +1400,7 @@ export function downloadPaymentReceiptPDF(params: {
   drawPageFooters(
     doc,
     `Payment Receipt  •  ${payment.receipt_number}`,
-    settings?.document_branding?.footer_note
+    getEffectiveBranding(tenant.id, settings)?.footer_note
   );
   doc.save(`${payment.receipt_number}.pdf`);
 }
@@ -1778,7 +1789,7 @@ export function downloadCreditDebitNotePDF(params: {
   drawPageFooters(
     doc,
     `${title}  •  ${noteNumber}`,
-    settings?.document_branding?.footer_note
+    getEffectiveBranding(tenant.id, settings)?.footer_note
   );
   doc.save(`${noteNumber}.pdf`);
 }
@@ -1963,7 +1974,7 @@ export function downloadLedgerStatementPDF(params: {
   drawPageFooters(
     doc,
     `Customer Ledger  •  ${customer.customer_code}  •  ${periodLabel}`,
-    settings?.document_branding?.footer_note
+    getEffectiveBranding(tenant.id, settings)?.footer_note
   );
   doc.save(`Ledger-${customer.customer_code}.pdf`);
 }
